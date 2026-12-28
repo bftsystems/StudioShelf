@@ -117,6 +117,10 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 .export-options span { color: var(--muted); font-size: 11px; }
 
 .player { display: flex; align-items: center; gap: 12px; min-width: 0; background: #f5f3fb; border: 1px solid #efedf7; min-height: 58px; padding: 7px 11px; border-radius: 10px; }
+.player.has-score { position: sticky; top: max(8px, env(safe-area-inset-top)); z-index: 1; }
+.player-transport { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+.follow-control { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 26px; color: var(--muted); font-size: 12px; font-weight: 680; cursor: pointer; white-space: nowrap; }
+.follow-control input { margin: 0; accent-color: var(--accent); }
 .play-button { width: 36px; height: 36px; flex: none; border: 0; display: grid; place-items: center; border-radius: 50%; color: white; background: var(--accent); }
 .play-button:hover:not(:disabled) { background: var(--accent-deep); }
 .play-button:disabled { color: #6557ad; background: #e7e1fa; }
@@ -197,6 +201,10 @@ input[type="number"] { padding: 3px 5px; }
   .drop-zone { min-height: 144px; }
   .empty-score, .paper { min-height: 230px; }
 }
+@media (max-width: 470px) {
+  .player.has-score { align-items: stretch; flex-direction: column; gap: 2px; }
+  .follow-control { align-self: flex-end; }
+}
 @media print {
   :root, body { background: white; color: black; }
   .site-header, .intro, .source-panel, .guide, .player, .results-header, .track-bar, .score-toolbar, .part-caption, .note-editor { display: none !important; }
@@ -206,4 +214,5 @@ input[type="number"] { padding: 3px 5px; }
   #score-view { display: block !important; padding: 0; }
   .notation { overflow: visible; }
   .notation-system { min-width: 0 !important; break-inside: avoid; }
+  .notation-playhead { display: none !important; }
 }

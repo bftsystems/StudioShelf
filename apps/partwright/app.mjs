@@ -1,4 +1,4 @@
-import { renderNotation, toText, toMusicXML, toMidi } from './notation.mjs';
+import { renderNotation, setPlaybackPosition, toText, toMusicXML, toMidi } from './notation.mjs';
 
 const byId = id => document.getElementById(id);
 const sourceLabels = {
@@ -25,6 +25,8 @@ let mode = 'staff';
 let notePage = 0;
 let dragDepth = 0;
 let lastScore = null;
+let playbackFrame = null;
+let followedSystem = null;
 
 const fileInput = byId('file-input');
 const dropZone = byId('drop-zone');
@@ -33,6 +35,8 @@ const audio = byId('audio');
 const canvas = byId('waveform');
 const seek = byId('seek');
 const playButton = byId('play-button');
+const player = byId('player');
+const followScore = byId('follow-score');
 const trackSelect = byId('track-select');
 const notation = byId('notation');
 const bpmInput = byId('bpm');
@@ -234,6 +238,43 @@ function updatePlayer() {
   seek.value = audio.currentTime || 0;
   byId('player-clock').textContent = formatClock(audio.currentTime) + ' / ' + formatClock(total);
   drawWaveform(total ? audio.currentTime / total : 0);
+  updatePlayhead();
+}
+
+function followPlayhead(system) {
+  if (system !== followedSystem) {
+    const row = system.getBoundingClientRect();
+    const transport = player.getBoundingClientRect();
+    if (row.top < transport.bottom + 10 || row.bottom > window.innerHeight - 12) {
+      window.scrollBy({ top: row.top - transport.height - 20, behavior: 'auto' });
+    }
+    followedSystem = system;
+  }
+
+  if (notation.scrollWidth <= notation.clientWidth) return;
+  const cursor = system.querySelector('.notation-playhead').getBoundingClientRect();
+  const viewport = notation.getBoundingClientRect();
+  const margin = Math.min(28, notation.clientWidth / 8);
+  if (cursor.left < viewport.left + margin || cursor.right > viewport.left + notation.clientWidth - margin) {
+    notation.scrollLeft += cursor.left - viewport.left - notation.clientWidth * 0.24;
+  }
+}
+
+function updatePlayhead(follow = !audio.paused && !audio.ended) {
+  const hasScore = activeTrack && activeTrack.source === previewSource && mode !== 'notes' && !audio.error;
+  const system = setPlaybackPosition(notation, hasScore ? audio.currentTime : null);
+  if (system && follow && followScore.checked) followPlayhead(system);
+
+  const playing = system && !audio.paused && !audio.ended;
+  if (playing && playbackFrame === null) {
+    playbackFrame = requestAnimationFrame(() => {
+      playbackFrame = null;
+      updatePlayhead();
+    });
+  } else if (!playing && playbackFrame !== null) {
+    cancelAnimationFrame(playbackFrame);
+    playbackFrame = null;
+  }
 }
 
 function drawWaveform(position = 0) {
@@ -256,6 +297,11 @@ function drawWaveform(position = 0) {
   }
 }
 
+audio.addEventListener('play', () => { followedSystem = null; });
+audio.addEventListener('seeked', () => {
+  followedSystem = null;
+  updatePlayhead(true);
+});
 for (const event of ['loadedmetadata', 'timeupdate', 'play', 'pause', 'ended', 'error', 'emptied']) {
   audio.addEventListener(event, updatePlayer);
 }
@@ -270,7 +316,14 @@ playButton.onclick = async () => {
   }
 };
 seek.oninput = () => {
-  if (Number.isFinite(audio.duration)) audio.currentTime = Number(seek.value);
+  if (!Number.isFinite(audio.duration)) return;
+  audio.currentTime = Number(seek.value);
+  followedSystem = null;
+  updatePlayhead(true);
+};
+followScore.onchange = () => {
+  followedSystem = null;
+  updatePlayhead(true);
 };
 if (typeof ResizeObserver === 'function') new ResizeObserver(updatePlayer).observe(canvas);
 else window.addEventListener('resize', updatePlayer);
@@ -444,6 +497,8 @@ function updateResults() {
   byId('export-controls').hidden = !show;
   byId('empty-score').hidden = show;
   byId('score-view').hidden = !viewScore;
+  byId('follow-control').hidden = !viewScore;
+  player.classList.toggle('has-score', viewScore);
   byId('note-editor').hidden = !show || viewScore;
   byId('tab-view').disabled = !supportsTab(track);
   byId('notes-view').disabled = !show;
@@ -456,6 +511,8 @@ function updateResults() {
     bpmInput.value = '120';
     notation.replaceChildren();
     lastScore = null;
+    followedSystem = null;
+    updatePlayhead();
     return;
   }
   const confidence = activeTrack.source.result.tempoConfidence;
@@ -469,6 +526,7 @@ function updateResults() {
   caption.textContent = [tempo, accuracy].join(' ');
   if (viewScore) paintScore(mode);
   else renderEditor();
+  updatePlayhead();
 }
 
 function paintScore(view) {

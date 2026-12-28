@@ -14,6 +14,7 @@ const TUNINGS = {
 };
 const PROGRAMS = { guitar: 25, bass: 33, keys: 0, vocals: 53, other: 0 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const scorePlayback = new WeakMap();
 
 function pitch(midi) {
   const [step, alter] = PITCHES[midi % 12];
@@ -489,6 +490,7 @@ function label(svg, x, y, content, attributes = {}) {
 
 const scoreMute = 'var(--score-muted, #616976)';
 const scorePaper = 'var(--score-paper, #fff)';
+const playheadColor = 'var(--score-playhead, #5848c9)';
 
 function systemSvg(container, width, height, description) {
   const svg = draw(container, 'svg', {
@@ -519,7 +521,7 @@ function measureDimensions(score, first, last, left, cell) {
   return { endX, barX, stepX };
 }
 
-function drawTab(container, score) {
+function drawTab(container, score, layouts) {
   const tabs = buildTabMeasures(score, positionsForTab(score));
   const labels = tabLabels(score);
   const left = score.isCajon ? 59 : 41;
@@ -538,6 +540,7 @@ function drawTab(container, score) {
     const last = Math.min(first + score.measuresPerLine, score.measureCount);
     const { endX, barX, stepX } = measureDimensions(score, first, last, left, 16);
     const svg = systemSvg(container, endX + 12, bottom + 26, `Tab, measures ${first + 1} to ${last}`);
+    layouts.push({ svg, last, top, bottom, endX, stepX });
     for (const [row, text] of labels.entries()) {
       const y = top + row * spacing;
       line(svg, left, y, endX, y, 0.8, scoreMute);
@@ -673,7 +676,7 @@ function drawTie(svg, from, to, y, direction) {
   });
 }
 
-function drawStaff(container, score) {
+function drawStaff(container, score, layouts) {
   const measures = scoreMeasures(score);
   const lowest = score.clef === 'G' ? pitch(64).position : pitch(43).position;
   const upperLine = score.isCajon ? 4 : 8;
@@ -696,6 +699,7 @@ function drawStaff(container, score) {
     const left = score.isCajon ? 78 : 68;
     const { endX, barX, stepX } = measureDimensions(score, first, last, left, 15);
     const svg = systemSvg(container, endX + 13, height, `Staff, measures ${first + 1} to ${last}`);
+    layouts.push({ svg, last, top, bottom, endX, stepX });
 
     for (let step = 0; step <= upperLine; step += 2) {
       const y = bottom - step * 6;
@@ -773,16 +777,73 @@ function drawStaff(container, score) {
 
 export function renderNotation(container, track, settings = {}) {
   const score = quantizeTrack(track, settings);
-  const systems = container.ownerDocument.createDocumentFragment();
+  const fragment = container.ownerDocument.createDocumentFragment();
+  const layouts = [];
   if (!score.notes.length) {
     const notice = container.ownerDocument.createElement('p');
     notice.className = 'notation-notice';
     notice.textContent = 'No notes were detected for this part.';
-    systems.append(notice);
+    fragment.append(notice);
   } else if (score.mode === 'tab') {
-    drawTab(systems, score);
+    drawTab(fragment, score, layouts);
   } else {
-    drawStaff(systems, score);
+    drawStaff(fragment, score, layouts);
   }
-  container.replaceChildren(systems);
+  container.replaceChildren(fragment);
+  const { barSteps, measureCount, measuresPerLine, stepSeconds } = score;
+  scorePlayback.set(container, { barSteps, measureCount, measuresPerLine, stepSeconds, layouts });
+}
+
+function playheadX(layout, step, barSteps) {
+  const measure = Math.min(layout.last - 1, Math.floor(step / barSteps));
+  const inMeasure = step - measure * barSteps;
+  const finalSlot = barSteps - 1;
+  if (inMeasure <= finalSlot) return layout.stepX(measure, inMeasure);
+
+  // The final subdivision crosses the extra padding before the next bar.
+  const from = layout.stepX(measure, finalSlot);
+  const to = measure + 1 < layout.last ? layout.stepX(measure + 1, 0) : layout.endX - 2;
+  return from + (to - from) * (inMeasure - finalSlot);
+}
+
+export function setPlaybackPosition(container, seconds) {
+  const state = scorePlayback.get(container);
+  if (!state?.layouts.length) return null;
+  if (!Number.isFinite(seconds)) {
+    if (state.visible) {
+      state.cursor.setAttribute('visibility', 'hidden');
+      state.visible = false;
+    }
+    return null;
+  }
+
+  const { barSteps, measureCount, measuresPerLine, stepSeconds, layouts } = state;
+  const step = between(seconds / stepSeconds, 0, measureCount * barSteps);
+  const index = Math.min(layouts.length - 1, Math.floor(step / (measuresPerLine * barSteps)));
+  const layout = layouts[index];
+
+  if (state.svg !== layout.svg) {
+    if (state.cursor) {
+      layout.svg.append(state.cursor);
+    } else {
+      state.cursor = draw(layout.svg, 'g', {
+        class: 'notation-playhead', 'aria-hidden': 'true', 'pointer-events': 'none',
+      });
+      state.cursorLine = draw(state.cursor, 'line', {
+        x1: 0, y1: -5, x2: 0, y2: 0, stroke: playheadColor,
+        'stroke-width': 1.7, 'stroke-opacity': 0.8, 'stroke-linecap': 'round',
+        'vector-effect': 'non-scaling-stroke',
+      });
+      draw(state.cursor, 'path', { d: 'M -4.5 -11 H 4.5 L 0 -4 Z', fill: playheadColor });
+    }
+    state.svg = layout.svg;
+    state.cursorLine.setAttribute('y2', layout.bottom - layout.top + 6);
+  }
+
+  if (!state.visible) {
+    state.cursor.setAttribute('visibility', 'visible');
+    state.visible = true;
+  }
+  state.cursor.setAttribute('transform', `translate(${playheadX(layout, step, barSteps)} ${layout.top})`);
+  return layout.svg;
 }
