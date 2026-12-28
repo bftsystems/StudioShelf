@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Transcribe local recordings and instrument stems into sheet music, tabs, and three-voice slaptop cajon charts.">
+  <meta name="theme-color" content="#f6f6fa">
+  <title>Partwright · Audio to sheet music</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12v1m4-5v9m5-14v19m5-15v10m4-5v1"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4m-7 9v-5l4-1v5"/><path d="M11 17h-2m6-1h-2"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 6-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 2 1-1a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0" transform="translate(1 0)"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="3"/></symbol>
+    <symbol id="i-score" viewBox="0 0 24 24"><path d="M3 5h18M3 9h18M3 13h18M3 17h18M3 21h18m7-5V7m7 13V11"/><ellipse cx="8" cy="16" rx="2" ry="1.5" fill="currentColor"/><ellipse cx="15" cy="20" rx="2" ry="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 8V3h10v5m-10 9H4V9h16v8h-3m-10-3h10v7H7zm10-3h1"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></symbol>
+  </svg>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./" aria-label="Partwright home">
+        <span class="brand-mark"><svg class="icon"><use href="#i-wave"/></svg></span>
+        <span>Partwright</span>
+      </a>
+      <span class="privacy"><svg class="icon"><use href="#i-lock"/></svg> Audio stays on this device</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div class="intro">
+      <h1>Audio to sheet music<span>.</span></h1>
+      <p>Turn a recording into playable parts, from guitar and bass tabs to slaptop cajon.</p>
+    </div>
+    <div class="workspace-grid">
+      <aside class="source-panel panel" aria-labelledby="source-heading">
+        <h2 id="source-heading">Import audio</h2>
+        <div class="source-switch segment" role="group" aria-label="Source type">
+          <button id="file-mode" class="segment-button" type="button" aria-pressed="true"><svg class="icon"><use href="#i-file"/></svg> Local files</button>
+          <button id="youtube-mode" class="segment-button" type="button" aria-pressed="false"><svg class="icon"><use href="#i-link"/></svg> YouTube</button>
+        </div>
+        <div id="youtube-panel" class="youtube-panel" hidden>
+          <form id="youtube-form">
+            <label for="youtube-url">Video reference</label>
+            <div class="url-field">
+              <input id="youtube-url" type="url" placeholder="https://youtu.be/…" autocomplete="off" required>
+              <button class="icon-button" type="submit" aria-label="Add video reference"><svg class="icon"><use href="#i-arrow"/></svg></button>
+            </div>
+          </form>
+          <p id="youtube-error" class="field-error" hidden></p>
+          <a id="youtube-reference" class="reference-link" target="_blank" rel="noopener noreferrer" hidden>Open linked video ↗</a>
+          <p class="field-hint">Add a link for reference and upload the audio or video file below. For your own videos, use <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">YouTube Studio</a> to download a copy.</p>
+        </div>
+        <input id="file-input" class="sr-only" type="file" accept="audio/*,video/mp4,.mp3,.mp4,.wav,.m4a,.aac,.flac,.ogg,.opus,.webm" multiple tabindex="-1">
+        <button id="drop-zone" class="drop-zone" type="button">
+          <span class="upload-icon"><svg class="icon"><use href="#i-upload"/></svg></span>
+          <strong>Drop audio or video here</strong>
+          <span class="browse">or browse files</span>
+          <span class="extensions">MP3 · MP4 · WAV · M4A</span>
+        </button>
+        <ul id="source-list" class="source-list" aria-label="Files to transcribe" hidden></ul>
+        <p id="import-message" class="import-message" role="status" hidden></p>
+        <div class="setting">
+          <label for="sensitivity">Detection sensitivity</label>
+          <div class="range-row">
+            <input id="sensitivity" type="range" min="0" max="100" value="50">
+            <output id="sensitivity-value" for="sensitivity">50%</output>
+          </div>
+          <div class="range-labels" aria-hidden="true"><span>Fewer notes</span><span>More notes</span></div>
+        </div>
+        <button id="transcribe-button" class="primary-button" type="button" disabled>Transcribe audio <svg class="icon"><use href="#i-arrow"/></svg></button>
+        <div id="progress-box" class="progress-box" hidden>
+          <label id="progress-label" for="progress">Preparing audio…</label>
+          <progress id="progress" value="0" max="1"></progress>
+          <button id="cancel-button" class="text-button" type="button">Cancel</button>
+        </div>
+        <p id="work-status" class="work-status sr-only" role="status"></p>
+        <div class="source-tip">
+          <svg class="icon"><use href="#i-info"/></svg>
+          <p>For instrument-specific results, upload isolated recordings and label each instrument. A full mix gives approximate pitch and percussion parts.</p>
+        </div>
+      </aside>
+
+      <section class="results-panel panel" aria-labelledby="results-heading">
+        <div class="results-header">
+          <div>
+            <h2 id="results-heading">Transcription</h2>
+            <p id="results-description">Your sheet music and tabs appear here.</p>
+          </div>
+          <div id="export-controls" class="export-controls" hidden>
+            <button id="print-button" class="icon-button" type="button" aria-label="Print score or save as PDF" title="Print or save PDF"><svg class="icon"><use href="#i-print"/></svg></button>
+            <details id="export-menu" class="export-menu">
+              <summary class="secondary-button"><svg class="icon"><use href="#i-download"/></svg> Export</summary>
+              <div class="export-options">
+                <button type="button" data-export="musicxml">MusicXML <span>.musicxml</span></button>
+                <button type="button" data-export="midi">MIDI <span>.mid</span></button>
+                <button type="button" data-export="txt">Text chart <span>.txt</span></button>
+              </div>
+            </details>
+          </div>
+        </div>
+        <div class="player" id="player">
+          <button id="play-button" class="play-button" type="button" aria-label="Play source" disabled><svg class="icon"><use id="play-icon" href="#i-play"/></svg></button>
+          <div class="player-track">
+            <canvas id="waveform" aria-hidden="true"></canvas>
+            <input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Source playback position" disabled>
+          </div>
+          <span id="player-clock" class="player-clock">0:00 / 0:00</span>
+          <audio id="audio" preload="metadata" hidden></audio>
+        </div>
+        <div id="track-bar" class="track-bar" hidden>
+          <label for="track-select">Part</label>
+          <select id="track-select"></select>
+          <span id="track-count" class="track-count"></span>
+        </div>
+        <div class="score-toolbar">
+          <div class="segment view-switch" role="group" aria-label="Score view">
+            <button id="staff-view" class="segment-button" aria-pressed="true" type="button">Staff</button>
+            <button id="tab-view" class="segment-button" aria-pressed="false" type="button" disabled>Tab</button>
+            <button id="notes-view" class="segment-button" aria-pressed="false" type="button" disabled>Notes</button>
+          </div>
+          <div class="score-settings" id="score-settings" hidden>
+            <label for="bpm">BPM <input id="bpm" type="number" min="30" max="300" value="120"></label>
+            <label><span class="sr-only">Time signature</span><select id="meter" aria-label="Time signature"><option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option><option value="5">5/4</option><option value="6">6/4</option></select></label>
+            <label><span class="sr-only">Note grid</span><select id="grid" aria-label="Note grid"><option value="2">⅛ notes</option><option value="3">⅛ triplets</option><option value="4" selected>¹⁄₁₆ notes</option></select></label>
+          </div>
+        </div>
+        <div id="paper" class="paper">
+          <div id="empty-score" class="empty-score">
+            <div class="empty-staff" aria-hidden="true"><span class="empty-note first-note"></span><span class="empty-note second-note"></span><span class="empty-note third-note"></span><span class="empty-bar"></span></div>
+            <h3>No transcription yet</h3>
+            <p>Import a recording and select Transcribe audio.</p>
+          </div>
+          <div id="score-view" hidden>
+            <div id="score-title" class="score-title"></div>
+            <div id="cajon-key" class="cajon-key" hidden><span><b>S</b> Snare</span><span><b>M</b> Mid</span><span><b>B</b> Bass</span></div>
+            <div id="notation" class="notation" tabindex="0" aria-label="Transcribed score"></div>
+          </div>
+          <div id="note-editor" class="note-editor" hidden>
+            <div class="editor-header">
+              <p id="note-page-label"></p>
+              <button id="add-note" class="secondary-button" type="button">+ Add note</button>
+            </div>
+            <div class="note-table-wrap">
+              <table id="note-table">
+                <thead><tr><th scope="col">Start (s)</th><th scope="col">Length (s)</th><th id="pitch-heading" scope="col">Pitch (MIDI)</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead>
+                <tbody id="note-rows"></tbody>
+              </table>
+            </div>
+            <div id="note-pagination" class="note-pagination">
+              <button id="prev-notes" class="secondary-button" type="button">Previous</button>
+              <button id="next-notes" class="secondary-button" type="button">Next</button>
+            </div>
+          </div>
+        </div>
+        <div id="part-caption" class="part-caption" hidden></div>
+      </section>
+    </div>
+
+    <section class="guide" aria-label="Transcription formats">
+      <details>
+        <summary>How slaptop cajon is charted</summary>
+        <p>Low percussion becomes <strong>Bass (B)</strong>, a middle tone becomes <strong>Mid (M)</strong>, and bright attacks become <strong>Snare (S)</strong>. The three-line tab uses Snare on top, Mid in the middle, and Bass on the bottom. Use the Notes view to reassign any hit.</p>
+      </details>
+      <details>
+        <summary>How to get clearer parts</summary>
+        <p>Upload isolated instrument stems with the same starting point and select each stem’s instrument. Mixed recordings are split into pitch ranges and transient percussion. The app infers notes, tempo, and playable standard-tuning fret positions. Review the chart before using it as a performance score.</p>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

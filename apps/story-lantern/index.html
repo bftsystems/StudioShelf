@@ -1,0 +1,2978 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Story Lantern Studio</title>
+<style>
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #f2ede4;
+  background: #151513;
+  --ink: #f2ede4;
+  --muted: #b8b0a1;
+  --faint: #928a7c;
+  --surface: #1e1d19;
+  --surface-2: #25231e;
+  --line: #3a362d;
+  --soft-line: #322f28;
+  --accent: #ffbd79;
+  --bright: #ffcc95;
+  --error: #ffc1ab;
+  --shadow: 0 8px 24px #0002;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-width: 310px; }
+button, input, textarea { font: inherit; color: inherit; }
+button { appearance: none; cursor: pointer; }
+button:disabled { opacity: .42; cursor: default; }
+button, input, textarea, summary { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+svg { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.icons { position: absolute; width: 0; height: 0; overflow: hidden; }
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.shell { max-width: 1510px; margin-inline: auto; padding-inline: clamp(16px, 3.4vw, 53px); }
+.appbar { background: #1b1a16; border-bottom: 1px solid var(--line); }
+.appbar-inner { min-height: 64px; display: flex; align-items: center; gap: 14px; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 680; letter-spacing: -.024em; }
+.brand-icon {
+  width: 34px; height: 34px; display: grid; place-items: center; flex: none;
+  color: #ffd29d; background: #3c2e21; border: 1px solid #654932; border-radius: 9px;
+}
+.brand-icon svg { width: 23px; height: 23px; }
+.app-actions, .heading-actions { display: flex; align-items: center; gap: 7px; }
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; padding: 0 11px; border: 1px solid transparent; border-radius: 7px;
+  font-size: 12px; font-weight: 650; white-space: nowrap; transition: background .12s, border-color .12s;
+}
+.button svg { width: 16px; height: 16px; }
+.quiet { background: transparent; color: var(--muted); }
+.quiet:hover:not(:disabled) { background: #2e2820; color: var(--ink); }
+.secondary { background: #28241d; color: #eadcc8; border-color: #514537; }
+.secondary:hover:not(:disabled) { background: #392e22; border-color: #795c41; }
+.primary { background: #ffc184; color: #2c1b0f; border-color: #ffd4aa; box-shadow: 0 1px 4px #0005, inset 0 1px #ffe6be9e; font-weight: 760; }
+.primary:hover:not(:disabled) { background: #ffce9c; }
+.heading { display: flex; align-items: end; justify-content: space-between; gap: 14px; padding-block: 33px 23px; }
+.heading h1 { font-family: Georgia, Iowan Old Style, serif; font-size: clamp(38px, 4.55vw, 60px); font-weight: 400; letter-spacing: -.057em; line-height: .99; margin: 0; }
+.heading p { margin: 9px 0 0; color: #c1b6a5; font-size: 13px; line-height: 1.5; }
+.heading-actions { align-self: flex-end; }
+.workbench { display: grid; grid-template-columns: 305px minmax(0, 1fr); gap: clamp(15px, 2.1vw, 29px); align-items: start; padding-bottom: 45px; }
+.story-column, .preview-column { display: grid; gap: 13px; min-width: 0; align-content: start; }
+.panel { border: 1px solid var(--line); background: var(--surface); border-radius: 13px; box-shadow: var(--shadow); min-width: 0; }
+.panel-heading, .viewer-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.panel-heading { padding: 12px 14px; }
+.panel-heading h2, .viewer-header h2, .story-header h2 { margin: 0; color: var(--ink); display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 725; }
+.panel-heading h2 svg, .viewer-header h2 svg, .story-header h2 svg { width: 16px; height: 16px; color: #d7aa7d; }
+.story-header { padding: 15px 14px 12px; border-bottom: 1px solid var(--soft-line); }
+.story-title {
+  width: 100%; min-width: 0; display: block; margin-top: 9px; padding: 6px 8px;
+  border: 1px solid #413a30; border-radius: 7px; background: #24211c;
+  font-family: Georgia, Iowan Old Style, serif; font-size: 20px; letter-spacing: -.03em;
+}
+.story-title::placeholder { color: var(--faint); }
+.scene-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin: 10px 15px 6px; font-size: 10.5px; font-weight: 630; color: var(--muted); }
+.scene-list { padding: 0 7px; margin: 0; list-style: none; display: grid; gap: 3px; max-height: 348px; overflow: auto; scrollbar-color: #62513e #231f19; }
+.scene-list li { min-width: 0; }
+.scene-button {
+  display: grid; grid-template-columns: 17px 44px minmax(0, 1fr); align-items: center; gap: 8px; width: 100%;
+  min-height: 47px; padding: 5px 7px; border: 1px solid transparent; border-radius: 7px;
+  background: transparent; text-align: left; color: var(--ink);
+}
+.scene-button:hover { background: #2a251d; }
+.scene-button[aria-current="true"] { background: #362a1e; border-color: #6d5136; }
+.scene-button:focus-visible { outline-offset: -2px; }
+.scene-number { color: var(--faint); font-size: 10.5px; text-align: center; font-variant-numeric: tabular-nums; }
+.scene-button.is-live .scene-number { color: var(--bright); }
+.scene-thumb { display: block; width: 44px; height: 34px; background: #181510; border: 1px solid #584735; border-radius: 5px; }
+.scene-copy { min-width: 0; }
+.scene-copy strong, .scene-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene-copy strong { font-size: 12px; font-weight: 700; }
+.scene-copy small { margin-top: 2px; color: #bdab95; font-size: 10px; }
+.add-scene { margin: 8px; width: calc(100% - 16px); border-color: #554639; background: #262119; color: #efc69e; min-height: 32px; }
+.add-scene:hover:not(:disabled) { background: #37291e; border-color: #8c6745; }
+.scene-editor .panel-heading { border-bottom: 1px solid var(--soft-line); }
+.scene-tools, .transport-buttons { display: flex; align-items: center; gap: 5px; }
+.icon-button {
+  display: grid; place-items: center; width: 29px; height: 29px; padding: 0;
+  border: 1px solid #4a4035; border-radius: 6px; background: #28231c; color: #e6d6c2;
+}
+.icon-button svg { width: 15px; height: 15px; }
+.icon-button:hover:not(:disabled) { background: #3a2c1e; border-color: #7a5b3d; }
+.icon-danger:hover:not(:disabled) { color: #ffb7a2; }
+.editor-fields { display: grid; min-width: 0; gap: 10px; }
+.scene-editor > .editor-fields { padding: 11px 14px 14px; }
+.field { display: grid; gap: 5px; color: #d8cdbc; font-size: 11px; font-weight: 570; min-width: 0; }
+.field input, .field textarea {
+  width: 100%; min-width: 0; padding: 7px 8px; min-height: 33px; background: #25221c; border: 1px solid #4b4134; border-radius: 6px;
+  color: var(--ink); font-size: 12px;
+}
+.field textarea { resize: vertical; }
+.field [aria-invalid="true"] { border-color: #eb9b80; }
+.field input[type="number"] { appearance: textfield; padding-right: 31px; font-variant-numeric: tabular-nums; }
+.field input::-webkit-inner-spin-button, .field input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.help, .notice { margin: 0; color: var(--muted); font-size: 11px; font-weight: 450; line-height: 1.46; }
+.notice { color: #e0b78d; }
+.notice[data-error="true"] { color: var(--error); }
+.segments { display: flex; align-items: center; min-width: 0; gap: 2px; padding: 3px; border: 1px solid #494034; border-radius: 8px; background: #191713; }
+.segments button {
+  display: flex; align-items: center; justify-content: center; gap: 5px; border: 0; border-radius: 5px;
+  min-height: 26px; min-width: 0; padding: 4px 8px; color: var(--muted); background: transparent;
+  font-size: 11px; font-weight: 630; white-space: nowrap;
+}
+.segments button:hover { color: var(--ink); background: #2d271e; }
+.segments button[aria-pressed="true"] { color: #ffd29f; background: #3f3021; box-shadow: inset 0 0 0 1px #6a4d33; }
+.segments svg { width: 14px; height: 14px; }
+.scene-types button { flex: 1; }
+.image-pick { justify-content: flex-start; min-width: 0; width: 100%; border-color: #5c4835; background: #30251b; color: #f6d3ab; }
+.image-pick:hover { background: #422e1d; }
+.image-pick span { overflow: hidden; text-overflow: ellipsis; }
+.range-field { display: grid; grid-template-columns: 1fr auto; gap: 4px; color: #dacdbd; font-size: 11px; }
+.range-field output { color: var(--bright); font-size: 11px; font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; accent-color: #edab6d; cursor: pointer; margin: 0; }
+.range-field input { grid-column: 1 / -1; }
+.check-field { display: flex; align-items: flex-start; gap: 6px; color: #d9cdbd; font-size: 11px; line-height: 1.45; cursor: pointer; }
+.check-field input { margin: 1px 0 0; accent-color: #f0aa69; flex: none; }
+.viewer { overflow: hidden; }
+.viewer-header { padding: 9px 12px; }
+.viewer-header h2 { white-space: nowrap; }
+.stage {
+  position: relative; height: clamp(350px, 49vh, 550px); overflow: hidden;
+  border-block: 1px solid #393125;
+  background: radial-gradient(ellipse at center, #33271a 0%, #1d1913 53%, #171612 83%);
+}
+#stageCanvas { display: block; width: 100%; height: 100%; }
+.stage-caption, .stage-scene {
+  position: absolute; display: flex; align-items: center; gap: 6px; pointer-events: none;
+  text-shadow: 0 1px 3px #000, 0 0 8px #0008;
+}
+.stage-caption { top: 12px; left: 14px; color: #d4bea0; font-size: 9px; letter-spacing: .125em; font-weight: 720; }
+.live-dot { width: 5px; height: 5px; background: #f9bb7b; border-radius: 50%; box-shadow: 0 0 9px #ffb163a3; }
+.stage-scene { left: 14px; bottom: 11px; max-width: calc(100% - 27px); gap: 9px; }
+.stage-scene span { color: #fbc28a; font-size: 10px; font-variant-numeric: tabular-nums; }
+.stage-scene strong { color: #f2e4d2; font-size: 12px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage-error { position: absolute; bottom: 34px; margin: 0; left: 13px; right: 13px; max-width: fit-content; padding: 6px 8px; background: #251c15; border: 1px solid #624931; border-radius: 6px; color: #f2c9a1; font-size: 11px; }
+.transport { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; align-items: center; padding: 8px 12px; min-height: 51px; }
+.play-button { background: #f8bb7e; border-color: #ffd3a9; color: #2a1b10; }
+.play-button:hover:not(:disabled) { background: #ffcd99; border-color: #ffe1be; color: #2a1b10; }
+.scrubber { position: relative; display: grid; align-items: center; align-self: stretch; }
+.scrubber input { position: relative; z-index: 1; }
+.scene-ticks { display: flex; position: absolute; left: 8px; right: 8px; bottom: 0; justify-content: space-between; pointer-events: none; height: 5px; border-inline: 1px solid #655744; }
+.scene-ticks span { display: block; width: 1px; height: 4px; background: #766651; margin-inline: auto; }
+.playback-time { color: #d1bda7; font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.preview-details { display: grid; gap: 9px; }
+.preview-details p { margin: 0 1px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.metrics { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.metrics div { padding: 10px 11px; min-width: 0; }
+.metrics div + div { border-left: 1px solid var(--line); }
+.metrics span, .metrics strong { display: block; }
+.metrics span { font-size: 10.5px; color: var(--muted); }
+.metrics strong { margin-top: 2px; font-size: 15px; font-weight: 720; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.text-button { border: 0; background: transparent; padding: 4px 2px; cursor: pointer; color: #edbc90; font-size: 11px; font-weight: 650; }
+.text-button:hover:not(:disabled) { color: #ffd8b1; text-decoration: underline; text-underline-offset: 3px; }
+.settings-panel .panel-heading { border-bottom: 1px solid var(--soft-line); }
+.setup-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.setup-section { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 12px 14px; }
+.setup-section + .setup-section { border-left: 1px solid var(--soft-line); }
+.setup-section h3 { font-size: 12px; font-weight: 700; margin: 0; color: #e9dac7; }
+.field-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 9px; }
+.unit-field { min-width: 0; position: relative; }
+.unit-field > span { position: absolute; pointer-events: none; top: 50%; right: 7px; transform: translateY(-50%); color: var(--muted); font-size: 9.5px; }
+.advanced { border-top: 1px solid var(--soft-line); }
+.advanced > summary { padding: 9px 14px; color: #e2c8ad; font-size: 11.5px; cursor: pointer; }
+.advanced-grid { border-top: 1px solid var(--soft-line); }
+.setup-notice { padding: 8px 14px; border-top: 1px solid var(--soft-line); }
+.export-panel .panel-heading { padding-bottom: 7px; }
+.export-panel > p { margin: 0 14px 11px; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.export-panel .export-notice[data-error="true"] { color: var(--error); }
+@media (max-width: 970px) {
+  .workbench { grid-template-columns: 258px minmax(0, 1fr); }
+  .stage { height: clamp(315px, 48vh, 500px); }
+  .setup-section { padding-inline: 11px; }
+  .story-header, .scene-editor > .editor-fields { padding-inline: 10px; }
+  .viewer-header { padding-inline: 9px; }
+}
+@media (max-width: 720px) {
+  .workbench { grid-template-columns: minmax(0, 1fr); }
+  .story-column, .preview-column { display: contents; }
+  .viewer { order: 1; }
+  .preview-details { order: 2; }
+  .storyboard { order: 3; }
+  .scene-editor { order: 4; }
+  .settings-panel { order: 5; }
+  .export-panel { order: 6; }
+  .stage { height: clamp(255px, 43vh, 430px); }
+  .heading { flex-wrap: wrap; align-items: center; gap: 11px; padding-block: 22px 15px; }
+  .heading-actions { align-self: auto; }
+  .appbar-inner { min-height: 55px; }
+  .app-actions .quiet span { display: none; }
+  .app-actions { gap: 2px; }
+  .app-actions .quiet { padding-inline: 7px; }
+  .primary { padding-inline: 8px; }
+}
+@media (max-width: 390px) {
+  .brand { font-size: 12px; gap: 6px; }
+  .brand-icon { width: 28px; height: 28px; }
+  .appbar-inner { gap: 5px; }
+  .viewer-header h2 { font-size: 11px; }
+  .viewer-header h2 svg, .preview-modes svg, .primary svg { display: none; }
+  .segments button { font-size: 10px; padding-inline: 6px; }
+  .setup-grid { grid-template-columns: minmax(0, 1fr); }
+  .setup-section + .setup-section { border-left: 0; border-top: 1px solid var(--soft-line); }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+  <symbol id="i-lantern" viewBox="0 0 24 24"><path d="M9 5.5h6m-5.5 0V4a2.5 2.5 0 0 1 5 0v1.5M8 6h8l2.2 3.5L17 19H7L5.8 9.5 8 6ZM6 10h12M6.8 16.5h10.4M7 19l-1 2h12l-1-2m-5-7.8v4m-2-2h4"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.7v11m-4-4 4 4 4-4M4.5 15.7v4.1h15v-4.1"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.8 18.7V6h6l2 2.5h8.4v10.2H3.8Z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4.5h11.9l2.6 2.6v12.4H4.5v-15H5Zm2.5 0v5h8v-5M8 19.5v-6.2h8v6.2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.4-6.4L17 7M7 17l-1.4 1.4m12.8 0L17 17M7 7 5.6 5.6"/></symbol>
+  <symbol id="i-cylinder" viewBox="0 0 24 24"><ellipse cx="12" cy="6.8" rx="7.3" ry="3.5"/><path d="M4.7 6.8v10.4c0 1.9 3.3 3.5 7.3 3.5s7.3-1.6 7.3-3.5V6.8M4.7 12c0 1.9 3.3 3.5 7.3 3.5s7.3-1.6 7.3-3.5"/></symbol>
+  <symbol id="i-unwrapped" viewBox="0 0 24 24"><path d="M3.5 6.5h17v11h-17zm5.6 0v11m5.8-11v11"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m8.3 5.4 10 6.6-10 6.6V5.4Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.3 6v12m7.4-12v12" stroke-width="3"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5.5v13m12-12.5-9.5 6 9.5 6V6Z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5.5v13M6 6l9.5 6L6 18V6Z"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6.5 9 5.5 5.5L17.5 9"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5m-5 5 5-5 5 5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14m-5-5 5 5 5-5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 7V4h12v12h-3m-1.4 3.8H4.5V8.7h11.1v11.1Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16m-4.5 0V4.5h-7V7m9.6 0-1 13H6.9l-1-13m4.1 3.5v6m4-6v6"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="4.2" y="5" width="15.6" height="14" rx="1.6"/><path d="m4.4 16.8 4.3-4.5 3 3 2.7-2.6 5.3 4.2"/><circle cx="14.6" cy="9.2" r="1.2"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h3m4 0h9M4 17h9m4 0h3"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5h6c1.1 0 2 .9 2 2v13c0-1.2-1-2-2.2-2H4V5Zm16 0h-6c-1.1 0-2 .9-2 2v13c0-1.2 1-2 2.2-2H20V5Z"/></symbol>
+</svg>
+<header class="appbar">
+  <div class="shell appbar-inner">
+    <div class="brand"><span class="brand-icon"><svg aria-hidden="true"><use href="#i-lantern"/></svg></span><span>Story Lantern Studio</span></div>
+    <nav class="app-actions" aria-label="Story files">
+      <input class="sr-only" type="file" accept=".json,application/json" id="openStoryInput" tabindex="-1">
+      <button class="button quiet" type="button" id="openStory" title="Open story file" aria-label="Open story file"><svg aria-hidden="true"><use href="#i-folder"/></svg><span>Open story</span></button>
+      <button class="button quiet" type="button" id="saveStory" title="Save editable story" aria-label="Save editable story"><svg aria-hidden="true"><use href="#i-save"/></svg><span>Save story</span></button>
+      <button class="button primary" type="button" id="exportKit" disabled><svg aria-hidden="true"><use href="#i-download"/></svg><span id="exportLabel">Export print kit</span></button>
+    </nav>
+  </div>
+</header>
+<main class="shell">
+  <div class="heading">
+    <div><h1>Build a story shade</h1><p>Arrange words and images around a rotating lamp, then preview the story it casts on a wall.</p></div>
+    <div class="heading-actions">
+      <button class="button quiet" type="button" id="loadDemo">Load sample</button>
+      <button class="button secondary" type="button" id="newStory"><svg aria-hidden="true"><use href="#i-plus"/></svg> New story</button>
+    </div>
+  </div>
+  <div class="workbench">
+    <aside class="story-column" aria-label="Story editing">
+      <section class="panel storyboard" aria-labelledby="storyHeading">
+        <div class="story-header">
+          <h2 id="storyHeading"><svg aria-hidden="true"><use href="#i-book"/></svg> Story</h2>
+          <label for="storyTitle" class="sr-only">Story title</label>
+          <input id="storyTitle" class="story-title" type="text" maxlength="72" placeholder="Name your story" spellcheck="false">
+        </div>
+        <div class="scene-list-heading"><span>Scene order</span><span id="sceneCount"></span></div>
+        <ol class="scene-list" id="sceneList"></ol>
+        <button class="button add-scene" type="button" id="addScene"><svg aria-hidden="true"><use href="#i-plus"/></svg> Add scene</button>
+      </section>
+      <section class="panel scene-editor" aria-labelledby="sceneEditorHeading">
+        <div class="panel-heading">
+          <h2 id="sceneEditorHeading">Edit scene</h2>
+          <div class="scene-tools" role="group" aria-label="Scene actions">
+            <button class="icon-button" type="button" id="moveEarlier" aria-label="Move scene earlier" title="Move scene earlier"><svg aria-hidden="true"><use href="#i-up"/></svg></button>
+            <button class="icon-button" type="button" id="moveLater" aria-label="Move scene later" title="Move scene later"><svg aria-hidden="true"><use href="#i-down"/></svg></button>
+            <button class="icon-button" type="button" id="duplicateScene" aria-label="Duplicate scene" title="Duplicate scene"><svg aria-hidden="true"><use href="#i-copy"/></svg></button>
+            <button class="icon-button icon-danger" type="button" id="removeScene" aria-label="Remove scene" title="Remove scene"><svg aria-hidden="true"><use href="#i-trash"/></svg></button>
+          </div>
+        </div>
+        <div class="editor-fields">
+          <label class="field"><span>Scene name</span><input type="text" id="sceneTitle" maxlength="50" spellcheck="false"></label>
+          <div class="segments scene-types" role="group" aria-label="Scene content">
+            <button type="button" data-scene-type="text" aria-pressed="false">Words</button>
+            <button type="button" data-scene-type="image" aria-pressed="true">Image</button>
+            <button type="button" data-scene-type="both" aria-pressed="false">Both</button>
+          </div>
+          <div id="textFields" class="editor-fields" hidden>
+            <label class="field"><span>Projected words</span><textarea id="sceneText" rows="2" maxlength="84" aria-describedby="textHelp"></textarea></label>
+            <p class="help" id="textHelp">Use a few words per scene. Add line breaks to control the layout.</p>
+          </div>
+          <div id="imageFields" class="editor-fields">
+            <input class="sr-only" type="file" accept="image/*,.svg" id="sceneImageInput" tabindex="-1">
+            <button id="chooseImage" class="button image-pick" type="button"><svg aria-hidden="true"><use href="#i-image"/></svg><span id="imageButtonLabel">Choose image</span></button>
+            <label class="range-field" for="threshold"><span>Cutout threshold</span><output id="thresholdValue" for="threshold">128</output><input type="range" id="threshold" min="0" max="255" step="1" value="128"></label>
+            <label class="check-field"><input type="checkbox" id="invertArt"> Open the dark areas of the image</label>
+          </div>
+          <p class="notice" id="sceneNotice" role="status" hidden></p>
+        </div>
+      </section>
+    </aside>
+    <section class="preview-column" aria-label="Preview and print settings">
+      <section class="panel viewer" aria-labelledby="previewHeading">
+        <div class="viewer-header">
+          <h2 id="previewHeading"><svg aria-hidden="true"><use href="#i-sun"/></svg> Projection preview</h2>
+          <div class="segments preview-modes" role="group" aria-label="Preview mode">
+            <button type="button" data-preview-mode="wall" aria-pressed="true"><svg aria-hidden="true"><use href="#i-sun"/></svg> Wall</button>
+            <button type="button" data-preview-mode="sleeve" aria-pressed="false"><svg aria-hidden="true"><use href="#i-cylinder"/></svg> Sleeve</button>
+            <button type="button" data-preview-mode="strip" aria-pressed="false"><svg aria-hidden="true"><use href="#i-unwrapped"/></svg> Unwrapped</button>
+          </div>
+        </div>
+        <div class="stage">
+          <canvas id="stageCanvas" role="img" aria-label="Simulated lamp projection" aria-describedby="previewHelp"></canvas>
+          <div class="stage-caption" aria-hidden="true"><span class="live-dot"></span><span id="stageModeLabel">WALL SIMULATION</span></div>
+          <div class="stage-scene"><span id="stageSceneNumber"></span><strong id="stageSceneTitle"></strong></div>
+          <p class="stage-error" id="stageError" hidden></p>
+        </div>
+        <div class="transport">
+          <div class="transport-buttons" role="group" aria-label="Playback">
+            <button class="icon-button" type="button" id="prevScene" aria-label="Previous scene" title="Previous scene"><svg aria-hidden="true"><use href="#i-prev"/></svg></button>
+            <button class="icon-button play-button" type="button" id="playPause" aria-label="Play rotation" title="Play rotation"><svg aria-hidden="true"><use id="playGlyph" href="#i-play"/></svg></button>
+            <button class="icon-button" type="button" id="nextScene" aria-label="Next scene" title="Next scene"><svg aria-hidden="true"><use href="#i-next"/></svg></button>
+          </div>
+          <div class="scrubber">
+            <label for="scrub" class="sr-only">Rotation position</label>
+            <input type="range" min="0" max="1" step="0.001" value="0" id="scrub">
+            <div class="scene-ticks" id="sceneTicks" aria-hidden="true"></div>
+          </div>
+          <output class="playback-time" id="timeLabel" for="rpm"></output>
+        </div>
+      </section>
+      <div class="preview-details">
+        <p id="previewHelp">A simulated point light shines through the exact openings in your sleeve. Actual brightness and sharpness depend on the LED and the room.</p>
+        <div class="metrics" aria-label="Project dimensions">
+          <div><span>Sleeve size</span><strong id="sleeveMetric">—</strong></div>
+          <div><span>Scene interval</span><strong id="timingMetric">—</strong></div>
+          <div><span>Cutout area</span><strong id="openMetric">—</strong></div>
+        </div>
+      </div>
+      <section class="panel settings-panel" aria-labelledby="settingHeading">
+        <div class="panel-heading">
+          <h2 id="settingHeading"><svg aria-hidden="true"><use href="#i-sliders"/></svg> Lamp setup</h2>
+          <button type="button" class="text-button" id="resetSetup">Reset setup</button>
+        </div>
+        <div class="setup-grid">
+          <section class="setup-section" aria-labelledby="opticsHeading">
+            <h3 id="opticsHeading">Wall and rotation</h3>
+            <div class="field-grid">
+              <label class="field"><span>Wall distance</span><span class="unit-field"><input type="number" id="wallDistance" min="100" max="6000" step="10" value="1000"><span>mm</span></span></label>
+              <label class="field"><span>Rotation speed</span><span class="unit-field"><input type="number" id="rpm" min="0.1" max="8" step="0.1" value="0.8"><span>RPM</span></span></label>
+              <label class="field"><span>Light beam angle</span><span class="unit-field"><input type="number" id="beamAngle" min="12" max="140" step="1" value="67"><span>°</span></span></label>
+              <label class="field"><span>Emitter width</span><span class="unit-field"><input type="number" id="emitter" min="0" max="12" step="0.1" value="0.8"><span>mm</span></span></label>
+            </div>
+          </section>
+          <section class="setup-section" aria-labelledby="sleeveHeading">
+            <h3 id="sleeveHeading">Print dimensions</h3>
+            <div class="field-grid">
+              <label class="field"><span>Sleeve diameter</span><span class="unit-field"><input type="number" id="diameter" min="50" max="250" step="0.1" value="120"><span>mm</span></span></label>
+              <label class="field"><span>Sleeve height</span><span class="unit-field"><input type="number" id="height" min="35" max="230" step="0.1" value="100"><span>mm</span></span></label>
+              <label class="field"><span>Wall thickness</span><span class="unit-field"><input type="number" id="wall" min="1.2" max="5" step="0.1" value="1.8"><span>mm</span></span></label>
+              <label class="field"><span>Top &amp; bottom rails</span><span class="unit-field"><input type="number" id="rail" min="2" max="18" step="0.1" value="5"><span>mm</span></span></label>
+            </div>
+          </section>
+        </div>
+        <details class="advanced">
+          <summary>Stencil and carrier fit</summary>
+          <div class="setup-grid advanced-grid">
+            <div class="setup-section">
+              <div class="field-grid">
+                <label class="field"><span>Scene divider</span><span class="unit-field"><input type="number" id="gutter" min="1.2" max="12" step="0.1" value="3"><span>mm</span></span></label>
+                <label class="field"><span>Support bridge</span><span class="unit-field"><input type="number" id="bridge" min="0.8" max="3.5" step="0.1" value="1.2"><span>mm</span></span></label>
+                <label class="field"><span>Stencil grid pitch</span><span class="unit-field"><input type="number" id="cell" min="0.35" max="1.5" step="0.05" value="0.5"><span>mm</span></span></label>
+                <label class="field"><span>Carrier fit clearance</span><span class="unit-field"><input type="number" id="clearance" min="0.15" max="2" step="0.05" value="0.35"><span>mm</span></span></label>
+                <label class="field"><span>Light stand opening</span><span class="unit-field"><input type="number" id="centerOpening" min="8" max="200" step="0.1" value="40"><span>mm</span></span></label>
+              </div>
+            </div>
+            <div class="setup-section">
+              <label class="check-field"><input type="checkbox" id="includeAdapter"> Include annular turntable adapter</label>
+              <div class="field-grid adapter-fields" id="adapterFields" hidden>
+                <label class="field"><span>Turntable center bore</span><span class="unit-field"><input type="number" id="platformBore" min="12" max="245" step="0.1" value="70"><span>mm</span></span></label>
+                <label class="field"><span>Locating depth</span><span class="unit-field"><input type="number" id="platformEngagement" min="1.5" max="16" step="0.1" value="3"><span>mm</span></span></label>
+              </div>
+              <p class="help adapter-help" id="adapterHelp">Fits a rotating platform with a measured center bore. The light sits on its own stationary support.</p>
+            </div>
+          </div>
+        </details>
+        <p class="notice setup-notice" id="setupNotice" role="status" hidden></p>
+      </section>
+      <section class="panel export-panel" aria-labelledby="printHeading">
+        <div class="panel-heading"><h2 id="printHeading"><svg aria-hidden="true"><use href="#i-cylinder"/></svg> Print files</h2><button type="button" class="text-button" id="exportSleeve" disabled>Download sleeve STL</button></div>
+        <p id="printSummary">The kit includes the sleeve, a carrier ring, and a setup guide.</p>
+        <p class="notice export-notice" id="exportNotice" role="status" hidden></p>
+      </section>
+    </section>
+  </div>
+</main>
+<script>
+const Lithophane = (() => {
+  const triangleLimit = 600000;
+  const clamp = (value, lower, upper) => Math.max(lower, Math.min(upper, value));
+
+  function gridSize({ diameter, height, detail = 'standard' }) {
+    if (!(Number.isFinite(diameter) && diameter > 0 && Number.isFinite(height) && height > 0)) {
+      throw new RangeError('Enter a positive diameter and height.');
+    }
+
+    const pitches = { draft: 1.15, standard: 0.75, fine: 0.45, high: 0.45, ultra: 0.33 };
+    const pitch = Number.isFinite(detail) && detail > 0 ? detail : (pitches[detail] || pitches.standard);
+    let columns = clamp(Math.ceil(Math.PI * diameter / pitch), 48, 1800);
+    let rows = clamp(Math.ceil(height / pitch), 16, 1800);
+    const shrink = Math.sqrt(triangleLimit / (4 * columns * (rows + 1)));
+
+    if (shrink < 1) {
+      columns = Math.max(48, Math.floor(columns * shrink));
+      rows = Math.max(16, Math.floor((rows + 1) * shrink) - 1);
+      rows = Math.min(rows, Math.floor(triangleLimit / (4 * columns)) - 1);
+    }
+
+    const triangles = 4 * columns * (rows + 1);
+    return { columns, rows, triangles };
+  }
+
+  function sampleImage(image, options) {
+    const { columns, rows, diameter, height, minThickness, maxThickness } = options;
+    const innerRadius = diameter / 2 - maxThickness;
+
+    if (![diameter, height, minThickness, maxThickness].every(Number.isFinite) ||
+        height <= 0 || minThickness <= 0 || maxThickness < minThickness || innerRadius <= 0) {
+      throw new RangeError('Use a positive height and wall thicknesses, with the thickest wall smaller than the radius.');
+    }
+    if (!Number.isInteger(columns) || !Number.isInteger(rows) || columns < 3 || rows < 1 ||
+        4 * columns * (rows + 1) > triangleLimit) {
+      throw new RangeError('The selected mesh resolution is out of range.');
+    }
+
+    const inputWidth = image.naturalWidth || image.videoWidth || image.width;
+    const inputHeight = image.naturalHeight || image.videoHeight || image.height;
+    if (!(inputWidth > 0 && inputHeight > 0)) throw new Error('The image could not be read.');
+
+    const levels = rows + 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = columns;
+    canvas.height = levels;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('This browser could not start image processing.');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, columns, levels);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    const border = clamp(Number(options.border) || 0, 0, height * 0.45);
+    const y = border / height * rows;
+    const imageArea = levels - 2 * y;
+    const cylinderAspect = Math.PI * diameter / (height - 2 * border);
+    const imageAspect = inputWidth / inputHeight;
+    const fit = options.fit;
+
+    if (fit === 'cover') {
+      const cropWidth = Math.min(inputWidth, inputHeight * cylinderAspect);
+      const cropHeight = Math.min(inputHeight, inputWidth / cylinderAspect);
+      ctx.drawImage(image, (inputWidth - cropWidth) / 2, (inputHeight - cropHeight) / 2,
+        cropWidth, cropHeight, 0, y, columns, imageArea);
+    } else if (fit === 'contain' || fit === 'fit') {
+      const drawWidth = columns * Math.min(1, imageAspect / cylinderAspect);
+      const drawHeight = imageArea * Math.min(1, cylinderAspect / imageAspect);
+      ctx.drawImage(image, (columns - drawWidth) / 2, y + (imageArea - drawHeight) / 2, drawWidth, drawHeight);
+    } else {
+      ctx.drawImage(image, 0, y, columns, imageArea);
+    }
+
+    const pixels = ctx.getImageData(0, 0, columns, levels).data;
+    const luminance = new Float32Array(columns * levels);
+    const thickness = new Float32Array(luminance.length);
+    const contrast = Number.isFinite(options.contrast) ? Math.max(0, options.contrast) : 1;
+    const feather = options.smoothSeam ? Math.max(2, Math.round(columns * 0.03)) : 0;
+    const relief = maxThickness - minThickness;
+
+    for (let row = 0; row < levels; row += 1) {
+      const at = row * columns;
+      const pixelRow = (rows - row) * columns;
+      const distanceToEdge = Math.min(row, rows - row) * height / rows;
+      const isRim = border > 0 && distanceToEdge <= border;
+
+      if (!isRim) {
+        for (let column = 0; column < columns; column += 1) {
+          const pixel = (pixelRow + column) * 4;
+          const light = (0.2126 * pixels[pixel] + 0.7152 * pixels[pixel + 1] + 0.0722 * pixels[pixel + 2]) / 255;
+          const adjusted = clamp((light - 0.5) * contrast + 0.5, 0, 1);
+          luminance[at + column] = options.invert ? 1 - adjusted : adjusted;
+        }
+
+        for (let distance = 0; distance < feather; distance += 1) {
+          const left = at + distance;
+          const right = at + columns - 1 - distance;
+          const midpoint = (luminance[left] + luminance[right]) / 2;
+          const amount = 1 - distance / feather;
+          const blend = amount * amount * (3 - 2 * amount);
+          luminance[left] += (midpoint - luminance[left]) * blend;
+          luminance[right] += (midpoint - luminance[right]) * blend;
+        }
+      }
+
+      for (let column = 0; column < columns; column += 1) {
+        const vertex = at + column;
+        thickness[vertex] = minThickness + relief * (1 - luminance[vertex]);
+      }
+    }
+
+    return {
+      columns, rows, thickness, luminance, diameter, height, minThickness, maxThickness, innerRadius,
+      triangleCount: 4 * columns * levels
+    };
+  }
+
+  function buildMesh(field) {
+    const { columns, rows, thickness, height, innerRadius } = field;
+    const layerSize = columns * (rows + 1);
+    const positions = new Float32Array(layerSize * 6);
+    const outerIndexCount = 6 * columns * rows;
+    const innerIndexCount = outerIndexCount;
+    const rimIndexCount = 12 * columns;
+    const indices = new Uint32Array(outerIndexCount + innerIndexCount + rimIndexCount);
+    const cosines = new Float64Array(columns);
+    const sines = new Float64Array(columns);
+
+    for (let column = 0; column < columns; column += 1) {
+      const angle = 2 * Math.PI * column / columns;
+      cosines[column] = Math.cos(angle);
+      sines[column] = Math.sin(angle);
+    }
+
+    for (let row = 0; row <= rows; row += 1) {
+      const z = row * height / rows;
+
+      for (let column = 0; column < columns; column += 1) {
+        const vertex = row * columns + column;
+        const outer = vertex * 3;
+        const inner = (vertex + layerSize) * 3;
+        const radius = innerRadius + thickness[vertex];
+        positions[outer] = radius * cosines[column];
+        positions[outer + 1] = radius * sines[column];
+        positions[outer + 2] = z;
+        positions[inner] = innerRadius * cosines[column];
+        positions[inner + 1] = innerRadius * sines[column];
+        positions[inner + 2] = z;
+      }
+    }
+
+    let outerAt = 0;
+    let innerAt = outerIndexCount;
+    for (let row = 0; row < rows; row += 1) {
+      const lower = row * columns;
+      const upper = lower + columns;
+
+      for (let column = 0; column < columns; column += 1) {
+        const next = (column + 1) % columns;
+        const a = lower + column;
+        const b = lower + next;
+        const c = upper + next;
+        const d = upper + column;
+        indices[outerAt++] = a;
+        indices[outerAt++] = b;
+        indices[outerAt++] = c;
+        indices[outerAt++] = a;
+        indices[outerAt++] = c;
+        indices[outerAt++] = d;
+        indices[innerAt++] = a + layerSize;
+        indices[innerAt++] = c + layerSize;
+        indices[innerAt++] = b + layerSize;
+        indices[innerAt++] = a + layerSize;
+        indices[innerAt++] = d + layerSize;
+        indices[innerAt++] = c + layerSize;
+      }
+    }
+
+    const top = rows * columns;
+    let bottomAt = outerIndexCount + innerIndexCount;
+    let topAt = bottomAt + 6 * columns;
+    for (let column = 0; column < columns; column += 1) {
+      const next = (column + 1) % columns;
+      indices[bottomAt++] = column;
+      indices[bottomAt++] = next + layerSize;
+      indices[bottomAt++] = next;
+      indices[bottomAt++] = column;
+      indices[bottomAt++] = column + layerSize;
+      indices[bottomAt++] = next + layerSize;
+      indices[topAt++] = top + column;
+      indices[topAt++] = top + next;
+      indices[topAt++] = top + next + layerSize;
+      indices[topAt++] = top + column;
+      indices[topAt++] = top + next + layerSize;
+      indices[topAt++] = top + column + layerSize;
+    }
+
+    return { positions, indices, triangleCount: indices.length / 3, outerIndexCount, innerIndexCount, rimIndexCount };
+  }
+
+  function exportSTL({ positions, indices, triangleCount }) {
+    const data = new ArrayBuffer(84 + 50 * triangleCount);
+    const header = new TextEncoder().encode('Cylindrical lithophane | Units: millimeters');
+    new Uint8Array(data, 0, 80).set(header);
+    const writer = new DataView(data);
+    writer.setUint32(80, triangleCount, true);
+
+    let offset = 84;
+    for (let index = 0; index < indices.length; index += 3) {
+      const a = indices[index] * 3;
+      const b = indices[index + 1] * 3;
+      const c = indices[index + 2] * 3;
+      const ux = positions[b] - positions[a];
+      const uy = positions[b + 1] - positions[a + 1];
+      const uz = positions[b + 2] - positions[a + 2];
+      const vx = positions[c] - positions[a];
+      const vy = positions[c + 1] - positions[a + 1];
+      const vz = positions[c + 2] - positions[a + 2];
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      const length = Math.hypot(nx, ny, nz) || 1;
+      writer.setFloat32(offset, nx / length, true);
+      writer.setFloat32(offset + 4, ny / length, true);
+      writer.setFloat32(offset + 8, nz / length, true);
+
+      for (let axis = 0; axis < 3; axis += 1) {
+        const component = axis * 4;
+        writer.setFloat32(offset + 12 + component, positions[a + axis], true);
+        writer.setFloat32(offset + 24 + component, positions[b + axis], true);
+        writer.setFloat32(offset + 36 + component, positions[c + axis], true);
+      }
+      offset += 50;
+    }
+
+    return new Blob([data], { type: 'model/stl' });
+  }
+
+  return { gridSize, sampleImage, buildMesh, exportSTL };
+})();
+const LampKit = (() => {
+  const utf8Names = 0x0800;
+  const zipVersion = 20;
+  const classicZipLimit = 0xfffffffe;
+  const chunkSize = 1024 * 1024;
+  const encoder = new TextEncoder();
+
+  const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+    let crc = value;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+    return crc >>> 0;
+  });
+
+  async function crc32(blob) {
+    let crc = 0xffffffff;
+    for (let offset = 0; offset < blob.size; offset += chunkSize) {
+      const bytes = new Uint8Array(await blob.slice(offset, offset + chunkSize).arrayBuffer());
+      for (let index = 0; index < bytes.length; index += 1) {
+        crc = (crc >>> 8) ^ crcTable[(crc ^ bytes[index]) & 0xff];
+      }
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  async function zip(entries) {
+    if (!Array.isArray(entries) || entries.length > 0xfffe) {
+      throw new RangeError('The lamp kit has too many files for a standard ZIP.');
+    }
+
+    const seen = new Set();
+    let localSize = 0;
+    let directorySize = 0;
+    const files = entries.map(({ name, data }) => {
+      if (typeof name !== 'string' || /[\\\u0000-\u001f]/.test(name) || /^[a-z]:/i.test(name)
+        || name.split('/').some((part) => !part || part === '.' || part === '..')) {
+        throw new TypeError('The lamp kit contains an invalid file name.');
+      }
+      if (seen.has(name)) throw new TypeError('The lamp kit contains duplicate file names.');
+      seen.add(name);
+      const nameBytes = encoder.encode(name);
+      if (nameBytes.length > 0xffff) throw new RangeError('A lamp kit file name is too long.');
+
+      if (!(data instanceof Blob || typeof data === 'string' || data instanceof ArrayBuffer || ArrayBuffer.isView(data))) {
+        throw new TypeError('A lamp kit file must be binary data or text.');
+      }
+      const blob = data instanceof Blob ? data : new Blob([data]);
+      const offset = localSize;
+      localSize += 30 + nameBytes.length + blob.size;
+      directorySize += 46 + nameBytes.length;
+      if (localSize + directorySize + 22 > classicZipLimit) {
+        throw new RangeError('The lamp kit is too large for a standard ZIP.');
+      }
+      return { blob, offset, nameBytes };
+    });
+
+    const now = new Date();
+    const year = Math.min(2107, Math.max(1980, now.getFullYear()));
+    const dosDate = ((year - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >>> 1);
+    const contents = [];
+    const directory = [];
+
+    for (const { blob, offset, nameBytes } of files) {
+      const crc = await crc32(blob);
+      const header = new Uint8Array(30 + nameBytes.length);
+      const local = new DataView(header.buffer);
+      local.setUint32(0, 0x04034b50, true);
+      local.setUint16(4, zipVersion, true);
+      local.setUint16(6, utf8Names, true);
+      local.setUint16(10, dosTime, true);
+      local.setUint16(12, dosDate, true);
+      local.setUint32(14, crc, true);
+      local.setUint32(18, blob.size, true);
+      local.setUint32(22, blob.size, true);
+      local.setUint16(26, nameBytes.length, true);
+      header.set(nameBytes, 30);
+      contents.push(header, blob);
+
+      const record = new Uint8Array(46 + nameBytes.length);
+      const central = new DataView(record.buffer);
+      central.setUint32(0, 0x02014b50, true);
+      central.setUint16(4, zipVersion, true);
+      central.setUint16(6, zipVersion, true);
+      central.setUint16(8, utf8Names, true);
+      central.setUint16(12, dosTime, true);
+      central.setUint16(14, dosDate, true);
+      central.setUint32(16, crc, true);
+      central.setUint32(20, blob.size, true);
+      central.setUint32(24, blob.size, true);
+      central.setUint16(28, nameBytes.length, true);
+      central.setUint32(42, offset, true);
+      record.set(nameBytes, 46);
+      directory.push(record);
+    }
+
+    const end = new Uint8Array(22);
+    const footer = new DataView(end.buffer);
+    footer.setUint32(0, 0x06054b50, true);
+    footer.setUint16(8, files.length, true);
+    footer.setUint16(10, files.length, true);
+    footer.setUint32(12, directorySize, true);
+    footer.setUint32(16, localSize, true);
+    return new Blob([...contents, ...directory, end], { type: 'application/zip' });
+  }
+
+  return { zip };
+})();
+const StoryMasks = (() => {
+  const clamp = (value, minimum, maximum) => Math.max(minimum, Math.min(maximum, value));
+  const cellLimit = 220000;
+
+  function readGeometry(sceneCount, settings) {
+    const diameter = settings.diameter ?? 120;
+    const height = settings.height ?? 100;
+    const thickness = settings.thickness ?? settings.wall ?? 1.8;
+    const rail = settings.rail ?? settings.rimHeight ?? 5;
+    const gutter = settings.gutter ?? settings.panelGap ?? 3;
+    const cell = settings.cell ?? settings.cellSize ?? 0.5;
+    const bridge = settings.bridge ?? settings.bridgeWidth ?? 1.2;
+
+    for (const [name, value] of Object.entries({ diameter, height, thickness, rail, gutter, cell, bridge })) {
+      if (!Number.isFinite(value) || value <= 0) {
+        throw new RangeError(`Enter a positive value for ${name}.`);
+      }
+    }
+    if (thickness >= diameter / 2) throw new RangeError('Wall thickness must be smaller than the cylinder radius.');
+    if (rail * 2 >= height) throw new RangeError('The top and bottom rails must leave room for the scenes.');
+
+    const circumference = Math.PI * (diameter - thickness);
+    const innerCircumference = Math.PI * (diameter - 2 * thickness);
+    const maxPanelColumns = Math.floor(960 / sceneCount);
+    let panelColumns = clamp(Math.ceil(circumference / cell / sceneCount), 4, maxPanelColumns);
+    let rows = clamp(Math.ceil(height / cell), 4, 600);
+    const initialPanelColumns = panelColumns;
+    const initialRows = rows;
+    const shrink = Math.sqrt(cellLimit / (panelColumns * sceneCount * rows));
+
+    if (shrink < 1) {
+      panelColumns = Math.max(4, Math.floor(panelColumns * shrink));
+      rows = Math.max(4, Math.floor(rows * shrink));
+    }
+    const columns = panelColumns * sceneCount;
+    const cellWidth = innerCircumference / columns;
+    const cellHeight = height / rows;
+    const railRows = Math.ceil(rail / cellHeight - 1e-8);
+    const gutterColumns = Math.ceil(gutter / (2 * cellWidth) - 1e-8);
+    const artworkWidth = panelColumns - 2 * gutterColumns;
+    const artworkHeight = rows - 2 * railRows;
+    if (artworkWidth < 4 || artworkHeight < 4) {
+      throw new RangeError('There is too little room for each scene. Use fewer scenes, a larger sleeve, or smaller rails and dividers.');
+    }
+
+    const warnings = [];
+    if (panelColumns !== initialPanelColumns || rows !== initialRows ||
+        circumference / columns > cell * 1.05 || cellHeight > cell * 1.05) {
+      warnings.push('The raster was coarsened to keep this sleeve export manageable.');
+    }
+
+    return {
+      columns, rows, diameter, height, thickness, wall: thickness,
+      rail, rimHeight: rail, railRows, gutter, gutterColumns, cell,
+      cellWidth, cellHeight, panelColumns, artworkWidth, artworkHeight,
+      bridge, bridgeWidth: bridge, warnings,
+    };
+  }
+
+  function imageDimensions(image) {
+    if (!image) return [0, 0];
+    return [image.naturalWidth || image.videoWidth || image.width, image.naturalHeight || image.videoHeight || image.height];
+  }
+
+  function wrappedLines(context, text, width) {
+    const lines = [];
+    for (const paragraph of text.split(/\r?\n/)) {
+      const words = paragraph.trim().split(/\s+/).filter(Boolean);
+      if (!words.length) continue;
+      let line = '';
+      for (const word of words) {
+        const combined = line ? `${line} ${word}` : word;
+        if (context.measureText(combined).width <= width) {
+          line = combined;
+          continue;
+        }
+        if (line) lines.push(line);
+        line = word;
+        if (lines.length > 3 || context.measureText(line).width > width) return null;
+      }
+      if (line) lines.push(line);
+      if (lines.length > 3) return null;
+    }
+    return lines.length ? lines : null;
+  }
+
+  function fitText(context, value, width, height) {
+    const font = (size) => `900 ${size}px Arial, sans-serif`;
+    let low = 2;
+    let high = Math.max(2, Math.floor(height));
+    let best = null;
+
+    while (high >= low) {
+      const size = Math.floor((low + high) / 2);
+      context.font = font(size);
+      const lines = wrappedLines(context, value, width);
+      const lineHeight = size * 1.11;
+      const depth = (lines?.length || 0) * lineHeight;
+
+      if (lines && depth <= height) {
+        best = { lines, depth, lineHeight, size, font: font(size) };
+        low = size + 1;
+      } else {
+        high = size - 1;
+      }
+    }
+    return best;
+  }
+
+  function paintImage(context, openings, scene, box, width, warnings) {
+    const [imageWidth, imageHeight] = imageDimensions(scene.image);
+    if (!(imageWidth > 0 && imageHeight > 0)) {
+      warnings.push('Choose an image for this scene.');
+      return;
+    }
+
+    const scale = Math.min(box.width / imageWidth, box.height / imageHeight);
+    const w = imageWidth * scale;
+    const h = imageHeight * scale;
+    const threshold = Number.isFinite(scene.threshold) ? clamp(scene.threshold, 0, 255) : 128;
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(scene.image, box.x + (box.width - w) / 2, box.y + (box.height - h) / 2, w, h);
+
+    const pixels = context.getImageData(box.x, box.y, box.width, box.height).data;
+    for (let row = 0; row < box.height; row += 1) {
+      for (let column = 0; column < box.width; column += 1) {
+        const index = (row * box.width + column) * 4;
+        if (pixels[index + 3] < 128) continue;
+        const lightness = (2126 * pixels[index] + 7152 * pixels[index + 1] + 722 * pixels[index + 2]) / 10000;
+        if ((lightness >= threshold) !== Boolean(scene.invert)) {
+          openings[(box.y + row) * width + box.x + column] = 1;
+        }
+      }
+    }
+    context.clearRect(0, 0, context.canvas.width, context.canvas.height);
+  }
+
+  function paintText(context, openings, scene, box, width, geometry, warnings) {
+    const value = String(scene.text || '').trim();
+    if (!value) {
+      warnings.push('Enter the words for this scene.');
+      return null;
+    }
+    if (value.length > 300) {
+      warnings.push('Shorten this scene to a few words so it can fit on the wall.');
+      return null;
+    }
+
+    const fit = fitText(context, value, box.width - 2, box.height - 2);
+    if (!fit) {
+      warnings.push('This text does not fit in three lines. Try fewer words or a wider scene.');
+      return null;
+    }
+
+    context.font = fit.font;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillStyle = '#fff';
+    const y = box.y + (box.height - fit.depth) / 2 + fit.lineHeight / 2;
+    for (let index = 0; index < fit.lines.length; index += 1) {
+      context.fillText(fit.lines[index], box.x + box.width / 2, y + index * fit.lineHeight);
+    }
+
+    const pixels = context.getImageData(box.x, box.y, box.width, box.height).data;
+    for (let row = 0; row < box.height; row += 1) {
+      for (let column = 0; column < box.width; column += 1) {
+        if (pixels[(row * box.width + column) * 4 + 3] >= 112) {
+          openings[(box.y + row) * width + box.x + column] = 1;
+        }
+      }
+    }
+
+    const fontHeight = fit.size * geometry.cellHeight;
+    if (fontHeight < 9) warnings.push('The text is small. Fewer words or a wider scene will make it easier to project.');
+    return fontHeight;
+  }
+
+  function drawScene(scene, geometry) {
+    const { artworkWidth: width, artworkHeight: height } = geometry;
+    const openings = new Uint8Array(width * height);
+    const warnings = [];
+    const marginX = Math.max(1, Math.round(width * .04));
+    const marginY = Math.max(1, Math.round(height * .035));
+    const full = { x: marginX, y: marginY, width: width - 2 * marginX, height: height - 2 * marginY };
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) throw new Error('This browser could not start the scene renderer.');
+
+    const type = scene.type || (scene.image ? (scene.text ? 'both' : 'image') : 'text');
+    let fontHeight = null;
+    if (type === 'both') {
+      const gap = Math.max(1, Math.round(full.height * .06));
+      const imageHeight = Math.floor((full.height - gap) * .64);
+      const textY = full.y + imageHeight + gap;
+      const textHeight = full.height - imageHeight - gap;
+      if (imageHeight > 0 && textHeight > 1) {
+        paintImage(context, openings, scene, { ...full, height: imageHeight }, width, warnings);
+        fontHeight = paintText(context, openings, scene, { ...full, y: textY, height: textHeight }, width, geometry, warnings);
+      } else {
+        warnings.push('This scene is too short to fit both art and words.');
+      }
+    } else if (type === 'image') {
+      paintImage(context, openings, scene, full, width, warnings);
+    } else {
+      fontHeight = paintText(context, openings, scene, full, width, geometry, warnings);
+    }
+    return { openings, warnings, fontHeight, type };
+  }
+
+  function fixDiagonalContacts(solid, columns, rows, mark) {
+    const squares = new Int32Array(solid.length * 2);
+    const enqueued = new Uint8Array(solid.length);
+    let head = 0;
+    let tail = 0;
+
+    function enqueue(x, y) {
+      if (y < 0 || y >= rows - 1) return;
+      const index = y * columns + x;
+      if (!enqueued[index]) {
+        enqueued[index] = 1;
+        squares[tail] = index;
+        tail = (tail + 1) % squares.length;
+      }
+    }
+
+    for (let y = 0; y < rows - 1; y += 1) {
+      for (let x = 0; x < columns; x += 1) enqueue(x, y);
+    }
+    while (head !== tail) {
+      const index = squares[head];
+      head = (head + 1) % squares.length;
+      enqueued[index] = 0;
+      const x = index % columns;
+      const y = Math.floor(index / columns);
+      const next = x + 1 === columns ? 0 : x + 1;
+      const right = y * columns + next;
+      const top = index + columns;
+      const topRight = right + columns;
+      if (solid[index] !== solid[topRight] || solid[right] !== solid[top] || solid[index] === solid[right]) continue;
+
+      const change = solid[index] ? right : index;
+      solid[change] = 1;
+      mark(change);
+      const cx = change % columns;
+      const prev = cx ? cx - 1 : columns - 1;
+      enqueue(cx, y);
+      enqueue(cx, y - 1);
+      enqueue(prev, y);
+      enqueue(prev, y - 1);
+    }
+  }
+
+  function connectIslands(solid, columns, rows, geometry, mark) {
+    const length = solid.length;
+    const connected = new Uint8Array(length);
+    const queue = new Int32Array(length);
+    let head = 0;
+    let tail = 0;
+
+    function visit(index) {
+      if (solid[index] && !connected[index]) {
+        connected[index] = 1;
+        queue[tail++] = index;
+      }
+    }
+
+    function forNeighbors(index, callback) {
+      const x = index % columns;
+      callback(x ? index - 1 : index + columns - 1);
+      callback(x + 1 === columns ? index - x : index + 1);
+      if (index >= columns) callback(index - columns);
+      if (index + columns < length) callback(index + columns);
+    }
+
+    // The lower rail is uninterrupted, so it geometrically anchors the sleeve.
+    visit(0);
+    while (head < tail) forNeighbors(queue[head++], visit);
+    const mapLength = tail;
+    if (!solid.some((value, index) => value && !connected[index])) return;
+
+    const parent = new Int32Array(length);
+    parent.fill(-1);
+    const distance = new Int32Array(length);
+    for (let i = 0; i < tail; i += 1) parent[queue[i]] = queue[i];
+    head = 0;
+
+    function mapNeighbor(neighbor) {
+      if (parent[neighbor] >= 0) return;
+      parent[neighbor] = from;
+      distance[neighbor] = distance[from] + 1;
+      queue[tail++] = neighbor;
+    }
+
+    let from;
+    while (head < tail) {
+      from = queue[head++];
+      forNeighbors(from, mapNeighbor);
+    }
+
+    connected.fill(0);
+    for (let i = 0; i < mapLength; i += 1) connected[queue[i]] = 1;
+    const island = new Int32Array(length);
+    const brushWidth = clamp(Math.ceil(geometry.bridge / geometry.cellWidth - 1e-8), 1, columns);
+    const brushHeight = clamp(Math.ceil(geometry.bridge / geometry.cellHeight - 1e-8), 1, rows);
+    const brushLeft = -Math.floor((brushWidth - 1) / 2);
+    const brushBottom = -Math.floor((brushHeight - 1) / 2);
+
+    function bridgeAt(index) {
+      const x = index % columns;
+      const y = Math.floor(index / columns);
+      for (let dy = brushBottom; dy < brushBottom + brushHeight; dy += 1) {
+        if (y + dy < 0 || y + dy >= rows) continue;
+        for (let dx = brushLeft; dx < brushLeft + brushWidth; dx += 1) {
+          const cell = (y + dy) * columns + (x + dx + columns) % columns;
+          if (!solid[cell]) {
+            solid[cell] = 1;
+            mark(cell);
+          }
+        }
+      }
+    }
+
+    for (let index = 0; index < length; index += 1) {
+      if (!solid[index] || connected[index]) continue;
+      let size = 0;
+      let shortest = index;
+      function visitIsland(cell) {
+        if (solid[cell] && !connected[cell]) {
+          connected[cell] = 1;
+          island[size++] = cell;
+          if (distance[cell] < distance[shortest]) shortest = cell;
+        }
+      }
+
+      visitIsland(index);
+      for (let i = 0; i < size; i += 1) forNeighbors(island[i], visitIsland);
+      let cursor = shortest;
+      while (parent[cursor] !== cursor) {
+        bridgeAt(cursor);
+        cursor = parent[cursor];
+      }
+
+      // Mark the complete path, including side cells added by the bridge.
+      for (let i = 0; i < size; i += 1) forNeighbors(island[i], visitIsland);
+    }
+  }
+
+  function build(inputScenes, settings = {}) {
+    if (!Array.isArray(inputScenes) || !inputScenes.length || inputScenes.length > 32) {
+      throw new RangeError('Use between 1 and 32 scenes per sleeve.');
+    }
+
+    const geometry = readGeometry(inputScenes.length, settings);
+    const { columns, rows, panelColumns, railRows, gutterColumns, artworkWidth, artworkHeight } = geometry;
+    const solid = new Uint8Array(columns * rows);
+    solid.fill(1);
+
+    const scenes = inputScenes.map((scene, index) => {
+      const start = index * panelColumns;
+      const end = start + panelColumns;
+      const title = String(scene.title || '').trim() || `Scene ${index + 1}`;
+      const artwork = drawScene(scene, geometry);
+
+      for (let row = 0; row < artworkHeight; row += 1) {
+        const cylinderRow = rows - 1 - row - railRows;
+        for (let col = 0; col < artworkWidth; col += 1) {
+          if (artwork.openings[row * artworkWidth + col]) {
+            // Viewed from the light toward the wall, increasing angles run right to left.
+            const cylinderCol = end - 1 - gutterColumns - col;
+            solid[cylinderRow * columns + cylinderCol] = 0;
+          }
+        }
+      }
+      return {
+        index, start, end, center: (start + end) / 2,
+        title, type: artwork.type,
+        openCells: 0, bridgeCells: 0, fontHeight: artwork.fontHeight, warnings: artwork.warnings,
+      };
+    });
+
+    const sceneForCell = (index) => scenes[Math.floor((index % columns) / panelColumns)];
+    fixDiagonalContacts(solid, columns, rows, () => {});
+    connectIslands(solid, columns, rows, geometry, (index) => { sceneForCell(index).bridgeCells += 1; });
+    fixDiagonalContacts(solid, columns, rows, () => {});
+
+    const mask = new Uint8Array(solid.length);
+    for (let index = 0; index < solid.length; index += 1) {
+      if (solid[index]) continue;
+      mask[index] = 1;
+      sceneForCell(index).openCells += 1;
+    }
+    for (const scene of scenes) {
+      scene.openFraction = scene.openCells / (panelColumns * rows);
+      if (!scene.openCells && !scene.warnings.length) scene.warnings.push('This scene has no openings at the current settings.');
+    }
+
+    return { ...geometry, solid, mask, scenes };
+  }
+
+  return { build };
+})();
+const StorySleeve = (() => {
+  const maxCells = 260000;
+
+  function setRims(mask, columns, rows, rimRows, fill) {
+    for (let row = 0; row < rimRows; row += 1) {
+      const lower = row * columns;
+      const upper = (rows - row - 1) * columns;
+      for (let column = 0; column < columns; column += 1) {
+        if (mask()[lower + column]) fill(lower + column);
+        if (mask()[upper + column]) fill(upper + column);
+      }
+    }
+  }
+
+  function resolveCorners(mask, columns, rows, fill) {
+    const pending = [];
+    function repair(row, column) {
+      const next = (column + 1) % columns;
+      const a = row * columns + column;
+      const b = row * columns + next;
+      const c = a + columns;
+      const d = b + columns;
+      const cells = mask();
+      if (cells[a] !== cells[d] || cells[b] !== cells[c] || cells[a] === cells[b]) return;
+      const cell = cells[a] ? a : c;
+      fill(cell);
+
+      // A cell lies in four adjacent 2-by-2 blocks. Adding material can
+      // repair one corner and expose a new corner in one of those blocks.
+      const at = Math.floor(cell / columns);
+      const col = cell % columns;
+      const prev = (col + columns - 1) % columns;
+      if (at > 0) pending.push((at - 1) * columns + prev, (at - 1) * columns + col);
+      if (at + 1 < rows) pending.push(at * columns + prev, at * columns + col);
+    }
+    for (let row = 0; row + 1 < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) repair(row, column);
+    }
+    while (pending.length) {
+      const index = pending.pop();
+      repair(Math.floor(index / columns), index % columns);
+    }
+  }
+
+  function visitNeighbors(cell, columns, count, visit) {
+    const column = cell % columns;
+    visit(column ? cell - 1 : cell + columns - 1);
+    visit(column + 1 < columns ? cell + 1 : cell - columns + 1);
+    if (cell >= columns) visit(cell - columns);
+    if (cell < count - columns) visit(cell + columns);
+  }
+
+  function connectIslands(mask, columns, rows, pitchX, pitchY, bridge, fill) {
+    const cells = mask();
+    const count = cells.length;
+    const queue = new Int32Array(count);
+    const labels = new Uint32Array(count);
+    let label = 0;
+    let main = 0;
+    let largestSize = 0;
+    let end = 0;
+    function labelNeighbor(next) {
+      if (cells[next] || labels[next]) return;
+      labels[next] = label;
+      queue[end++] = next;
+    }
+    for (let index = 0; index < count; index += 1) {
+      if (cells[index] || labels[index]) continue;
+      label += 1;
+      end = 0;
+      labelNeighbor(index);
+      for (let at = 0; at < end; at += 1) visitNeighbors(queue[at], columns, count, labelNeighbor);
+      if (end > largestSize) {
+        main = label;
+        largestSize = end;
+      }
+    }
+    if (label === 0) throw new RangeError('Leave some opaque material in the shade.');
+    if (label === 1) return;
+
+    // Expand from the main shell. Each island gets a short opaque bridge
+    // to already connected material, following a shortest grid path.
+    const parents = new Int32Array(count).fill(-1);
+    const attached = new Uint8Array(label + 1);
+    attached[main] = 1;
+    const halfWidth = Math.min(columns, Math.floor(bridge / (2 * pitchX)));
+    const halfHeight = Math.min(rows, Math.floor(bridge / (2 * pitchY)));
+    end = 0;
+    for (let index = 0; index < count; index += 1) {
+      if (labels[index] !== main) continue;
+      parents[index] = index;
+      queue[end++] = index;
+    }
+
+    let from;
+    function trackNeighbor(next) {
+      if (parents[next] !== -1) return;
+      parents[next] = from;
+      queue[end++] = next;
+    }
+    function fillBridge(cell) {
+      const row = Math.floor(cell / columns);
+      const column = cell % columns;
+      for (let y = Math.max(0, row - halfHeight); y <= Math.min(rows - 1, row + halfHeight); y += 1) {
+        for (let offset = -halfWidth; offset <= halfWidth; offset += 1) {
+          const x = (column + offset + columns) % columns;
+          fill(y * columns + x);
+        }
+      }
+    }
+    for (let at = 0; at < end; at += 1) {
+      from = queue[at];
+      const island = labels[from];
+      if (island && !attached[island]) {
+        let cursor = parents[from];
+        while (mask()[cursor]) {
+          fillBridge(cursor);
+          cursor = parents[cursor];
+        }
+        attached[island] = 1;
+      }
+      visitNeighbors(from, columns, count, trackNeighbor);
+    }
+  }
+
+  function prepare(options) {
+    const { columns, rows, diameter, height } = options;
+    const wall = options.wall ?? options.thickness;
+    const rimHeight = options.rimHeight ?? options.rail ?? Math.min(5, height / 8);
+    const bridge = options.bridge ?? 1.2;
+    if (!Number.isInteger(columns) || columns < 3 || !Number.isInteger(rows) || rows < 2 ||
+        columns * rows > maxCells) {
+      throw new RangeError('Use a valid shade raster with up to 260,000 cells.');
+    }
+    if (![diameter, height, wall, rimHeight, bridge].every(Number.isFinite) ||
+        diameter <= 0 || height <= 0 || wall <= 0 || wall >= diameter / 2 ||
+        rimHeight < 0 || rimHeight * 2 >= height || bridge <= 0) {
+      throw new RangeError('Use positive shade dimensions with room for the wall and rims.');
+    }
+
+    const count = rows * columns;
+    const railRows = Math.ceil(rimHeight * rows / height - 1e-8);
+    if (railRows * 2 >= rows) throw new RangeError('Leave room between the shade rims for the stencil.');
+    const input = options.mask;
+    if (!input || input.length !== count) throw new RangeError('The shade raster does not match its dimensions.');
+    const original = input instanceof Uint8Array && input.every((value) => value <= 1)
+      ? input
+      : Uint8Array.from(input, (value) => value ? 1 : 0);
+    let cells = original;
+    let repairs = 0;
+    const mask = () => cells;
+    function fill(index) {
+      if (!cells[index]) return;
+      if (cells === original) cells = new Uint8Array(original);
+      cells[index] = 0;
+      repairs += 1;
+    }
+
+    setRims(mask, columns, rows, railRows, fill);
+    resolveCorners(mask, columns, rows, fill);
+    connectIslands(mask, columns, rows, Math.PI * diameter / columns, height / rows, bridge, fill);
+    if (repairs) resolveCorners(mask, columns, rows, fill);
+
+    const solid = repairs === 0 && options.solid?.length === count &&
+      cells.every((value, index) => options.solid[index] === 1 - value)
+      ? options.solid
+      : Uint8Array.from(cells, (value) => 1 - value);
+    let openCells = 0;
+    for (const value of cells) openCells += value;
+    return {
+      ...options, columns, rows, diameter, height, wall, thickness: wall, rimHeight, rail: rimHeight, bridge,
+      mask: cells, solid, repairs, openCells, solidCells: count - openCells, railRows,
+      effectiveRimHeight: railRows * height / rows, outerRadius: diameter / 2, innerRadius: diameter / 2 - wall,
+    };
+  }
+
+  function build(options) {
+    const design = prepare(options);
+    const { columns, rows, height, outerRadius, innerRadius, mask, solidCells } = design;
+
+    // Each occupied cell has an inner and outer face. Its four other faces
+    // appear only where the next cell is empty, including the axial ends.
+    let quads = solidCells * 2;
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        const cell = row * columns + column;
+        if (mask[cell]) continue;
+        if (row === 0 || mask[cell - columns]) quads += 1;
+        if (row + 1 === rows || mask[cell + columns]) quads += 1;
+        if (mask[column ? cell - 1 : cell + columns - 1]) quads += 1;
+        if (mask[column + 1 < columns ? cell + 1 : cell - columns + 1]) quads += 1;
+      }
+    }
+    const indices = new Uint32Array(quads * 6);
+    const keys = new Int32Array(columns * (rows + 1) * 2).fill(-1);
+    const coordinates = new Float32Array(keys.length * 3);
+    const cosines = new Float64Array(columns);
+    const sines = new Float64Array(columns);
+    for (let column = 0; column < columns; column += 1) {
+      const angle = 2 * Math.PI * column / columns;
+      cosines[column] = Math.cos(angle);
+      sines[column] = Math.sin(angle);
+    }
+
+    let nextVertex = 0;
+    let used = 0;
+    function vertex(row, column, outside) {
+      const key = (row * columns + column) * 2 + outside;
+      if (keys[key] !== -1) return keys[key];
+      const index = nextVertex++;
+      keys[key] = index;
+      const at = index * 3;
+      const radius = outside ? outerRadius : innerRadius;
+      coordinates[at] = radius * cosines[column];
+      coordinates[at + 1] = radius * sines[column];
+      coordinates[at + 2] = height * row / rows;
+      return index;
+    }
+
+    function face(a, b, c, d) {
+      indices[used++] = a;
+      indices[used++] = b;
+      indices[used++] = c;
+      indices[used++] = a;
+      indices[used++] = c;
+      indices[used++] = d;
+    }
+
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        const cell = row * columns + column;
+        if (mask[cell]) continue;
+        const next = (column + 1) % columns;
+        const nextRow = row + 1;
+        const insideBelow = vertex(row, column, 0);
+        const insideBelowNext = vertex(row, next, 0);
+        const insideAbove = vertex(nextRow, column, 0);
+        const insideAboveNext = vertex(nextRow, next, 0);
+        const outsideBelow = vertex(row, column, 1);
+        const outsideBelowNext = vertex(row, next, 1);
+        const outsideAbove = vertex(nextRow, column, 1);
+        const outsideAboveNext = vertex(nextRow, next, 1);
+
+        face(outsideBelow, outsideBelowNext, outsideAboveNext, outsideAbove);
+        face(insideBelowNext, insideBelow, insideAbove, insideAboveNext);
+        if (row === 0 || mask[cell - columns]) face(insideBelow, insideBelowNext, outsideBelowNext, outsideBelow);
+        if (nextRow === rows || mask[cell + columns]) face(insideAbove, outsideAbove, outsideAboveNext, insideAboveNext);
+        if (mask[column ? cell - 1 : cell + columns - 1]) face(insideBelow, outsideBelow, outsideAbove, insideAbove);
+        if (mask[column + 1 < columns ? cell + 1 : cell - columns + 1]) face(outsideBelowNext, insideBelowNext, insideAboveNext, outsideAboveNext);
+      }
+    }
+
+    return {
+      positions: coordinates.subarray(0, nextVertex * 3),
+      indices, triangleCount: indices.length / 3,
+      dimensions: { diameter: design.diameter, height, wall: design.wall, innerRadius, outerRadius },
+    };
+  }
+
+  return { prepare, build };
+})();
+function makeStoryArt(key) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 600;
+  canvas.height = 800;
+  const context = canvas.getContext('2d');
+
+  context.fillStyle = '#000';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = '#fff';
+  context.strokeStyle = '#fff';
+
+  function star(x, y, radius, rotation = 0) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(rotation);
+    context.beginPath();
+    context.moveTo(0, -radius);
+    context.quadraticCurveTo(radius * .29, -radius * .27, radius * .89, 0);
+    context.quadraticCurveTo(radius * .27, radius * .25, 0, radius);
+    context.quadraticCurveTo(-radius * .27, radius * .25, -radius * .89, 0);
+    context.quadraticCurveTo(-radius * .29, -radius * .27, 0, -radius);
+    context.fill();
+    context.restore();
+  }
+
+  function crescent(x, y, scale) {
+    context.save();
+    context.translate(x, y);
+    context.scale(scale, scale);
+    context.beginPath();
+    context.moveTo(36, -205);
+    context.bezierCurveTo(-91, -223, -204, -134, -204, 0);
+    context.bezierCurveTo(-204, 120, -106, 218, 17, 214);
+    context.bezierCurveTo(108, 211, 179, 162, 211, 89);
+    context.bezierCurveTo(131, 134, 27, 110, -24, 26);
+    context.bezierCurveTo(-77, -57, -46, -151, 36, -205);
+    context.fill();
+    context.restore();
+  }
+
+  function moth(x, y, scale, rotation = 0) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(rotation);
+    context.scale(scale, scale);
+    for (const direction of [-1, 1]) {
+      context.save();
+      context.scale(direction, 1);
+      context.beginPath();
+      context.moveTo(1, 5);
+      context.bezierCurveTo(42, -19, 78, -40, 121, -92);
+      context.bezierCurveTo(155, -132, 186, -168, 225, -164);
+      context.bezierCurveTo(252, -161, 259, -129, 256, -87);
+      context.bezierCurveTo(253, -38, 228, 14, 170, 47);
+      context.bezierCurveTo(149, 58, 134, 65, 115, 67);
+      context.bezierCurveTo(144, 73, 170, 92, 176, 125);
+      context.bezierCurveTo(181, 161, 141, 186, 100, 169);
+      context.bezierCurveTo(56, 151, 21, 121, 1, 87);
+      context.closePath();
+      context.fill();
+
+      context.beginPath();
+      context.moveTo(10, -23);
+      context.quadraticCurveTo(24, -93, 53, -119);
+      context.lineWidth = 15;
+      context.lineCap = 'round';
+      context.stroke();
+      context.restore();
+    }
+
+    context.beginPath();
+    context.ellipse(0, 35, 24, 103, 0, 0, 2 * Math.PI);
+    context.ellipse(0, -20, 25, 29, 0, 0, 2 * Math.PI);
+    context.fill();
+    context.restore();
+  }
+
+  switch (key) {
+    case 'moonrise':
+      crescent(295, 415, 1.04);
+      star(113, 192, 53, -.13);
+      star(467, 276, 78, .19);
+      star(374, 162, 37, -.12);
+      break;
+    case 'the-moth':
+      moth(300, 368, .91);
+      star(300, 610, 75, .15);
+      break;
+    case 'the-flight':
+      crescent(358, 270, .74);
+      moth(248, 531, .60, .28);
+      star(142, 268, 51, -.23);
+      star(493, 457, 66, .18);
+      star(493, 174, 36);
+      break;
+    default:
+      return null;
+  }
+  return canvas;
+}
+
+function makeStoryDemo() {
+  const illustration = (title, artKey) => ({
+    title,
+    type: 'image',
+    text: '',
+    image: makeStoryArt(artKey),
+    threshold: 128,
+    invert: false,
+    artKey,
+  });
+  const caption = (title, text) => ({
+    title,
+    type: 'text',
+    text,
+    image: null,
+    threshold: 128,
+    invert: false,
+    artKey: null,
+  });
+  return {
+    title: 'A Star Comes Home',
+    scenes: [
+      illustration('Moonrise', 'moonrise'),
+      caption('The fall', 'A STAR\nFELL'),
+      illustration('The moth finds it', 'the-moth'),
+      caption('A request', 'TAKE ME\nHOME'),
+      illustration('The flight', 'the-flight'),
+      caption('In the sky again', 'HOME\nAT LAST'),
+    ],
+  };
+}
+const StoryPreview = (() => {
+  const fullTurn = Math.PI * 2;
+  const defaults = { wallDistance: 1000, beamAngle: 64, emitter: 1 };
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const finite = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
+  const wrap = (turns) => ((turns % 1) + 1) % 1;
+
+  function createCanvas(width, height) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+  }
+
+  function sleeveDimensions(model) {
+    const outer = finite(model?.diameter, 120) / 2;
+    const wall = finite(model?.thickness ?? model?.wall, 1.8);
+    return { inner: Math.max(0.1, outer - wall), outer, height: finite(model?.height, 90) };
+  }
+
+  function noise(x, y) {
+    let value = Math.imul(x, 0x85ebca6b) ^ Math.imul(y, 0xc2b2ae35);
+    value = Math.imul(value ^ (value >>> 16), 0x7feb352d);
+    return ((value ^ (value >>> 15)) >>> 0) / 4294967295;
+  }
+
+  function stone(x, y, scale) {
+    const a = x / scale;
+    const b = y / scale;
+    const i = Math.floor(a);
+    const j = Math.floor(b);
+    const u = a - i;
+    const v = b - j;
+    const top = noise(i, j) * (1 - u) + noise(i + 1, j) * u;
+    const bottom = noise(i, j + 1) * (1 - u) + noise(i + 1, j + 1) * u;
+    return top * (1 - v) + bottom * v;
+  }
+
+  function backdrop(width, height) {
+    const pixels = new Uint8ClampedArray(width * height * 4);
+    const centerX = width * 0.5;
+    const centerY = height * 0.47;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const dx = (x - centerX) / width;
+        const dy = (y - centerY) / height;
+        const vignette = 1 - Math.min(1, (dx * dx + dy * dy) * 2);
+        const variation = (stone(x, y, 27) - 0.5) * 5 + (stone(x, y, 7.5) - 0.5) * 3.8 + (noise(x, y) - 0.5) * 4;
+        pixels[i] = 22 + 14 * vignette + variation;
+        pixels[i + 1] = 20 + 7.5 * vignette + variation * 0.81;
+        pixels[i + 2] = 24 + 1.6 * vignette + variation * 0.9;
+        pixels[i + 3] = 255;
+      }
+    }
+    return pixels;
+  }
+
+  function blurBox(input, intermediate, output, width, height, radius) {
+    if (radius < 1) return input;
+    const divisor = radius * 2 + 1;
+    for (let y = 0; y < height; y++) {
+      const start = y * width;
+      let sum = 0;
+      for (let x = 0; x < radius && x < width; x++) sum += input[start + x];
+      for (let x = 0; x < width; x++) {
+        if (x + radius < width) sum += input[start + x + radius];
+        intermediate[start + x] = sum / divisor;
+        if (x >= radius) sum -= input[start + x - radius];
+      }
+    }
+    for (let x = 0; x < width; x++) {
+      let sum = 0;
+      for (let y = 0; y < radius && y < height; y++) sum += intermediate[y * width + x];
+      for (let y = 0; y < height; y++) {
+        if (y + radius < height) sum += intermediate[(y + radius) * width + x];
+        output[y * width + x] = sum / divisor;
+        if (y >= radius) sum -= intermediate[(y - radius) * width + x];
+      }
+    }
+    return output;
+  }
+
+  function writeMaskImage(ctx, model, scene) {
+    const start = scene ? scene.start : 0;
+    const end = scene ? scene.end : model.columns;
+    const width = end - start;
+    const height = model.rows;
+    const pixels = ctx.createImageData(width, height);
+    const { data } = pixels;
+    for (let y = 0; y < height; y++) {
+      const row = (height - 1 - y) * model.columns;
+      for (let x = 0; x < width; x++) {
+        // A viewer facing the same wall as the lamp sees increasing angles to the left.
+        const open = !model.solid[row + end - 1 - x];
+        const i = (y * width + x) * 4;
+        data[i] = open ? 244 : 40;
+        data[i + 1] = open ? 182 : 32;
+        data[i + 2] = open ? 111 : 30;
+        data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
+  }
+
+  function drawContained(ctx, image, cx, cy, width, height, ratio) {
+    const fittedWidth = Math.min(width, height * ratio);
+    const fittedHeight = fittedWidth / ratio;
+    ctx.drawImage(image, cx - fittedWidth / 2, cy - fittedHeight / 2, fittedWidth, fittedHeight);
+    return { width: fittedWidth, height: fittedHeight };
+  }
+
+  class Preview {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.renderCanvas = createCanvas(1, 1);
+      this.renderCtx = this.renderCanvas.getContext('2d');
+      this.options = { ...defaults };
+      this.phase = 0;
+      this.mode = 'wall';
+      this.frame = 0;
+      if (typeof ResizeObserver === 'function') {
+        this.resize = new ResizeObserver(() => this.requestDraw());
+        this.resize.observe(canvas);
+      } else if (typeof window !== 'undefined') {
+        window.addEventListener('resize', () => this.requestDraw());
+      }
+    }
+
+    setModel(model, options = {}) {
+      if (model !== this.model) {
+        this.model = model;
+        this.projection = null;
+        this.strip = null;
+      }
+      this.setOptions(options);
+    }
+
+    setOptions(options = {}) {
+      const next = { ...this.options };
+      for (const key of Object.keys(defaults)) {
+        if (options[key] != null) next[key] = finite(options[key], defaults[key]);
+      }
+      if (Object.keys(defaults).some((key) => next[key] !== this.options[key])) this.projection = null;
+      this.options = next;
+      this.requestDraw();
+    }
+
+    setPhase(turns) {
+      this.phase = wrap(finite(turns, 0));
+      this.requestDraw();
+    }
+
+    setMode(mode) {
+      this.mode = ['wall', 'sleeve', 'strip'].includes(mode) ? mode : 'wall';
+      this.requestDraw();
+    }
+
+    requestDraw() {
+      if (this.frame) return;
+      const render = () => {
+        this.frame = 0;
+        this.draw();
+      };
+      this.frame = globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(render) : setTimeout(render, 0);
+    }
+
+    sizeCanvas() {
+      const { canvas } = this;
+      const rect = canvas.getBoundingClientRect?.();
+      const width = rect?.width ?? canvas.clientWidth ?? canvas.width;
+      const height = rect?.height ?? canvas.clientHeight ?? canvas.height;
+      if (width < 2 || height < 2) return false;
+      const dpr = clamp(finite(globalThis.devicePixelRatio, 1), 1, 2);
+      const screenWidth = Math.round(width * dpr);
+      const screenHeight = Math.round(height * dpr);
+      if (canvas.width !== screenWidth) canvas.width = screenWidth;
+      if (canvas.height !== screenHeight) canvas.height = screenHeight;
+      const renderScale = Math.min(1, 590 / width, 460 / height);
+      const renderWidth = Math.max(2, Math.round(width * renderScale));
+      const renderHeight = Math.max(2, Math.round(height * renderScale));
+      if (this.renderCanvas.width !== renderWidth || this.renderCanvas.height !== renderHeight) {
+        this.renderCanvas.width = renderWidth;
+        this.renderCanvas.height = renderHeight;
+      }
+      if (this.buffers?.width !== renderWidth || this.buffers.height !== renderHeight) {
+        const count = renderWidth * renderHeight;
+        this.buffers = {
+          width: renderWidth,
+          height: renderHeight,
+          background: backdrop(renderWidth, renderHeight),
+          image: this.renderCtx.createImageData(renderWidth, renderHeight),
+          light: new Float32Array(count),
+          scratch: new Float32Array(count),
+          softened: new Float32Array(count),
+        };
+        this.projection = null;
+      }
+      return true;
+    }
+
+    draw() {
+      if (!this.ctx || !this.sizeCanvas()) return;
+      const { ctx, canvas, model, buffers } = this;
+      buffers.image.data.set(buffers.background);
+      if (model?.solid?.length && this.mode === 'wall') this.drawWall();
+      if (model?.solid?.length && this.mode === 'sleeve') this.drawSleeve();
+      this.renderCtx.putImageData(buffers.image, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.renderCanvas, 0, 0, canvas.width, canvas.height);
+      if (model?.solid?.length && this.mode === 'strip') this.drawStrip();
+    }
+
+    buildProjection() {
+      const { model, options, buffers } = this;
+      const { width, height } = buffers;
+      const sleeve = sleeveDimensions(model);
+      const distance = Math.max(sleeve.outer + 1, options.wallDistance);
+      const halfBeam = clamp(options.beamAngle, 1, 170) * Math.PI / 360;
+      const halfBeamEdge = Math.min(halfBeam * 0.25, 0.16);
+      // Keep the depiction of the wall a fixed size as the throw changes.
+      const wallHeight = Math.max(850, 1200 * sleeve.height / sleeve.outer);
+      const pixel = wallHeight / height;
+      const beta = new Float32Array(width);
+      const columnIndices = new Int32Array(width);
+      const close = new Float32Array(width);
+      const far = new Float32Array(width);
+      const profile = new Float32Array(width);
+      for (let x = 0; x < width; x++) {
+        const horizontal = (width / 2 - x - 0.5) * pixel;
+        const angle = Math.atan2(horizontal, distance);
+        const distanceInPlane = Math.hypot(distance, horizontal);
+        const fade = clamp((halfBeam - Math.abs(angle)) / halfBeamEdge, 0, 1);
+        beta[x] = angle / fullTurn * model.columns;
+        close[x] = sleeve.inner / distanceInPlane / sleeve.height * model.rows;
+        far[x] = sleeve.outer / distanceInPlane / sleeve.height * model.rows;
+        profile[x] = fade * fade * (3 - 2 * fade) * Math.cos(angle) ** 2;
+      }
+      const rayStart = new Int32Array(width * height);
+      const rayEnd = new Int32Array(width * height);
+      const irradiance = new Float32Array(width * height);
+      const { rows, columns } = model;
+      const halfRows = rows / 2;
+      for (let y = 0; y < height; y++) {
+        const z = (height / 2 - y - 0.5) * pixel;
+        const verticalFade = 1 / (1 + 0.45 * (z / distance) ** 2);
+        const rowStart = y * width;
+        for (let x = 0; x < width; x++) {
+          if (!profile[x]) continue;
+          const closeRow = Math.floor(halfRows + z * close[x]);
+          const farRow = Math.floor(halfRows + z * far[x]);
+          const low = Math.min(closeRow, farRow);
+          const high = Math.max(closeRow, farRow);
+          if (low < 0 || high >= rows) continue;
+          const index = rowStart + x;
+          rayStart[index] = low * columns;
+          rayEnd[index] = high * columns;
+          irradiance[index] = profile[x] * verticalFade;
+        }
+      }
+      const { edgeBlur } = Preview.measure(model, options);
+      const blur = Math.min(22, Math.round(edgeBlur / pixel / 2));
+      const strength = clamp((1000 / distance) ** 0.4, 0.53, 1.12);
+      this.projection = { beta, columnIndices, rayStart, rayEnd, irradiance, blur, strength };
+    }
+
+    drawWall() {
+      if (!this.projection) this.buildProjection();
+      const { beta, columnIndices, rayStart, rayEnd, irradiance, blur, strength } = this.projection;
+      const { columns, solid } = this.model;
+      const { width, height, light, scratch, softened, background, image } = this.buffers;
+      const rotation = this.phase * columns + columns;
+      for (let x = 0; x < width; x++) columnIndices[x] = Math.floor(rotation + beta[x]) % columns;
+      light.fill(0);
+      for (let y = 0; y < height; y++) {
+        const rowStart = y * width;
+        for (let x = 0; x < width; x++) {
+          const index = rowStart + x;
+          if (!irradiance[index]) continue;
+          const column = columnIndices[x];
+          let offset = rayStart[index];
+          const end = rayEnd[index];
+          while (offset <= end && !solid[offset + column]) offset += columns;
+          if (offset > end) light[index] = irradiance[index];
+        }
+      }
+      const filtered = blurBox(light, scratch, softened, width, height, blur);
+      for (let i = 0; i < filtered.length; i++) {
+        const p = i * 4;
+        const alpha = filtered[i] * strength;
+        const texture = 0.9 + background[p] / 270;
+        image.data[p] = background[p] + alpha * 219 * texture;
+        image.data[p + 1] = background[p + 1] + alpha * 171 * texture;
+        image.data[p + 2] = background[p + 2] + alpha * 110 * texture;
+      }
+    }
+
+    drawSleeve() {
+      const { model, buffers, phase } = this;
+      const { inner, outer, height: tall } = sleeveDimensions(model);
+      const { width, height, image } = buffers;
+      const { columns, rows, solid } = model;
+      const angle = 0.29;
+      const cosine = Math.cos(angle);
+      const tangent = Math.tan(angle);
+      const halfHeight = tall / 2;
+      const appearanceHeight = tall * cosine + 2 * outer * Math.sin(angle);
+      const scale = Math.min(width * 0.72 / (outer * 2), height * 0.76 / appearanceHeight);
+      const centerY = height * 0.47;
+      const shadowY = centerY + appearanceHeight * scale * 0.48;
+      const radiusPixels = outer * scale;
+      const rotation = columns * (1 + phase);
+      const angleColumn = (y, x) => Math.floor(Math.atan2(y, x) / fullTurn * columns + rotation) % columns;
+      const getCell = (column, z) => {
+        const row = Math.floor((z / tall + 0.5) * rows);
+        return row >= 0 && row < rows ? solid[row * columns + column] : 0;
+      };
+      for (let x = 0; x < width; x++) {
+        const lateral = (x + 0.5 - width / 2) / scale;
+        const xFront = Math.sqrt(outer * outer - lateral * lateral);
+        const xInside = Math.sqrt(inner * inner - lateral * lateral);
+        const frontColumn = angleColumn(lateral, xFront);
+        const innerColumn = angleColumn(lateral, xInside);
+        const backColumn = angleColumn(lateral, -xInside);
+        const frontLight = clamp(0.37 + xFront / outer * 0.54 - lateral / outer * 0.14, 0.25, 1);
+        const shadowX = (x - width / 2) / (1.36 * radiusPixels);
+        for (let y = 0; y < height; y++) {
+          const i = (y * width + x) * 4;
+          const shadowZ = (y - shadowY) / (Math.max(7, appearanceHeight * scale * 0.24));
+          const shadow = Math.max(0, 1 - shadowX * shadowX - shadowZ * shadowZ);
+          if (shadow > 0) {
+            const shade = 1 - 0.49 * shadow * shadow;
+            image.data[i] *= shade;
+            image.data[i + 1] *= shade;
+            image.data[i + 2] *= shade;
+          }
+          if (!Number.isFinite(xFront)) continue;
+          const planeHeight = (centerY - y - 0.5) / (scale * cosine);
+          const capX = (halfHeight - planeHeight) / tangent;
+          const frontZ = planeHeight + xFront * tangent;
+          const insideZ = planeHeight + xInside * tangent;
+          const backZ = planeHeight - xInside * tangent;
+          const capRadius2 = capX * capX + lateral * lateral;
+          let level = 0;
+          let surface = '';
+          if (capX <= xFront && capX >= -xFront && capRadius2 >= inner * inner && capRadius2 <= outer * outer) {
+            surface = 'rim';
+            level = 0.86 + 0.13 * (1 - capRadius2 / (outer * outer));
+          } else if (getCell(frontColumn, frontZ)) {
+            surface = 'face';
+            level = frontLight;
+          } else if (Number.isFinite(xInside) && getCell(innerColumn, insideZ)) {
+            surface = 'edge';
+            level = frontLight;
+          } else if (Number.isFinite(xInside) && getCell(backColumn, backZ)) {
+            surface = 'inside';
+            level = 0.75 + 0.15 * xInside / inner;
+          }
+          if (!surface) continue;
+          const grain = (noise(x, y) - 0.5) * 4;
+          const layer = Math.floor(planeHeight * 2) % 2 === 0 ? 1.6 : 0;
+          const base = surface === 'rim' ? [155, 119, 93]
+            : surface === 'face' ? [117, 92, 83]
+              : surface === 'edge' ? [186, 125, 76] : [202, 125, 66];
+          image.data[i] = base[0] * level + grain + layer;
+          image.data[i + 1] = base[1] * level + grain + layer;
+          image.data[i + 2] = base[2] * level + grain;
+        }
+      }
+    }
+
+    drawStrip() {
+      const { model, ctx, canvas } = this;
+      const scenes = model.scenes?.length ? model.scenes : [{ start: 0, end: model.columns }];
+      if (!this.strip) {
+        this.strip = createCanvas(model.columns, model.rows);
+        const context = this.strip.getContext('2d');
+        for (const scene of scenes) {
+          const panel = createCanvas(scene.end - scene.start, model.rows);
+          writeMaskImage(panel.getContext('2d'), model, scene);
+          context.drawImage(panel, scene.start, 0);
+        }
+      }
+      const sleeve = sleeveDimensions(model);
+      const circumference = Math.PI * (sleeve.inner + sleeve.outer);
+      const center = canvas.width / 2;
+      const centerY = canvas.height / 2;
+      const ratio = circumference / sleeve.height;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.5)';
+      ctx.shadowBlur = 25;
+      ctx.imageSmoothingEnabled = false;
+      const { width, height } = drawContained(ctx, this.strip, center, centerY, canvas.width * 0.91, canvas.height * 0.78, ratio);
+      ctx.restore();
+      const left = center - width / 2;
+      const top = centerY - height / 2;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(246,215,183,0.32)';
+      ctx.lineWidth = Math.max(1, canvas.width / 650);
+      ctx.strokeRect(left, top, width, height);
+      for (const scene of scenes.slice(1)) {
+        const x = left + scene.start / model.columns * width;
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, top + height);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    static drawThumbnail(canvas, model, sceneIndex) {
+      const scene = model?.scenes?.[sceneIndex];
+      if (!scene || scene.end <= scene.start) return;
+      const { width, height } = canvas;
+      const ctx = canvas.getContext('2d');
+      const frame = createCanvas(scene.end - scene.start, model.rows);
+      writeMaskImage(frame.getContext('2d'), model, scene);
+      const sleeve = sleeveDimensions(model);
+      const fullWidth = Math.PI * (sleeve.inner + sleeve.outer);
+      const ratio = fullWidth * (scene.end - scene.start) / model.columns / sleeve.height;
+      ctx.fillStyle = '#19171c';
+      ctx.fillRect(0, 0, width, height);
+      ctx.imageSmoothingEnabled = false;
+      drawContained(ctx, frame, width / 2, height / 2, width - 2, height - 2, ratio);
+    }
+
+    static phaseForScene(model, index) {
+      const scene = model?.scenes?.[index];
+      return scene ? wrap((scene.start + scene.end) / (2 * model.columns)) : 0;
+    }
+
+    static measure(model, options = {}) {
+      const { inner, outer } = sleeveDimensions(model);
+      const sourceDistance = Math.max(outer + 1, finite(options.wallDistance, defaults.wallDistance));
+      const magnification = 2 * sourceDistance / (inner + outer);
+      const emitter = Math.max(0, finite(options.emitter, defaults.emitter));
+      const halfBeam = clamp(finite(options.beamAngle, defaults.beamAngle), 1, 170) * Math.PI / 360;
+      return {
+        magnification,
+        edgeBlur: Math.max(0, magnification - 1) * emitter,
+        beamWidth: 2 * sourceDistance * Math.tan(halfBeam),
+      };
+    }
+  }
+
+  return Preview;
+})();
+const StoryCarrier = (() => {
+  const segments = 180;
+  const deckHeight = 3.2;
+  const lipHeight = 3;
+  const entryChamfer = 0.5;
+  const shoulderMargin = 3;
+  const minWall = 2;
+  const circleApothem = Math.cos(Math.PI / segments);
+
+  function measure({
+    diameter, wall, columns, clearance = 0.35, centerOpening = 45, platformBore = 70,
+    platformEngagement = 3, includeAdapter = true
+  }) {
+    if (![diameter, wall, clearance, centerOpening].every(Number.isFinite) ||
+        diameter <= 0 || wall <= 0 || clearance < 0 || centerOpening <= 0 ||
+        !Number.isInteger(columns) || columns < 3) {
+      throw new RangeError('Enter positive sleeve and opening dimensions and a nonnegative clearance.');
+    }
+
+    const sleeveRadius = diameter / 2;
+    const sleeveInnerRadius = sleeveRadius - wall;
+    const sleeveBoreRadius = sleeveInnerRadius * Math.cos(Math.PI / columns);
+    const lipRadius = sleeveBoreRadius - clearance;
+    const boreRadius = centerOpening / (2 * circleApothem);
+    const maxOpening = 2 * circleApothem * (lipRadius - minWall);
+    if (centerOpening > maxOpening + 1e-8) {
+      const limit = Math.max(0, Math.floor(maxOpening * 10) / 10);
+      throw new RangeError(`The sleeve carrier fits a center opening up to ${limit} mm. Reduce the opening or widen the sleeve.`);
+    }
+
+    const carrierRadius = sleeveRadius + shoulderMargin;
+    let spigotRadius = 0;
+    let adapterRadius = 0;
+    if (includeAdapter) {
+      if (!(Number.isFinite(platformBore) && Number.isFinite(platformEngagement)) ||
+          platformBore <= 0 || platformEngagement < 1.5) {
+        throw new RangeError('Enter the turntable center bore and at least 1.5 mm of engagement depth.');
+      }
+      spigotRadius = platformBore / 2 - clearance;
+      if (spigotRadius - boreRadius < minWall - 1e-8) {
+        const minimum = Math.ceil((boreRadius + clearance + minWall) * 20) / 10;
+        throw new RangeError(`The turntable bore must be at least ${minimum} mm for this center opening.`);
+      }
+      adapterRadius = Math.max(carrierRadius, spigotRadius + shoulderMargin);
+    }
+
+    return {
+      diameter, wall, columns, clearance, centerOpening, includeAdapter, platformBore,
+      platformEngagement,
+      nominalSleeveInsideDiameter: 2 * sleeveInnerRadius,
+      sleeveInsideDiameter: 2 * sleeveBoreRadius,
+      lipDiameter: 2 * lipRadius,
+      lipHeight,
+      deckHeight,
+      platformSpigotDiameter: includeAdapter ? 2 * spigotRadius : null,
+      carrierDiameter: 2 * carrierRadius,
+      carrierHeight: deckHeight + lipHeight,
+      adapterDiameter: includeAdapter ? 2 * adapterRadius : null,
+      adapterHeight: includeAdapter ? platformEngagement + deckHeight + lipHeight : null,
+      lipRadius, boreRadius, carrierRadius, spigotRadius, adapterRadius
+    };
+  }
+
+  function ringFromProfile(profile) {
+    const positions = new Float32Array(profile.length * segments * 3);
+    const indices = new Uint32Array(profile.length * segments * 6);
+    const cosines = new Float64Array(segments);
+    const sines = new Float64Array(segments);
+    for (let column = 0; column < segments; column++) {
+      const angle = 2 * Math.PI * column / segments;
+      cosines[column] = Math.cos(angle);
+      sines[column] = Math.sin(angle);
+    }
+
+    let index = 0;
+    for (let level = 0; level < profile.length; level++) {
+      const [radius, z] = profile[level];
+      const nextLevel = (level + 1) % profile.length;
+      for (let column = 0; column < segments; column++) {
+        const nextColumn = (column + 1) % segments;
+        const a = level * segments + column;
+        const b = level * segments + nextColumn;
+        const c = nextLevel * segments + nextColumn;
+        const d = nextLevel * segments + column;
+        positions[3 * a] = radius * cosines[column];
+        positions[3 * a + 1] = radius * sines[column];
+        positions[3 * a + 2] = z;
+        indices.set([a, b, c, a, c, d], index);
+        index += 6;
+      }
+    }
+    return { positions, indices, triangleCount: indices.length / 3 };
+  }
+
+  function sleeveLedge(boreRadius, plateRadius, lipRadius, ledgeZ) {
+    const totalHeight = ledgeZ + lipHeight;
+    return [
+      [plateRadius, ledgeZ],
+      [lipRadius, ledgeZ],
+      [lipRadius, totalHeight - entryChamfer],
+      [lipRadius - entryChamfer, totalHeight],
+      [boreRadius, totalHeight]
+    ];
+  }
+
+  function build(options) {
+    const dimensions = measure(options);
+    const { boreRadius, carrierRadius, adapterRadius, lipRadius, platformEngagement, spigotRadius } = dimensions;
+    const carrierProfile = [
+      [boreRadius, 0],
+      [carrierRadius - entryChamfer, 0],
+      [carrierRadius, entryChamfer],
+      ...sleeveLedge(boreRadius, carrierRadius, lipRadius, deckHeight)
+    ];
+    const carrier = { ...ringFromProfile(carrierProfile), z: -deckHeight };
+
+    let adapter = null;
+    if (dimensions.includeAdapter) {
+      const assembledProfile = [
+        [boreRadius, 0],
+        [spigotRadius - entryChamfer, 0],
+        [spigotRadius, entryChamfer],
+        [spigotRadius, platformEngagement],
+        [adapterRadius, platformEngagement],
+        ...sleeveLedge(boreRadius, adapterRadius, lipRadius, platformEngagement + deckHeight)
+      ];
+      // Orient the smaller of the two ledges near the bed so the underside
+      // spigot remains support-free. The flange ledge can use bed supports.
+      const printableProfile = assembledProfile
+        .map(([radius, z]) => [radius, dimensions.adapterHeight - z])
+        .reverse();
+      adapter = { ...ringFromProfile(printableProfile), z: lipHeight, flipZ: true };
+    }
+
+    return { carrier, adapter, dimensions };
+  }
+
+  return { measure, build };
+})();
+(() => {
+  'use strict';
+
+  const get = (id) => document.getElementById(id);
+  const wrap = (turns) => ((turns % 1) + 1) % 1;
+  const format = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format;
+  const sceneLimit = 24;
+  const projectFormat = 'story-lantern';
+  const projectVersion = 1;
+  const sceneLabels = { text: 'Words', image: 'Image', both: 'Image and words' };
+  const modeLabels = { wall: 'WALL SIMULATION', sleeve: 'PRINTED SLEEVE', strip: 'UNWRAPPED SLEEVE' };
+  const modeHelp = {
+    wall: 'A simulated point light shines through the exact openings in your sleeve. Actual brightness and sharpness depend on the LED and the room.',
+    sleeve: 'Exterior view of the physical sleeve. The lettering is oriented to read on the projected wall.',
+    strip: 'Each scene is shown in story order with the same left-to-right orientation as its wall projection.',
+  };
+  const opticsKeys = ['wallDistance', 'rpm', 'beamAngle', 'emitter'];
+  const sleeveKeys = ['diameter', 'height', 'wall', 'rail', 'gutter', 'bridge', 'cell'];
+  const carrierKeys = ['clearance', 'centerOpening', 'platformBore', 'platformEngagement'];
+  const setupKeys = [...opticsKeys, ...sleeveKeys, ...carrierKeys];
+  const setupFields = setupKeys.map(get);
+  const setupDefaults = Object.fromEntries(setupKeys.map((key) => [key, Number(get(key).value)]));
+  const names = {
+    wallDistance: 'wall distance', rpm: 'rotation speed', beamAngle: 'light beam angle', emitter: 'emitter width',
+    diameter: 'sleeve diameter', height: 'sleeve height', wall: 'wall thickness', rail: 'rail height',
+    gutter: 'scene divider', bridge: 'support bridge', cell: 'stencil grid pitch', clearance: 'carrier clearance',
+    centerOpening: 'light stand opening', platformBore: 'turntable bore', platformEngagement: 'locating depth'
+  };
+  const stage = get('stageCanvas');
+  const exportKitButton = get('exportKit');
+  const exportSleeveButton = get('exportSleeve');
+  const sceneTypeButtons = Array.from(document.querySelectorAll('[data-scene-type]'));
+  const previewButtons = Array.from(document.querySelectorAll('[data-preview-mode]'));
+  const sceneImageInput = get('sceneImageInput');
+
+  let viewer;
+  let story;
+  let model;
+  let sceneButtons = [];
+  let selected = 0;
+  let phase = 0;
+  let liveScene = -1;
+  let previewMode = 'wall';
+  let sceneRevision = 0;
+  let compiledKey = '';
+  let settings = setupDefaults;
+  let exportable = null;
+  let updateTimer = null;
+  let recenter = false;
+  let isPlaying = false;
+  let isExporting = false;
+  let lastTime = null;
+  let lastDraw = null;
+  let playbackFrame;
+  let dirty = false;
+  let projectRequest = 0;
+  let imageNotice = '';
+  let imageError = false;
+  const imageRequests = new WeakMap();
+
+  function notice(element, message, error = false) {
+    element.textContent = message;
+    element.dataset.error = String(error);
+    element.hidden = !message;
+  }
+
+  function sceneName(scene, index) {
+    return scene.title.trim() || `Scene ${index + 1}`;
+  }
+
+  function storyName() {
+    return story.title.trim() || 'Untitled story';
+  }
+
+  function readSettings() {
+    const next = { includeAdapter: get('includeAdapter').checked };
+    const errors = new Map();
+    get('adapterFields').hidden = !next.includeAdapter;
+    for (const input of setupFields) {
+      const active = next.includeAdapter || !['platformBore', 'platformEngagement'].includes(input.id);
+      const value = input.valueAsNumber;
+      const min = Number(input.min);
+      const max = Number(input.max);
+      input.disabled = !active;
+      if (active && (!Number.isFinite(value) || value < min || value > max)) {
+        errors.set(input.id, `Enter a ${names[input.id]} between ${format(min)} and ${format(max)}.`);
+      }
+      const valid = Number.isFinite(value) && value >= min && value <= max;
+      next[input.id] = valid ? value : setupDefaults[input.id];
+    }
+    if (!errors.has('wallDistance') && !errors.has('diameter') && next.wallDistance <= next.diameter / 2) {
+      errors.set('wallDistance', 'Wall distance must be greater than the sleeve radius.');
+    }
+    if (!errors.has('rail') && !errors.has('height') && next.rail * 2 >= next.height) {
+      errors.set('rail', 'Use shorter rails or a taller sleeve to leave room for the scenes.');
+    }
+    for (const input of setupFields) {
+      if (errors.has(input.id)) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    }
+    return { next, errors };
+  }
+
+  function updateExportButtons() {
+    const canExport = Boolean(exportable && model?.openCells);
+    exportSleeveButton.disabled = !canExport || isExporting;
+    exportKitButton.disabled = !canExport || !exportable?.carrierOptions || isExporting;
+  }
+
+  function sessionTime(seconds) {
+    const total = Math.max(0, Math.floor(seconds + 0.000001));
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  }
+
+  function updatePlaybackDisplay(force = false) {
+    const count = story.scenes.length;
+    const index = Math.min(count - 1, Math.floor(phase * count));
+    const scrub = get('scrub');
+    scrub.value = String(phase);
+    const cycle = 60 / settings.rpm;
+    get('timeLabel').textContent = `${sessionTime(phase * cycle)} / ${sessionTime(cycle)}`;
+    if (liveScene === index && !force) return;
+    liveScene = index;
+    get('stageSceneNumber').textContent = `${index + 1} / ${count}`;
+    get('stageSceneTitle').textContent = sceneName(story.scenes[index], index);
+    scrub.setAttribute('aria-valuetext', `Scene ${index + 1} of ${count}`);
+    for (const [row, button] of sceneButtons.entries()) button.classList.toggle('is-live', row === index);
+  }
+
+  function setPhase(turns) {
+    phase = wrap(turns);
+    viewer?.setPhase(phase);
+    updatePlaybackDisplay();
+  }
+
+  function phaseFor(index) {
+    if (model?.scenes.length === story.scenes.length) return StoryPreview.phaseForScene(model, index);
+    return (index + .5) / story.scenes.length;
+  }
+
+  function pause() {
+    isPlaying = false;
+    lastTime = null;
+    lastDraw = null;
+    if (playbackFrame != null) cancelAnimationFrame(playbackFrame);
+    playbackFrame = undefined;
+    get('playPause').setAttribute('aria-label', 'Play rotation');
+    get('playPause').title = 'Play rotation';
+    get('playGlyph').setAttribute('href', '#i-play');
+  }
+
+  function advance(time) {
+    if (!isPlaying) return;
+    if (lastTime == null) {
+      lastTime = time;
+      lastDraw = time;
+    }
+    if (time - lastDraw >= 29) {
+      const delta = Math.max(0, time - lastTime);
+      setPhase(phase + delta * settings.rpm / 60000);
+      lastTime = time;
+      lastDraw = time;
+    }
+    playbackFrame = requestAnimationFrame(advance);
+  }
+
+  function togglePlayback() {
+    if (isPlaying) {
+      pause();
+      return;
+    }
+    if (!model) return;
+    isPlaying = true;
+    get('playPause').setAttribute('aria-label', 'Pause rotation');
+    get('playPause').title = 'Pause rotation';
+    get('playGlyph').setAttribute('href', '#i-pause');
+    playbackFrame = requestAnimationFrame(advance);
+  }
+
+  function updateSelection() {
+    for (const [index, button] of sceneButtons.entries()) button.setAttribute('aria-current', String(index === selected));
+  }
+
+  function refreshSceneNotice() {
+    const scene = model?.scenes?.[selected];
+    const messages = scene ? [...scene.warnings] : [];
+    if (scene?.bridgeCells) messages.push('Support bridges hold the enclosed shapes in place.');
+    if (imageNotice) messages.unshift(imageNotice);
+    notice(get('sceneNotice'), messages.join(' '), imageError);
+  }
+
+  function updateEditor() {
+    const scene = story.scenes[selected];
+    const count = story.scenes.length;
+    get('sceneEditorHeading').textContent = `Edit scene ${selected + 1}`;
+    get('sceneTitle').value = scene.title;
+    get('sceneText').value = scene.text;
+    get('threshold').value = String(scene.threshold);
+    get('thresholdValue').textContent = String(scene.threshold);
+    get('invertArt').checked = scene.invert;
+    get('textFields').hidden = scene.type === 'image';
+    get('imageFields').hidden = scene.type === 'text';
+    get('imageButtonLabel').textContent = scene.imageName || (scene.artKey ? 'Replace sample image' : 'Choose image');
+    get('chooseImage').title = scene.imageName ? 'Replace this image' : 'Choose a scene image';
+    for (const button of sceneTypeButtons) button.setAttribute('aria-pressed', String(button.dataset.sceneType === scene.type));
+    get('moveEarlier').disabled = selected === 0;
+    get('moveLater').disabled = selected >= count - 1;
+    get('duplicateScene').disabled = count >= sceneLimit;
+    get('removeScene').disabled = count <= 1;
+    get('addScene').disabled = count >= sceneLimit;
+    updateSelection();
+    refreshSceneNotice();
+  }
+
+  function selectScene(index, seek = true) {
+    selected = Math.max(0, Math.min(story.scenes.length - 1, index));
+    imageNotice = '';
+    imageError = false;
+    updateEditor();
+    if (seek) {
+      pause();
+      setPhase(phaseFor(selected));
+    }
+  }
+
+  function renderSceneList() {
+    const list = get('sceneList');
+    const scroll = list.scrollTop;
+    const count = story.scenes.length;
+    get('sceneCount').textContent = `${count} ${count === 1 ? 'scene' : 'scenes'}`;
+    sceneButtons = [];
+    const items = story.scenes.map((scene, index) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.className = 'scene-button';
+      button.type = 'button';
+      button.setAttribute('aria-label', `Scene ${index + 1}, ${sceneName(scene, index)}`);
+      button.addEventListener('click', () => selectScene(index));
+      const number = document.createElement('span');
+      number.className = 'scene-number';
+      number.textContent = String(index + 1).padStart(2, '0');
+      const thumb = document.createElement('canvas');
+      thumb.className = 'scene-thumb';
+      thumb.width = 88;
+      thumb.height = 68;
+      thumb.setAttribute('aria-hidden', 'true');
+      if (model?.scenes.length === count) StoryPreview.drawThumbnail(thumb, model, index);
+      const copy = document.createElement('span');
+      copy.className = 'scene-copy';
+      const title = document.createElement('strong');
+      title.textContent = sceneName(scene, index);
+      const type = document.createElement('small');
+      type.textContent = sceneLabels[scene.type];
+      copy.append(title, type);
+      button.append(number, thumb, copy);
+      item.append(button);
+      sceneButtons.push(button);
+      return item;
+    });
+    list.replaceChildren(...items);
+    list.scrollTop = scroll;
+    const ticks = get('sceneTicks');
+    ticks.replaceChildren(...Array.from({ length: Math.max(0, count - 1) }, () => document.createElement('span')));
+    updateSelection();
+    updatePlaybackDisplay(true);
+  }
+
+  function updateMetrics() {
+    get('sleeveMetric').textContent = model ? `⌀ ${format(model.diameter)} × ${format(model.height)} mm` : '—';
+    get('timingMetric').textContent = `~${format(60 / (settings.rpm * story.scenes.length))} s`;
+    get('openMetric').textContent = model ? `${format(model.openCells * 100 / model.solid.length)}%` : '—';
+    get('printSummary').textContent = settings.includeAdapter
+      ? 'The ZIP includes the sleeve, carrier ring, measured turntable adapter, assembly guide, and editable story.'
+      : 'The ZIP includes the sleeve, carrier ring, assembly guide, and editable story.';
+    get('playPause').disabled = !model;
+  }
+
+  function compile() {
+    clearTimeout(updateTimer);
+    updateTimer = null;
+    const { next, errors } = readSettings();
+    settings = next;
+    const critical = [...errors].find(([key]) => sleeveKeys.includes(key));
+    const notices = [];
+    exportable = null;
+
+    if (critical) {
+      notices.push(critical[1]);
+      notice(get('stageError'), model ? 'Showing the last valid sleeve.' : critical[1], true);
+    } else {
+      const geometry = Object.fromEntries(sleeveKeys.map((key) => [key, settings[key]]));
+      const key = JSON.stringify([sceneRevision, geometry]);
+      try {
+        if (key !== compiledKey) {
+          model = StorySleeve.prepare(StoryMasks.build(story.scenes, geometry));
+          compiledKey = key;
+          renderSceneList();
+        }
+        notice(get('stageError'), viewer ? '' : 'The preview canvas is unavailable in this browser.');
+        notices.push(...model.warnings);
+        if (!model.openCells) notices.push('Add words or an image with open areas to enable STL export.');
+        const carrierError = [...errors].find(([field]) => carrierKeys.includes(field));
+        const carrierOptions = {
+          diameter: model.diameter, wall: model.wall, columns: model.columns,
+          includeAdapter: settings.includeAdapter,
+          ...Object.fromEntries(carrierKeys.map((field) => [field, settings[field]])),
+        };
+        exportable = { model, carrierOptions: null };
+        if (carrierError) {
+          notices.push(carrierError[1]);
+        } else {
+          try {
+            StoryCarrier.measure(carrierOptions);
+            exportable.carrierOptions = carrierOptions;
+          } catch (error) {
+            notices.push(error.message);
+          }
+        }
+      } catch (error) {
+        notices.push(error.message || 'The stencil could not be generated.');
+        notice(get('stageError'), model ? 'Showing the last valid sleeve.' : 'The stencil could not be generated.', true);
+      }
+    }
+
+    const opticsError = [...errors].find(([key]) => opticsKeys.includes(key));
+    if (opticsError) notices.push(opticsError[1]);
+    if (viewer) {
+      const wallDistance = Math.max(settings.wallDistance, (model?.diameter || settings.diameter) / 2 + 1);
+      viewer.setModel(model, { ...settings, wallDistance });
+    }
+    if (recenter) {
+      recenter = false;
+      setPhase(phaseFor(selected));
+    } else updatePlaybackDisplay();
+    notice(get('setupNotice'), notices.join(' '), Boolean(errors.size || !exportable || !exportable.carrierOptions));
+    updateMetrics();
+    updateExportButtons();
+    refreshSceneNotice();
+    return exportable;
+  }
+
+  function scheduleCompile({ changed = false, focus = false } = {}) {
+    if (changed) sceneRevision += 1;
+    if (focus) recenter = true;
+    clearTimeout(updateTimer);
+    exportable = null;
+    updateExportButtons();
+    updateTimer = setTimeout(compile, 105);
+  }
+
+  function handleSceneChange(change, compileMask = true) {
+    change(story.scenes[selected]);
+    dirty = true;
+    imageNotice = '';
+    imageError = false;
+    if (compileMask) {
+      pause();
+      scheduleCompile({ changed: true, focus: true });
+    } else {
+      renderSceneList();
+    }
+  }
+
+  function blankScene(title = '', text = '') {
+    return { title, type: 'text', text, image: null, imageData: null, imageName: null, threshold: 128, invert: false, artKey: null };
+  }
+
+  function changeSequence(action) {
+    pause();
+    action();
+    dirty = true;
+    imageNotice = '';
+    imageError = false;
+    updateEditor();
+    scheduleCompile({ changed: true, focus: true });
+  }
+
+  function addScene() {
+    if (story.scenes.length >= sceneLimit) return;
+    changeSequence(() => {
+      story.scenes.push(blankScene());
+      selected = story.scenes.length - 1;
+    });
+    get('sceneTitle').focus();
+  }
+
+  function moveScene(delta) {
+    const next = selected + delta;
+    if (next < 0 || next >= story.scenes.length) return;
+    changeSequence(() => {
+      [story.scenes[selected], story.scenes[next]] = [story.scenes[next], story.scenes[selected]];
+      selected = next;
+    });
+  }
+
+  function duplicateScene() {
+    if (story.scenes.length >= sceneLimit) return;
+    changeSequence(() => {
+      const copy = { ...story.scenes[selected] };
+      copy.title = copy.title ? `${copy.title.slice(0, 43)} copy` : '';
+      story.scenes.splice(selected + 1, 0, copy);
+      selected += 1;
+    });
+  }
+
+  function removeScene() {
+    if (story.scenes.length <= 1) return;
+    changeSequence(() => {
+      story.scenes.splice(selected, 1);
+      selected = Math.min(selected, story.scenes.length - 1);
+    });
+  }
+
+  function readSource(source) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('This browser could not decode the image.'));
+      image.src = source;
+    });
+  }
+
+  async function decodeFile(file) {
+    if (typeof createImageBitmap === 'function') {
+      try {
+        return await createImageBitmap(file, { imageOrientation: 'from-image' });
+      } catch {
+        // An image element supports additional formats such as SVG.
+      }
+    }
+    const url = URL.createObjectURL(file);
+    try { return await readSource(url); }
+    finally { URL.revokeObjectURL(url); }
+  }
+
+  function rasterize(image) {
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    if (!(width > 0 && height > 0)) throw new Error('The image is empty.');
+    const scale = Math.min(1, 1000 / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('The browser could not prepare the image.');
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return { image: canvas, data: canvas.toDataURL('image/png') };
+  }
+
+  async function loadArt(file) {
+    if (!file) return;
+    const scene = story.scenes[selected];
+    const request = Symbol();
+    imageRequests.set(scene, request);
+    imageNotice = 'Reading image…';
+    imageError = false;
+    refreshSceneNotice();
+    let image;
+    try {
+      image = await decodeFile(file);
+      if (imageRequests.get(scene) !== request || !story.scenes.includes(scene)) return;
+      const result = rasterize(image);
+      scene.image = result.image;
+      scene.imageData = result.data;
+      scene.imageName = file.name?.slice(0, 100) || 'Pasted image';
+      scene.artKey = null;
+      if (scene.type === 'text') scene.type = scene.text.trim() ? 'both' : 'image';
+      dirty = true;
+      if (story.scenes[selected] === scene) {
+        imageNotice = '';
+        imageError = false;
+        updateEditor();
+      }
+      scheduleCompile({ changed: true, focus: story.scenes[selected] === scene });
+    } catch (error) {
+      if (imageRequests.get(scene) === request && story.scenes[selected] === scene) {
+        imageNotice = error.message || 'The image could not be opened. Try PNG or JPEG.';
+        imageError = true;
+        refreshSceneNotice();
+      }
+    } finally {
+      if (typeof image?.close === 'function') image.close();
+    }
+  }
+
+  function applySettings(values = {}) {
+    for (const key of setupKeys) get(key).value = String(values[key] ?? setupDefaults[key]);
+    get('includeAdapter').checked = Boolean(values.includeAdapter);
+  }
+
+  function replaceStory(incoming, values) {
+    pause();
+    story = incoming;
+    model = undefined;
+    compiledKey = '';
+    selected = 0;
+    sceneRevision += 1;
+    recenter = true;
+    imageNotice = '';
+    imageError = false;
+    dirty = false;
+    get('storyTitle').value = story.title;
+    notice(get('exportNotice'), '');
+    if (values) applySettings(values);
+    updateEditor();
+    renderSceneList();
+    compile();
+  }
+
+  function canReplace() {
+    return !dirty || typeof window.confirm !== 'function' ||
+      window.confirm('Replace the current draft? Use Save story to keep a copy of your changes.');
+  }
+
+  function projectData(values) {
+    return {
+      format: projectFormat,
+      version: projectVersion,
+      title: storyName(),
+      settings: { ...values },
+      scenes: story.scenes.map((scene) => ({
+        title: scene.title,
+        type: scene.type,
+        text: scene.text,
+        threshold: scene.threshold,
+        invert: scene.invert,
+        imageName: scene.imageName || null,
+        imageData: scene.imageData || null,
+        artKey: scene.artKey || null,
+      })),
+    };
+  }
+
+  async function parseProject(data) {
+    if (data?.format !== projectFormat || data.version !== projectVersion ||
+        !Array.isArray(data.scenes) || data.scenes.length < 1 || data.scenes.length > sceneLimit) {
+      throw new Error('Choose a Story Lantern project saved by this app.');
+    }
+    const values = { includeAdapter: data.settings?.includeAdapter === true };
+    for (const input of setupFields) {
+      const value = data.settings?.[input.id] ?? setupDefaults[input.id];
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < Number(input.min) || value > Number(input.max)) {
+        throw new Error(`The saved ${names[input.id]} is outside the supported range.`);
+      }
+      values[input.id] = value;
+    }
+    const safeText = (value, limit) => typeof value === 'string' ? value.slice(0, limit) : '';
+    const scenes = await Promise.all(data.scenes.map(async (item) => {
+      if (!item || !Object.hasOwn(sceneLabels, item.type)) throw new Error('This story contains an unrecognized scene type.');
+      const scene = {
+        ...blankScene(safeText(item.title, 50), safeText(item.text, 84)),
+        type: item.type,
+        invert: item.invert === true,
+        threshold: Number.isFinite(item.threshold) ? Math.max(0, Math.min(255, Math.round(item.threshold))) : 128,
+      };
+      if (item.imageData) {
+        if (typeof item.imageData !== 'string' || item.imageData.length > 5800000 ||
+            !/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(item.imageData)) {
+          throw new Error('The project contains an unsupported embedded image.');
+        }
+        const image = await readSource(item.imageData);
+        if (Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height) > 1000) {
+          const result = rasterize(image);
+          scene.image = result.image;
+          scene.imageData = result.data;
+        } else {
+          scene.image = image;
+          scene.imageData = item.imageData;
+        }
+        scene.imageName = safeText(item.imageName, 100);
+      } else if (typeof item.artKey === 'string') {
+        scene.image = makeStoryArt(item.artKey);
+        if (scene.image) scene.artKey = item.artKey;
+      }
+      return scene;
+    }));
+    return { story: { title: safeText(data.title, 72), scenes }, values };
+  }
+
+  async function openProject(file) {
+    if (!file || !canReplace()) return;
+    const request = ++projectRequest;
+    notice(get('exportNotice'), 'Opening story…');
+    try {
+      if (file.size > 145000000) throw new Error('This story file is too large to open in the browser.');
+      const parsed = await parseProject(JSON.parse(await file.text()));
+      if (request === projectRequest) replaceStory(parsed.story, parsed.values);
+    } catch (error) {
+      if (request === projectRequest) {
+        const message = error instanceof SyntaxError ? 'This file is not a valid Story Lantern project.' : error.message;
+        notice(get('exportNotice'), message || 'The story file could not be opened.', true);
+      }
+    }
+  }
+
+  function filenameStem() {
+    const clean = storyName().replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
+      .trim().replace(/\s+/g, '-').replace(/^-+|-+$/g, '');
+    return clean.slice(0, 80) || 'story';
+  }
+
+  function saveFile(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.append(link);
+    try { link.click(); }
+    finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+  }
+
+  function saveProject() {
+    try {
+      const { next } = readSettings();
+      const data = JSON.stringify(projectData(next), null, 2);
+      saveFile(new Blob([data], { type: 'application/json' }), `${filenameStem()}-story.json`);
+      dirty = false;
+      notice(get('exportNotice'), 'Editable story file prepared.');
+    } catch {
+      notice(get('exportNotice'), 'The story file could not be saved.', true);
+    }
+  }
+
+  function guide(value, fit, values) {
+    const mm = (number) => `${format(number)} mm`;
+    const spacing = 60 / (values.rpm * story.scenes.length);
+    const lines = [
+      storyName(),
+      'Story Lantern assembly guide',
+      '',
+      `The sleeve has ${story.scenes.length} scenes. Its outside diameter is ${mm(value.diameter)}, its height is ${mm(value.height)}, and its wall is ${mm(value.wall)} thick.`,
+      `The carrier is ${mm(fit.carrierDiameter)} wide. Its clear center opening is ${mm(fit.centerOpening)} and the radial fit clearance is ${mm(fit.clearance)}.`,
+      '',
+      'Print and assemble',
+      '1. Import each STL into your slicer in millimeters. Print the sleeve upright in opaque filament. Check how the printer will bridge the tops of the cutouts and use supports where needed.',
+      '2. Print the open-center carrier ring flat. Lower the sleeve over the locating lip until the sleeve rests on the outer shoulder.',
+      '3. Support a small side-facing LED separately at the center and halfway up the sleeve, aimed at the wall. Leave clearance so the sleeve can turn freely.',
+      '4. Turn the ring by hand to check the projection. Looking down on the sleeve from above, turn clockwise to follow the scene order.',
+      ...(fit.includeAdapter ? [
+        `5. For a powered test, use the adapter in place of the carrier. Its ${mm(fit.platformSpigotDiameter)} locating spigot fits a measured ${mm(fit.platformBore)} turntable bore, with ${mm(fit.platformEngagement)} of engagement.`,
+        '   Print the adapter in the exported orientation. Add slicer supports under the flange ledge if needed, then flip it upright so its flange rests on the rotating surface. Keep the LED on its own stationary support through the opening.'
+      ] : []),
+      '',
+      'Preview settings',
+      `The simulated wall is ${mm(values.wallDistance)} from the light. The beam is ${format(values.beamAngle)} degrees wide and the apparent emitter width is ${mm(values.emitter)}.`,
+      `At ${format(values.rpm)} RPM the sleeve repeats every ${format(60 / values.rpm)} seconds, with about ${format(spacing)} seconds between scene centers. The actual time a scene stays visible depends on your beam width.`,
+      '',
+      'Scene order',
+    ];
+    for (const [index, scene] of story.scenes.entries()) {
+      const words = scene.type !== 'image' ? scene.text.trim().replace(/\s+/g, ' ') : '';
+      lines.push(`${index + 1}. ${sceneName(scene, index)}${words ? ` · ${words}` : ''}`);
+    }
+    lines.push('', 'Open Story-Project.json in Story Lantern Studio to revise the sleeve or make another edition.', '');
+    return lines.join('\r\n');
+  }
+
+  function exportSleeve() {
+    const result = compile();
+    if (!result?.model.openCells) return;
+    try {
+      const mesh = StorySleeve.build(result.model);
+      saveFile(Lithophane.exportSTL(mesh), `${filenameStem()}-sleeve.stl`);
+      notice(get('exportNotice'), 'Sleeve STL prepared.');
+    } catch (error) {
+      notice(get('exportNotice'), error.message || 'The sleeve STL could not be exported.', true);
+    }
+  }
+
+  async function exportKit() {
+    if (isExporting) return;
+    const result = compile();
+    if (!result?.model.openCells || !result.carrierOptions) return;
+    isExporting = true;
+    get('exportLabel').textContent = 'Building kit…';
+    updateExportButtons();
+    notice(get('exportNotice'), '');
+    try {
+      const name = `${filenameStem()}-lantern-kit.zip`;
+      const sleeve = StorySleeve.build(result.model);
+      const { carrier, adapter, dimensions } = StoryCarrier.build(result.carrierOptions);
+      const files = [
+        { name: '01-Story-Sleeve.stl', data: Lithophane.exportSTL(sleeve) },
+        { name: '02-Sleeve-Carrier.stl', data: Lithophane.exportSTL(carrier) },
+      ];
+      if (adapter) files.push({ name: '03-Turntable-Adapter.stl', data: Lithophane.exportSTL(adapter) });
+      const data = projectData(settings);
+      files.push(
+        { name: 'Assembly-Guide.txt', data: guide(result.model, dimensions, settings) },
+        { name: 'Story-Project.json', data: JSON.stringify(data, null, 2) },
+      );
+      saveFile(await LampKit.zip(files), name);
+      notice(get('exportNotice'), 'Print kit prepared.');
+    } catch (error) {
+      notice(get('exportNotice'), error.message || 'The kit ZIP could not be created.', true);
+    } finally {
+      get('exportLabel').textContent = 'Export print kit';
+      isExporting = false;
+      updateExportButtons();
+    }
+  }
+
+  get('storyTitle').addEventListener('input', (event) => {
+    story.title = event.currentTarget.value;
+    dirty = true;
+  });
+  get('sceneTitle').addEventListener('input', (event) => {
+    handleSceneChange((scene) => { scene.title = event.currentTarget.value; }, false);
+  });
+  get('sceneText').addEventListener('input', (event) => {
+    handleSceneChange((scene) => { scene.text = event.currentTarget.value; });
+  });
+  get('threshold').addEventListener('input', (event) => {
+    const value = Number(event.currentTarget.value);
+    get('thresholdValue').textContent = String(value);
+    handleSceneChange((scene) => { scene.threshold = value; });
+  });
+  get('invertArt').addEventListener('change', (event) => {
+    handleSceneChange((scene) => { scene.invert = event.currentTarget.checked; });
+  });
+  for (const button of sceneTypeButtons) {
+    button.addEventListener('click', () => {
+      handleSceneChange((scene) => { scene.type = button.dataset.sceneType; });
+      updateEditor();
+    });
+  }
+  get('addScene').addEventListener('click', addScene);
+  get('moveEarlier').addEventListener('click', () => moveScene(-1));
+  get('moveLater').addEventListener('click', () => moveScene(1));
+  get('duplicateScene').addEventListener('click', duplicateScene);
+  get('removeScene').addEventListener('click', removeScene);
+
+  get('chooseImage').addEventListener('click', () => sceneImageInput.click());
+  sceneImageInput.addEventListener('change', () => {
+    const file = sceneImageInput.files?.[0];
+    sceneImageInput.value = '';
+    loadArt(file);
+  });
+  get('chooseImage').addEventListener('dragover', (event) => {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  });
+  get('chooseImage').addEventListener('drop', (event) => {
+    event.preventDefault();
+    loadArt(event.dataTransfer?.files?.[0]);
+  });
+  document.addEventListener('paste', (event) => {
+    const item = Array.from(event.clipboardData?.items ?? []).find((entry) => entry.type.startsWith('image/'));
+    const file = item?.getAsFile();
+    if (!file) return;
+    event.preventDefault();
+    loadArt(file);
+  });
+  window.addEventListener('dragover', (event) => {
+    if (Array.from(event.dataTransfer?.types ?? []).includes('Files')) event.preventDefault();
+  });
+  window.addEventListener('drop', (event) => {
+    if (event.dataTransfer?.files?.length) event.preventDefault();
+  });
+
+  for (const input of setupFields) {
+    input.addEventListener('input', () => {
+      dirty = true;
+      scheduleCompile();
+    });
+  }
+  get('includeAdapter').addEventListener('change', () => {
+    dirty = true;
+    compile();
+  });
+  get('resetSetup').addEventListener('click', () => {
+    applySettings();
+    dirty = true;
+    compile();
+  });
+
+  get('scrub').addEventListener('input', (event) => {
+    pause();
+    const value = Math.min(.999999, Number(event.currentTarget.value));
+    setPhase(value);
+  });
+  get('playPause').addEventListener('click', togglePlayback);
+  get('prevScene').addEventListener('click', () => selectScene((liveScene - 1 + story.scenes.length) % story.scenes.length));
+  get('nextScene').addEventListener('click', () => selectScene((liveScene + 1) % story.scenes.length));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && isPlaying) pause();
+  });
+  for (const button of previewButtons) {
+    button.addEventListener('click', () => {
+      previewMode = button.dataset.previewMode;
+      viewer?.setMode(previewMode);
+      get('stageModeLabel').textContent = modeLabels[previewMode];
+      get('previewHelp').textContent = modeHelp[previewMode];
+      for (const item of previewButtons) item.setAttribute('aria-pressed', String(item === button));
+    });
+  }
+
+  const openInput = get('openStoryInput');
+  get('openStory').addEventListener('click', () => openInput.click());
+  openInput.addEventListener('change', () => {
+    const file = openInput.files?.[0];
+    openInput.value = '';
+    openProject(file);
+  });
+  get('saveStory').addEventListener('click', saveProject);
+  get('newStory').addEventListener('click', () => {
+    if (!canReplace()) return;
+    projectRequest += 1;
+    replaceStory({ title: '', scenes: [blankScene('', 'YOUR\nSTORY')] }, {});
+    get('storyTitle').focus();
+  });
+  get('loadDemo').addEventListener('click', () => {
+    if (!canReplace()) return;
+    projectRequest += 1;
+    replaceStory(makeStoryDemo(), {});
+  });
+  exportKitButton.addEventListener('click', exportKit);
+  exportSleeveButton.addEventListener('click', exportSleeve);
+
+  try {
+    viewer = new StoryPreview(stage);
+  } catch {
+    notice(get('stageError'), 'The preview canvas is unavailable in this browser.', true);
+  }
+  replaceStory(makeStoryDemo(), {});
+})();
+</script>
+</body>
+</html>

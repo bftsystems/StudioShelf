@@ -1,41 +1,33 @@
-# Partwright
+# Studio Shelf
 
-Partwright turns local audio and video into editable sheet music, guitar or bass tabs, and three-voice slaptop cajon charts. The static site runs audio analysis in a browser worker. GitHub Pages serves the site files and the browser keeps the recordings on your device.
+A static GitHub Pages site with one home page and three tools.
 
-## Publish to GitHub Pages
+| Tool | Page in this repository |
+| --- | --- |
+| Home | `index.html` |
+| Partwright | `apps/partwright/index.html` |
+| Story Lantern Studio | `apps/story-lantern/index.html` |
+| Cylindrical Lithophane Studio | `apps/cylindrical-lithophane/index.html` |
 
-1. Create a GitHub repository. A public repository works with GitHub Free.
-2. Extract the release ZIP and commit its contents to your repository's `main` branch. Put `index.html`, the CSS, and the JavaScript modules at the repository root. Include the hidden `.nojekyll` file if your upload method shows it.
-3. In the repository, open **Settings → Pages**. Under **Build and deployment**, choose **Deploy from a branch**, select **main** and **/(root)**, and save.
-4. Open the address shown on the **Pages** settings screen once GitHub finishes publishing.
+## Publish
+
+1. Extract the ZIP. The folder containing this README is the top level of the site.
+2. In your GitHub repository, choose **Code → Add file → Upload files**. From a desktop file manager, drag in the extracted folder's contents, including the whole `apps` folder. Include `.nojekyll` if your file manager shows hidden files. Commit to `main`. Check that `index.html`, `shelf.css`, and `apps` appear together in the repository.
+3. In **Settings → Pages**, set the source to **Deploy from a branch**, then select `main` and `/(root)`. If you already publish from there, committing the files redeploys the site.
+4. Use **Visit site** on the Pages settings screen when deployment is complete. A repository named `partwright` will use the default address `https://YOUR-USERNAME.github.io/partwright/`.
+
+If you previously uploaded Partwright at the repository root, the new home page takes its place. The full Partwright app lives in `apps/partwright/`. The upload can replace the root home page on your branch.
 
 [GitHub Pages publishing documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
-To preview locally, run `python3 -m http.server 8000` from the extracted folder, then open `http://localhost:8000/`.
+## Add an app later
 
-## Transcribe a recording
+1. Create an app folder such as `apps/my-new-tool/`. Put its main HTML in `apps/my-new-tool/index.html` and keep its companion files in their relative locations.
+2. Open the root `index.html`. Copy one of the list items inside `<ul class="apps">` and update the new card's title, description, and relative link. For example, change the card's link to `href="./apps/my-new-tool/"`.
+3. Commit the new files and edited home page to the branch that Pages publishes. When the deployment finishes, open the new card from the live home page.
 
-1. Drop an MP3, MP4, WAV, M4A, or other supported audio file into the import panel. For MP4, the browser decodes the audio track. Codec support varies across browsers. If a file fails to decode, try a WAV or MP3 copy. Each clip can be up to 15 minutes and 150 MB.
-2. Choose **Full mix** for one combined recording. For isolated recordings, add each file and choose its label, such as **Guitar stem**, **Bass stem**, **Keys stem**, **Vocal stem**, or **Drums or cajon stem**.
-3. Select **Transcribe audio**. Choose a part and switch between **Staff**, **Tab** where available, and **Notes**. Adjust tempo, meter, and note grid. In **Notes**, edit start times, lengths, pitches, or cajon voices. Use the player to check against the source.
-4. Choose **Export** for MusicXML, MIDI, or a text chart. Use the print button to print the selected part or save it as a PDF through your browser. Export any edits you want to keep before reloading the page or running another transcription.
+Use relative paths beginning with `./` from the home page so links also work when your site lives under a repository name in the URL.
 
-The **YouTube** tab keeps a video link as a reference while you work. Import a local copy for transcription. You can download a copy of a video you uploaded through YouTube Studio when eligible.
+## Preview on your computer
 
-[YouTube Studio download instructions](https://support.google.com/youtube/answer/56100/)
-
-## Read the slaptop cajon chart
-
-| Voice | Tab line | Chart meaning |
-| --- | --- | --- |
-| S — Snare | Top | Bright attack |
-| M — Mid | Middle | Middle tone |
-| B — Bass | Bottom | Low thump |
-
-A mixed song can contain overlapping attacks, cymbals, and loud pitched instruments that the browser maps to the wrong voice. Isolated drums or cajon recordings generally give a cleaner chart. Edit a hit's voice in **Notes** to correct it.
-
-## Transcription details
-
-- A full mix yields low, middle, and high pitch ranges plus a percussion-to-cajon arrangement. Pitch ranges can overlap actual guitar, keyboard, vocals, or other instruments. Upload isolated stems when you need parts for specific instruments.
-- Guitar and bass tabs infer playable positions in standard tuning. Audio alone cannot tell which string a performer used when the same pitch is available in multiple places.
-- Tempo, note lengths, and percussion voices are estimates. Check the output against your recording, especially for dense mixes, swing, changing tempo, or free-time passages.
+From the extracted folder run `python3 -m http.server 8000` and open `http://localhost:8000/`. This serves the JavaScript modules and worker that Partwright uses.
