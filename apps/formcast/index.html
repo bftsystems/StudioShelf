@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#191a1d">
+<meta name="description" content="Build a 3D mesh from photo silhouettes, size it in millimeters and export an STL, 3MF or OBJ. Processing stays on this device.">
+<title>Formcast · Photo to 3D | Studio Shelf</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath stroke='%23ff9956' stroke-width='3.4' fill='none' stroke-linejoin='round' d='M20 3 37 12 20 21 3 12Z M3 20 20 29 37 20M3 28 20 37 37 28'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./formcast.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true"><symbol id="i-book-open" viewBox="0 0 24 24">  <path d="M12 7v14" />
+  <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
+</symbol>
+<symbol id="i-plus" viewBox="0 0 24 24">  <path d="M5 12h14" />
+  <path d="M12 5v14" />
+</symbol>
+<symbol id="i-download" viewBox="0 0 24 24">  <path d="M12 15V3" />
+  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+  <path d="m7 10 5 5 5-5" />
+</symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24">  <path d="m6 9 6 6 6-6" />
+</symbol>
+<symbol id="i-images" viewBox="0 0 24 24">  <path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16" />
+  <path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2" />
+  <circle cx="13" cy="7" r="1" fill="currentColor" />
+  <rect x="8" y="2" width="14" height="14" rx="2" />
+</symbol>
+<symbol id="i-cloud-upload" viewBox="0 0 24 24">  <path d="M12 13v8" />
+  <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+  <path d="m8 17 4-4 4 4" />
+</symbol>
+<symbol id="i-rotate-3d" viewBox="0 0 24 24">  <path d="M16.466 7.5C15.643 4.237 13.952 2 12 2 9.239 2 7 6.477 7 12s2.239 10 5 10c.342 0 .677-.069 1-.2" />
+  <path d="m15.194 13.707 3.814 1.86-1.86 3.814" />
+  <path d="M19 15.57c-1.804.885-4.274 1.43-7 1.43-5.523 0-10-2.239-10-5s4.477-5 10-5c4.838 0 8.873 1.718 9.8 4" />
+</symbol>
+<symbol id="i-scan-eye" viewBox="0 0 24 24">  <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+  <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+  <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+  <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+  <circle cx="12" cy="12" r="1" />
+  <path d="M18.944 12.33a1 1 0 0 0 0-.66 7.5 7.5 0 0 0-13.888 0 1 1 0 0 0 0 .66 7.5 7.5 0 0 0 13.888 0" />
+</symbol>
+<symbol id="i-box" viewBox="0 0 24 24">  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+  <path d="m3.3 7 8.7 5 8.7-5" />
+  <path d="M12 22V12" />
+</symbol>
+<symbol id="i-shield-check" viewBox="0 0 24 24">  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24">  <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+  <path d="m15 5 4 4" />
+</symbol>
+<symbol id="i-waypoints" viewBox="0 0 24 24">  <circle cx="12" cy="4.5" r="2.5" />
+  <path d="m10.2 6.3-3.9 3.9" />
+  <circle cx="4.5" cy="12" r="2.5" />
+  <path d="M7 12h10" />
+  <circle cx="19.5" cy="12" r="2.5" />
+  <path d="m13.8 17.7 3.9-3.9" />
+  <circle cx="12" cy="19.5" r="2.5" />
+</symbol>
+<symbol id="i-grid-3x3" viewBox="0 0 24 24">  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+  <path d="M3 15h18" />
+  <path d="M9 3v18" />
+  <path d="M15 3v18" />
+</symbol>
+<symbol id="i-scan" viewBox="0 0 24 24">  <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+  <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+  <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+  <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+</symbol>
+<symbol id="i-maximize-2" viewBox="0 0 24 24">  <path d="M15 3h6v6" />
+  <path d="m21 3-7 7" />
+  <path d="m3 21 7-7" />
+  <path d="M9 21H3v-6" />
+</symbol>
+<symbol id="i-circle-check" viewBox="0 0 24 24">  <circle cx="12" cy="12" r="10" />
+  <path d="m9 12 2 2 4-4" />
+</symbol>
+<symbol id="i-info" viewBox="0 0 24 24">  <circle cx="12" cy="12" r="10" />
+  <path d="M12 16v-4" />
+  <path d="M12 8h.01" />
+</symbol>
+<symbol id="i-sliders-horizontal" viewBox="0 0 24 24">  <path d="M10 5H3" />
+  <path d="M12 19H3" />
+  <path d="M14 3v4" />
+  <path d="M16 17v4" />
+  <path d="M21 12h-9" />
+  <path d="M21 19h-5" />
+  <path d="M21 5h-7" />
+  <path d="M8 10v4" />
+  <path d="M8 12H3" />
+</symbol>
+<symbol id="i-rotate-ccw" viewBox="0 0 24 24">  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+  <path d="M3 3v5h5" />
+</symbol>
+<symbol id="i-ruler" viewBox="0 0 24 24">  <path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" />
+  <path d="m14.5 12.5 2-2" />
+  <path d="m11.5 9.5 2-2" />
+  <path d="m8.5 6.5 2-2" />
+  <path d="m17.5 15.5 2-2" />
+</symbol>
+<symbol id="i-link-2" viewBox="0 0 24 24">  <path d="M9 17H7A5 5 0 0 1 7 7h2" />
+  <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+  <line x1="8" x2="16" y1="12" y2="12" />
+</symbol>
+<symbol id="i-arrow-left" viewBox="0 0 24 24">  <path d="m12 19-7-7 7-7" />
+  <path d="M19 12H5" />
+</symbol>
+<symbol id="i-x" viewBox="0 0 24 24">  <path d="M18 6 6 18" />
+  <path d="m6 6 12 12" />
+</symbol>
+<symbol id="i-rotate-cw" viewBox="0 0 24 24">  <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+  <path d="M21 3v5h-5" />
+</symbol>
+<symbol id="i-flip-horizontal-2" viewBox="0 0 24 24">  <path d="m3 7 5 5-5 5V7" />
+  <path d="m21 7-5 5 5 5V7" />
+  <path d="M12 20v2" />
+  <path d="M12 14v2" />
+  <path d="M12 8v2" />
+  <path d="M12 2v2" />
+</symbol>
+<symbol id="i-undo-2" viewBox="0 0 24 24">  <path d="M9 14 4 9l5-5" />
+  <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+</symbol>
+<symbol id="i-minimize-2" viewBox="0 0 24 24">  <path d="m14 10 7-7" />
+  <path d="M20 10h-6V4" />
+  <path d="m3 21 7-7" />
+  <path d="M4 14h6v6" />
+</symbol>
+<symbol id="i-unlink-2" viewBox="0 0 24 24">  <path d="M15 7h2a5 5 0 0 1 0 10h-2m-6 0H7A5 5 0 0 1 7 7h2" />
+</symbol>
+<symbol id="i-triangle-alert" viewBox="0 0 24 24">  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+  <path d="M12 9v4" />
+  <path d="M12 17h.01" />
+</symbol></svg>
+<header>
+ <a class="brand" id="home" href="../../" title="Back to Studio Shelf">
+  <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width="2.5" d="M20 3 37 12 20 21 3 12Z"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.7" d="M4 20 20 28.5 36 20M4 28 20 36.5 36 28"/></svg>
+  Formcast
+ </a>
+ <span class="headSep"></span><span class="tagline">Photo to 3D</span>
+ <nav>
+  <button class="normal" id="studioPanel">Studio</button><button id="guide" class="plain" aria-label="Photo guide" title="Photo guide"><i data-i="book-open"></i><span>Photo guide</span></button>
+  <button id="new" class="normal" aria-label="New project" title="New project"><i data-i="plus"></i><span>New project</span></button>
+  <div class="split">
+   <button id="export" class="primary" disabled><i data-i="download"></i><span>Export <b id="fmtName">STL</b></span></button>
+   <button id="format" class="primary" title="Choose file format" aria-label="Choose file format" aria-expanded="false"><i data-i="chevron-down"></i></button>
+   <div class="popover" id="formats" hidden>
+    <label>Export format</label>
+    <button data-fmt="stl"><b>STL</b><small>Binary mesh for slicing</small></button>
+    <button data-fmt="3mf"><b>3MF</b><small>Print file with millimeter units</small></button>
+    <button data-fmt="obj"><b>OBJ</b><small>Mesh for a 3D editor</small></button>
+   </div>
+  </div>
+ </nav>
+</header>
+<main>
+ <aside id="photos">
+  <div class="title"><i data-i="images"></i><h2>Source images</h2><span id="count" class="count"></span><button class="plain sm push" id="clear">Clear</button></div>
+  <input id="files" type="file" multiple accept="image/*,.heic,.heif,.avif" hidden>
+  <button class="drop" id="add"><i data-i="cloud-upload"></i><strong>Upload images</strong><small>Drop here or <span>browse files</span></small></button>
+  <div id="gallery"></div>
+  <div id="sourceHelp">
+   <button id="assign" class="plain"><i data-i="rotate-3d"></i>Assign views</button>
+   <button id="masks" class="plain" aria-pressed="false"><i data-i="scan-eye"></i>Cutouts</button>
+   <button id="restore" class="plain" hidden><i data-i="box"></i>Load example</button>
+  </div>
+  <div class="foot"><i data-i="shield-check"></i>Images stay on this device</div>
+ </aside>
+ <section id="center">
+  <div id="stage">
+   <canvas id="scene" tabindex="0" aria-label="Interactive 3D preview. Drag to orbit, scroll to zoom, Shift and drag to pan. Arrow keys rotate. Zero resets."></canvas>
+   <div class="project">
+    <button id="rename" title="Rename model"><span id="modelname">Chess Knight</span><i data-i="pencil"></i></button>
+    <span id="sample">Sample</span>
+   </div>
+   <canvas id="axes" width="184" height="184" title="Select an axis to snap the view"></canvas>
+   <div id="empty" hidden>
+     <i data-i="box"></i>
+     <h1>Start with a photo</h1>
+     <p>Add a single image for a solid or relief.<br>Use multiple views to capture depth.</p>
+     <button class="primary" id="emptyAdd"><i data-i="plus"></i>Add images</button>
+     <button class="plain" id="example">Try the chess knight</button>
+   </div>
+   <div id="notice" role="status" hidden><span id="ntext"></span><progress id="progress" max="100"></progress></div>
+   <div id="tools" class="toolbar">
+     <button id="solid" title="Solid surface" aria-label="Solid surface" class="active"><i data-i="box"></i></button>
+     <button id="wire" title="Wireframe" aria-label="Wireframe"><i data-i="waypoints"></i></button>
+     <span></span>
+     <button id="grid" class="active" title="Toggle floor grid" aria-label="Toggle floor grid"><i data-i="grid-3x3"></i></button>
+     <button id="spin" title="Auto rotate" aria-label="Auto rotate"><i data-i="rotate-3d"></i></button>
+     <span></span>
+     <button id="fit" title="Reset view (0)" aria-label="Reset view"><i data-i="scan"></i></button>
+     <button id="expand" title="Expand preview" aria-label="Expand preview"><i data-i="maximize-2"></i></button>
+   </div>
+  </div>
+  <div id="status"><span id="health"><i data-i="circle-check"></i><span id="healthtext">Checking mesh</span></span><span id="faces"></span><span id="volume"></span><button id="checks" class="plain push" title="Inspect mesh checks" aria-label="Inspect mesh checks"><i data-i="info"></i></button></div>
+ </section>
+ <div class="tabs"><button class="active" id="tabImages"><i data-i="images"></i>Images</button><button id="tabSettings"><i data-i="sliders-horizontal"></i>Settings</button></div>
+ <aside id="settings">
+  <div class="title"><i data-i="sliders-horizontal"></i><h2>Model settings</h2><button id="reset" class="plain icon push" title="Reset model settings" aria-label="Reset model settings"><i data-i="rotate-ccw"></i></button></div>
+  <div class="field">
+   <label for="mode">Reconstruction</label>
+   <select id="mode"><option value="multi">Multi-view</option><option value="inflate">Rounded solid</option><option value="extrude">Extrude outline</option><option value="relief">Photo relief</option><option value="revolve">Revolve profile</option></select>
+   <small id="modeHelp"></small></div><div class="field"><label for="robust">Opposite views</label><select id="robust"><option value="0">Strict intersection</option><option value="0.5">Balance mismatched edges</option><option value="1">Preserve wider outlines</option></select><small>Only paired silhouettes are blended. Wider outlines can fill holes.</small>
+  </div>
+  <div class="field"><label>Mesh detail</label>
+   <div class="seg" id="quality"><button data-res="96">Draft</button><button data-res="168" class="active">Standard</button><button data-res="264">Fine</button></div>
+  </div>
+  <div class="field">
+    <label for="smooth">Smoothing <output class="push" id="smoothValue"></output></label>
+    <input type="range" id="smooth" min="0" max="100" value="45">
+  </div>
+  <div class="toggles">
+   <label class="toggle" id="roundRow">Round cross sections <input id="round" type="checkbox" checked></label>
+   <label class="toggle" id="invertRow" hidden>Raise dark areas <input id="invert" type="checkbox"></label>
+   <label class="toggle">Keep largest piece <input id="largest" type="checkbox" checked></label>
+   <label class="toggle" id="layRow" hidden>Place back on bed <input id="lay" type="checkbox" checked></label>
+   <label class="toggle" id="flatRow">Trim bottom flat <input id="flat" type="checkbox"></label>
+  </div>
+  <div class="dimension">
+    <div class="title"><i data-i="ruler"></i><h2>Print size</h2><button class="plain push icon active" id="lock" title="Unlock proportions" aria-label="Unlock proportions"><i data-i="link-2"></i></button></div>
+    <label for="x"><span class="coord x">X</span>Width<div class="unit"><input id="x" type="number" step=".1" min=".1" max="5000" value="67.5"><span>mm</span></div></label>
+    <label for="y"><span class="coord y">Y</span>Depth<div class="unit"><input id="y" type="number" step=".1" min=".1" max="5000" value="67.5"><span>mm</span></div></label>
+    <label for="z"><span class="coord z">Z</span>Height<div class="unit"><input id="z" type="number" step=".1" min=".1" max="5000" value="100"><span>mm</span></div></label>
+    <small id="sizeHint"></small>
+  </div>
+  <div class="foot bottom"><button id="back" class="plain"><i data-i="arrow-left"></i>Studio Shelf</button><button class="plain push" id="about">About</button></div>
+ </aside>
+</main>
+<div id="drag" hidden><span>Drop your images to import</span></div>
+<div id="toast" hidden role="status"></div>
+<dialog id="dialog"><div class="title"><h2 id="dtitle"></h2><button class="plain push icon" aria-label="Close" id="close"><i data-i="x"></i></button></div><div id="body"></div><div id="actions"></div></dialog>
+<template id="edit">
+ <div class="editor">
+  <div class="imageArea">
+    <div id="work"><canvas id="paint"></canvas><div id="brush"></div></div>
+    <div class="row toolrow"><button class="normal icon" id="rotate" aria-label="Rotate clockwise" title="Rotate clockwise"><i data-i="rotate-cw"></i></button><button class="normal icon" id="flip" aria-label="Flip horizontally" title="Flip horizontally"><i data-i="flip-horizontal-2"></i></button>
+    <button class="plain push" id="contrast">Show mask</button>
+    <button class="normal icon" id="undo" aria-label="Undo last stroke" title="Undo last stroke"><i data-i="undo-2"></i></button>
+    </div>
+  </div>
+  <div class="editSettings">
+    <label for="angle">Camera view</label><div class="row"><select id="angle"></select><input id="deg" type="number" aria-label="Angle in degrees" min="0" max="359.99" step=".01" hidden></div>
+    <div class="field"><label for="method">Cutout method</label><select id="method"><option value="smart">Smart cutout · AI</option><option value="background">Background color</option><option value="alpha">Transparency</option><option value="dark">Dark subject</option><option value="light">Light subject</option><option value="frame">Entire image</option></select></div>
+    <div class="field" id="cutrow"><label for="cut">Threshold <output class="push" id="cutV"></output></label><input type="range" id="cut" min="1" max="99"></div>
+    <label class="toggle">Invert cutout<input type="checkbox" id="negative"></label>
+    <div class="seg"><button class="active" id="erase">Erase</button><button id="keep">Restore</button></div>
+    <div class="field"><label for="radius">Brush size <output class="push" id="radV"></output></label><input type="range" id="radius" min="1" max="40" value="6"></div>
+    <small>Paint over the photo. Orange marks what the model keeps. Changing the cutout resets brush edits.</small>
+    <details id="align"><summary>Adjust alignment</summary>
+     <label>Horizontal offset (%) <input type="number" id="dx" min="-50" max="50"></label>
+     <label>Vertical offset (%) <input type="number" id="dy" min="-50" max="50"></label>
+     <label>Scale (%) <input type="number" id="zoom" min="50" max="150"></label>
+     <small>Offsets apply after auto-fitting, when the model is rebuilt. Positive moves right or up.</small>
+    </details>
+  </div>
+ </div>
+</template>
+<script src="./three.js"></script>
+<script src="./resources.js"></script>
+<script src="./geometry.js"></script>
+<script src="./export.js"></script>
+<script src="./formcast.js"></script>
+</body></html>

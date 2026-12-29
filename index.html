@@ -1,63 +1,35 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f7f6f0">
-  <meta name="description" content="Open Partwright, Story Lantern Studio, or Cylindrical Lithophane Studio.">
-  <title>Studio Shelf</title>
-  <link rel="stylesheet" href="./shelf.css">
-</head>
-<body>
-  <header class="site-header">
-    <div class="page-width">
-      <a class="brand" href="./">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        Studio Shelf
-      </a>
-    </div>
-  </header>
-  <main class="page-width">
-    <div class="intro">
-      <h1>Studio tools</h1>
-      <p>Transcribe a recording, build a story shade, or turn an image into a printable lithophane.</p>
-    </div>
-
-    <ul class="apps" aria-label="Studio tools">
-      <!-- Add another list item here when you add an app folder. -->
-      <li>
-        <a class="app app-music" href="./apps/partwright/">
-          <span class="app-art art-music" aria-hidden="true">
-            <span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-          </span>
-          <div class="app-info">
-            <h2>Partwright</h2>
-            <p>Transcribe an audio or video file into sheet music, guitar and bass tabs, or a slaptop cajon chart.</p>
-            <span class="app-action">Open Partwright <span aria-hidden="true">↗</span></span>
-          </div>
-        </a>
-      </li>
-      <li>
-        <a class="app app-story" href="./apps/story-lantern/">
-          <span class="app-art art-story" aria-hidden="true"><span></span></span>
-          <div class="app-info">
-            <h2>Story Lantern Studio</h2>
-            <p>Arrange words and images into scenes, preview their projection, and export a printable lantern shade.</p>
-            <span class="app-action">Open Story Lantern <span aria-hidden="true">↗</span></span>
-          </div>
-        </a>
-      </li>
-      <li>
-        <a class="app app-cylinder" href="./apps/cylindrical-lithophane/">
-          <span class="app-art art-cylinder" aria-hidden="true"><span></span></span>
-          <div class="app-info">
-            <h2>Cylindrical Lithophane Studio</h2>
-            <p>Wrap an image around a cylinder, adjust how it transmits light, and download the STL.</p>
-            <span class="app-action">Open Lithophane Studio <span aria-hidden="true">↗</span></span>
-          </div>
-        </a>
-      </li>
-    </ul>
-  </main>
-</body>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Studio Shelf · BFT Systems
+  </title>
+  <link rel="stylesheet" href="./workshop/ui.css" />
+  <body class="home">
+    <header>
+      <div class="wrap">
+        <a class="brand" href="./">Studio Shelf</a><span class="mono desktop">BFT SYSTEMS</span
+        ><button class="ghost" id="favs">Favorites</button
+        ><a class="btn" href="./workshop/#projects" id="library">Projects</a>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="hero">
+        <div>
+          <h1>Studio tools</h1>
+          <p>Design a part, plan a room, or make something from a photo.</p>
+        </div>
+        <label id="search"
+          ><input type="search" placeholder="Find a tool" aria-label="Search tools" autocomplete="off" /><kbd
+            >/</kbd
+          ></label
+        >
+      </div>
+      <nav class="filters"></nav>
+      <div id="cards"></div>
+      <footer><span>Studio Shelf &nbsp; / &nbsp; BFT Systems</span><span id="total"></span></footer>
+    </main>
+    <script src="./workshop/icons.js"></script>
+    <script src="./workshop/catalog.js"></script>
+    <script src="./workshop/home.js"></script>
+  </body>
 </html>

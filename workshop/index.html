@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Workshop · Studio Shelf
+  </title>
+  <link rel="stylesheet" href="ui.css" />
+  <body class="work">
+    <header>
+      <div class="wrap">
+        <a class="brand" aria-label="Studio Shelf home" href="../index.html">Studio Shelf</a
+        ><button id="switch">Tools</button><span id="busy"></span
+        ><button class="mobile" id="jump">Adjust</button><button id="open">Projects</button
+        ><button id="save" class="primary">Save</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="title"></div>
+      <div class="layout">
+        <aside></aside>
+        <div class="preview"><p class="loading">Opening the workbench…</p></div>
+      </div>
+    </main>
+    <div hidden id="toast"></div>
+    <dialog></dialog>
+    <script src="icons.js"></script>
+    <script src="catalog.js"></script>
+    <script src="vendor.js"></script>
+    <script src="workbench.js"></script>
+  </body>
+</html>
