@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#191a1d">
 <meta name="description" content="Build a 3D mesh from photo silhouettes, size it in millimeters and export an STL, 3MF or OBJ. Processing stays on this device.">
-<title>Formcast · Photo to 3D | Studio Shelf</title>
+<link rel="manifest" href="../../manifest.webmanifest"><link rel="apple-touch-icon" href="../../workshop/mark192.png"><script defer src="../../register.js"></script><title>Formcast · Photo to 3D | Studio Shelf</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath stroke='%23ff9956' stroke-width='3.4' fill='none' stroke-linejoin='round' d='M20 3 37 12 20 21 3 12Z M3 20 20 29 37 20M3 28 20 37 37 28'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./formcast.css">
 </head>
@@ -161,7 +161,7 @@
  <aside id="photos">
   <div class="title"><i data-i="images"></i><h2>Source images</h2><span id="count" class="count"></span><button class="plain sm push" id="clear">Clear</button></div>
   <input id="files" type="file" multiple accept="image/*,.heic,.heif,.avif" hidden>
-  <button class="drop" id="add"><i data-i="cloud-upload"></i><strong>Upload images</strong><small>Drop here or <span>browse files</span></small></button>
+  <button class="normal" id="figures">✦ &nbsp; Design a figure →</button><button class="drop" id="add"><i data-i="cloud-upload"></i><strong>Upload images</strong><small>Drop here or <span>browse files</span></small></button>
   <div id="gallery"></div>
   <div id="sourceHelp">
    <button id="assign" class="plain"><i data-i="rotate-3d"></i>Assign views</button>
@@ -204,7 +204,7 @@
   <div class="title"><i data-i="sliders-horizontal"></i><h2>Model settings</h2><button id="reset" class="plain icon push" title="Reset model settings" aria-label="Reset model settings"><i data-i="rotate-ccw"></i></button></div>
   <div class="field">
    <label for="mode">Reconstruction</label>
-   <select id="mode"><option value="multi">Multi-view</option><option value="inflate">Rounded solid</option><option value="extrude">Extrude outline</option><option value="relief">Photo relief</option><option value="revolve">Revolve profile</option></select>
+   <button class="normal" style="width:100%;margin-bottom:10px" id="depthAI">Estimate AI depth</button><div id="depthRow" hidden><label for="strength">Depth contribution</label><input type="range" min="0" max="100" value="65" id="strength"></div><select id="profile" aria-label="Subject"><option value="auto">Auto · analyze shape</option><option value="mechanical">Mechanical</option><option value="organic">Organic</option><option value="figure">Figurine</option><option value="architecture">Architectural</option><option value="spin">Rotational</option><option value="precision">Precision scan</option></select><small id="presetHint"></small><select id="mode"><option value="multi">Multi-view</option><option value="inflate">Rounded solid</option><option value="extrude">Extrude outline</option><option value="relief">Photo relief</option><option value="revolve">Revolve profile</option></select>
    <small id="modeHelp"></small></div><div class="field"><label for="robust">Opposite views</label><select id="robust"><option value="0">Strict intersection</option><option value="0.5">Balance mismatched edges</option><option value="1">Preserve wider outlines</option></select><small>Only paired silhouettes are blended. Wider outlines can fill holes.</small>
   </div>
   <div class="field"><label>Mesh detail</label>

@@ -111,6 +111,7 @@ function save() {
   let r = el('div', '', 'row', d)
   r.style.marginTop = '14px'
   const record = () => ({
+    thumb: thumb(),
     shelf: 1,
     id: uid(),
     name: input.value.trim() || tool[1],
@@ -157,22 +158,27 @@ async function projects() {
   for (let p of list) {
     let b = el('div', '', 'box', d)
     b.style.marginTop = '12px'
+    if (p.thumb?.startsWith('data:image/')) {
+      let img = el('img', '', 'projthumb', b)
+      img.src = p.thumb
+    }
     el('h3', esc(p.name), '', b)
     el('p', esc(catalog.find((t) => t[0] === p.app)?.[1] + ' · ' + new Date(p.time).toLocaleString()), '', b)
     let r = el('div', '', 'row', b)
-    button(r, 'Open', () => navigate(p.app, p.state, p.name))
+    button(r, 'Open', () => navigate(p.app, p.state, p.auto ? '' : p.name))
     button(r, 'Backup', () => download(p.app + '.shelf', JSON.stringify(p)))
     button(r, 'Delete', async () => {
       if (confirm('Delete this saved copy?')) {
         await storage('delete', p.id)
+        if (p.auto) delete memo[p.app]
         b.remove()
       }
     })
   }
 }
-function navigate(id, s = {}, name = '') {
+function navigate(id, s, name = '') {
   history.pushState(null, '', '#' + id)
-  launch(id, s, name)
+  resume(id, s, name)
 }
 function validSettings(o, depth = 0) {
   if (depth > 12) return false
@@ -202,7 +208,12 @@ function choose() {
         button(
           g,
           ic(icon) + esc(n),
-          () => (path ? location.assign('../apps/' + path + '/index.html') : navigate(id)),
+          () =>
+            path
+              ? location.assign(
+                  path === 'figure' ? '../apps/formcast/figures.html' : '../apps/' + path + '/index.html',
+                )
+              : navigate(id),
           'ghost',
         )
   }
@@ -227,6 +238,11 @@ function frac(n, d = 16) {
 }
 function switchUnits(oldValue, newValue) {
   const factor = (v) => (v === 'in' ? 25.4 : v === 'cm' ? 10 : 1)
+  if (state.done)
+    state.done = state.done
+      .split(/[,;]/)
+      .map((x) => +((parseNum(x) * factor(oldValue)) / factor(newValue)).toFixed(8))
+      .join(',')
   for (let k of ['boards', 'panels', 'list']) {
     if (typeof state[k] !== 'string') continue
     let lines = state[k].split('\n')
@@ -333,7 +349,12 @@ const opt = (k, n, o, v) => field(k, n, v ?? Object.keys(o)[0], 'select', false,
   },
   color = (k, n, v) => field(k, n, v, 'color', true)
 const units = (v = 'mm') =>
-  opt('unit', 'Measurements', { mm: 'Millimeters', in: 'Inches · accepts 2 3/8', cm: 'Centimeters' }, v)
+  opt(
+    'unit',
+    'Measurements',
+    { mm: 'Millimeters', in: 'Inches · accepts 2 3/8', cm: 'Centimeters' },
+    prefs().unit || v,
+  )
 function file(k, n, types = 'image/*', callback) {
   let l = el('label', esc(n), '', side),
     i = el('input', '', '', l)
@@ -398,6 +419,10 @@ function panel() {
   let p = el('div', '', 'panel', out),
     g = el('div', '', 'stage', p),
     a = el('div', '', 'actions', p)
+  button(a, '⛶', () => {
+    g.parentElement.classList.toggle('expanded')
+    window.dispatchEvent(new Event('resize'))
+  }).setAttribute('aria-label', 'Full screen')
   return [g, a]
 }
 const rect = (x, y, w, h, c = '#dae4d8', s = '#416555', r = 0) =>
@@ -480,13 +505,15 @@ function pt(e, v) {
 function controls() {
   side.replaceChildren()
   redraw()
+  localSuggestions()
   section('Project')
   act('Reset to example', () => {
-    if (confirm('Reset these settings? Save a copy first to keep your changes.')) navigate(app)
+    if (confirm('Reset these settings? Save a copy first to keep your changes.')) navigate(app, {})
   })
   act('See result ↑', () => document.querySelector('main').scrollIntoView(), 'mobile primary')
 }
 function update(now = false) {
+  take()
   out.inert = false
   out.style.opacity = ''
   clearTimeout(timer)
@@ -675,6 +702,7 @@ function viewport(stage, actions, items, walk = false) {
   cam.near = D * 0.0001
   cam.far = D * 50
   cam.position.set(...o.toArray()).add(new T.Vector3(0.9, -1.35, 1).multiplyScalar(D))
+  if (app === 'forge') directEdit(c, cam, group)
   let orbit = new OrbitControls(cam, c)
   orbit.target.copy(o)
   orbit.minDistance = D * 0.02
@@ -816,6 +844,10 @@ async function loadModel(url, name) {
 }
 function printSettings() {
   section('Printer & fit')
+  let profile = prefs()
+  for (let k of ['printer', 'bx', 'by', 'bz', 'material', 'compX', 'compY', 'compZ'])
+    if (profile[k] != null) init(k, profile[k])
+  opt('material', 'Material', { PLA: 'PLA', PETG: 'PETG', ABS: 'ABS', TPU: 'TPU' })
   let beds = { nep: [320, 320, 385], a1: [256, 256, 256], mini: [180, 180, 180], std: [220, 220, 250] }
   opt('printer', 'Build volume', {
     nep: 'Neptune 4 Plus · 320 × 320 × 385',
@@ -829,6 +861,10 @@ function printSettings() {
     dim('by', 'Bed Y', 320, 10)
     dim('bz', 'Height', 385, 10)
   } else [state.bx, state.by, state.bz] = beds[state.printer]
+  if (app === 'forge' && state.shape !== 'calibrate') {
+    ch('compensate', 'Apply measured cube correction')
+    if (state.compensate) for (let k of ['X', 'Y', 'Z']) num('comp' + k, 'Cube ' + k + ' · mm', 20, 17, 23)
+  }
   ch('split', 'Split oversized body')
   if (state.split) {
     ch('pins', 'Add alignment dowels', true)
@@ -906,6 +942,14 @@ async function createSolid(id, extra = {}) {
   if (s.model) s.raw = await loadModel(s.model, s.modelName)
   delete s.model
   delete s.image
+  if (s.ops?.length) {
+    s.ops = clone(s.ops)
+    for (let o of s.ops)
+      if (o.mesh) {
+        o.raw = await loadModel(o.mesh, 'tool.stl')
+        delete o.mesh
+      }
+  }
   if (s.shape === 'stencil' || s.text) s.letters = textMask(s.caption)
   if (id !== revision) return
   delete s.after
@@ -947,7 +991,16 @@ async function createSolid(id, extra = {}) {
       button(r, 'Print Prep →', async () =>
         navigate('prep', { model: await dataURL(stl(pos, idx)), modelName: base + '.stl' }),
       )
-    button(r, 'Quote →', () => navigate('cost', { volume: vol / 1000, byVol: true }))
+    button(r, parts.length > 1 ? 'Quote all →' : 'Quote →', () =>
+      navigate('cost', {
+        volume: sum(parts.map((m) => m.vol * (Number(m.name.match(/× (\d+)/)?.[1]) || 1))) / 1000,
+        byVol: true,
+        qty: 1,
+        density: { PLA: 1.24, PETG: 1.27, ABS: 1.04, TPU: 1.21 }[s.material] || 1.24,
+        kg: prefs().kg || 22,
+        packageParts: parts.map((m) => m.name),
+      }),
+    )
     let format = selectIn(
       a,
       {
@@ -986,6 +1039,7 @@ async function createSolid(id, extra = {}) {
         ),
       )
     viewport(g, a, [m])
+    if (app === 'forge' && !active) editDimensions(g)
     el('span', esc(size.map((x) => fmt(x / mult(), 3)).join(' × ') + ' ' + unit()), 'chip', g)
     stats({
       Volume: fmt(vol / 1000) + ' cm³',
@@ -1177,81 +1231,119 @@ function partsPage() {
         grid: 'Drill plate',
         stencil: 'Letter stencil',
         blank: 'Replacement blank',
+        ...extras,
       })
       let k = s.shape
       if (s.lastShape !== k) {
         if (s.lastShape)
           for (let key of ['w', 'd', 'h', 't', 'rows', 'cols', 'bore', 'rad', 'lid']) delete s[key]
         s.lastShape = k
+        s.ops = []
+        for (let key of [
+          'hex',
+          'pitch',
+          'length',
+          'gap',
+          'lip',
+          'lid',
+          'pw',
+          'pd',
+          'port',
+          'post',
+          'raise',
+          'ph',
+          'vents',
+          'test',
+          'teeth',
+          'module',
+          'compensate',
+        ])
+          delete s[key]
+      }
+      if (k === 'pi' || k === 'sensor') {
+        let pi = k === 'pi'
+        for (let [a, b] of Object.entries(
+          pi
+            ? { w: 98, d: 67, h: 30, pw: 58, pd: 49, bore: 2.6, post: 6, port: 52 }
+            : { w: 60, d: 41, h: 24, pw: 42, pd: 25, bore: 2.6, post: 6, port: 15 },
+        ))
+          init(a, b)
+        hint('Confirm hole spacing and port position on your board. Use a pocket feature for extra openings.')
+        k = 'pcb'
       }
       units()
-      let dims = {
-        bin: [164, 96, 38],
-        washer: [20, 0, 5],
-        adapter: [32, 48, 52],
-        knob: [36, 0, 15],
-        clip: [0, 0, 12],
-        angle: [60, 44, 52],
-        bookend: [86, 120, 145],
-        gear: [0, 0, 8],
-        pcb: [106, 76, 34],
-        grid: [98, 64, 4],
-        stencil: [138, 45, 2],
-        blank: [80, 42, 12],
-      }[k]
-      section('Dimensions')
-      if (dims[0]) dim('w', k === 'adapter' ? 'Bottom ID' : dims[1] ? 'Width' : 'Outer Ø', dims[0], 1)
-      if (dims[1]) dim('d', k === 'adapter' ? 'Top ID' : 'Depth', dims[1], 1)
-      dim('h', 'Height', dims[2], 0.3)
-      if (['bin', 'pcb', 'adapter', 'angle', 'clip', 'bookend', 'stencil'].includes(k))
-        dim(
-          't',
-          k === 'stencil' ? 'Bridge' : 'Wall',
-          k === 'stencil' ? 1.3 : k === 'angle' || k === 'bookend' ? 5 : 2.4,
-          0.4,
-        )
-      if (['bin', 'pcb', 'grid', 'blank'].includes(k)) dim('rad', 'Corner radius', 4, 0)
-      if (['washer', 'angle', 'grid', 'knob', 'gear', 'clip', 'pcb'].includes(k))
-        dim(
-          'bore',
-          k === 'clip' ? 'Cable Ø' : 'Bore Ø',
-          k === 'pcb' ? 2.8 : k === 'clip' ? 8 : 6,
-          k === 'gear' || k === 'washer' || k === 'knob' ? 0 : 0.1,
-        )
-      if (k === 'clip') dim('open', 'Opening', 5, 1)
-      if (k === 'knob') count('flutes', 'Flutes', 12, 4, 60)
-      if (k === 'adapter') dim('cuff', 'Straight ends', 12, 0.5)
-      if (['bin', 'grid'].includes(k)) {
-        count('cols', 'Columns', 3, 1, 24)
-        count('rows', 'Rows', 2, 1, 24)
+      if (extras[k]) hardwareFields(s, k)
+      else {
+        let dims = {
+          bin: [164, 96, 38],
+          washer: [20, 0, 5],
+          adapter: [32, 48, 52],
+          knob: [36, 0, 15],
+          clip: [0, 0, 12],
+          angle: [60, 44, 52],
+          bookend: [86, 120, 145],
+          gear: [0, 0, 8],
+          pcb: [106, 76, 34],
+          grid: [98, 64, 4],
+          stencil: [138, 45, 2],
+          blank: [80, 42, 12],
+        }[k]
+        section('Dimensions')
+        if (dims[0]) dim('w', k === 'adapter' ? 'Bottom ID' : dims[1] ? 'Width' : 'Outer Ø', dims[0], 1)
+        if (dims[1]) dim('d', k === 'adapter' ? 'Top ID' : 'Depth', dims[1], 1)
+        dim('h', 'Height', dims[2], 0.3)
+        if (['bin', 'pcb', 'adapter', 'angle', 'clip', 'bookend', 'stencil'].includes(k))
+          dim(
+            't',
+            k === 'stencil' ? 'Bridge' : 'Wall',
+            k === 'stencil' ? 1.3 : k === 'angle' || k === 'bookend' ? 5 : 2.4,
+            0.4,
+          )
+        if (['bin', 'pcb', 'grid', 'blank'].includes(k)) dim('rad', 'Corner radius', 4, 0)
+        if (['washer', 'angle', 'grid', 'knob', 'gear', 'clip', 'pcb'].includes(k))
+          dim(
+            'bore',
+            k === 'clip' ? 'Cable Ø' : 'Bore Ø',
+            k === 'pcb' ? 2.8 : k === 'clip' ? 8 : 6,
+            k === 'gear' || k === 'washer' || k === 'knob' ? 0 : 0.1,
+          )
+        if (k === 'clip') dim('open', 'Opening', 5, 1)
+        if (k === 'knob') count('flutes', 'Flutes', 12, 4, 60)
+        if (k === 'adapter') dim('cuff', 'Straight ends', 12, 0.5)
+        if (['bin', 'grid'].includes(k)) {
+          count('cols', 'Columns', 3, 1, 24)
+          count('rows', 'Rows', 2, 1, 24)
+        }
+        if (k === 'grid') {
+          dim('px', 'X pitch', 30)
+          dim('py', 'Y pitch', 30)
+        }
+        if (k === 'pcb') {
+          section('Mounting & ports')
+          dim('pw', 'X spacing', 75)
+          dim('pd', 'Y spacing', 50)
+          dim('post', 'Post Ø', 7)
+          dim('raise', 'Standoff', 6)
+          dim('port', 'Port width', 16, 0)
+          dim('ph', 'Port height', 9)
+          count('vents', 'Air slots', 9, 0, 50)
+        }
+        if (k === 'gear') {
+          count('teeth', 'Teeth', 24, 12, 160)
+          dim('module', 'Module', 2, 0.25, 15)
+          dim('back', 'Backlash', 0.08, 0, 2)
+        }
+        if (['angle', 'bookend'].includes(k)) ch('gusset', 'Side gussets', true)
+        if (k === 'stencil') txt('caption', 'Stencil text', 'STUDIO')
+        if (['bin', 'pcb'].includes(k)) ch('lid', 'Make matching lid', true)
+        if (!['blank', 'stencil', 'bookend'].includes(k)) {
+          dim('gap', 'Radial gap', 0.2, 0, 5)
+          ch('test', 'Include fit coupon')
+          hint('The gap applies to each side of the fit. A 6 mm bore with 0.2 mm gap becomes 6.4 mm.')
+        }
+        if (k === 'blank') dim('chamfer', 'Chamfer', 0, 0)
       }
-      if (k === 'grid') {
-        dim('px', 'X pitch', 30)
-        dim('py', 'Y pitch', 30)
-      }
-      if (k === 'pcb') {
-        section('Mounting & ports')
-        dim('pw', 'X spacing', 75)
-        dim('pd', 'Y spacing', 50)
-        dim('post', 'Post Ø', 7)
-        dim('raise', 'Standoff', 6)
-        dim('port', 'Port width', 16, 0)
-        dim('ph', 'Port height', 9)
-        count('vents', 'Air slots', 9, 0, 50)
-      }
-      if (k === 'gear') {
-        count('teeth', 'Teeth', 24, 12, 160)
-        dim('module', 'Module', 2, 0.25, 15)
-        dim('back', 'Backlash', 0.08, 0, 2)
-      }
-      if (['angle', 'bookend'].includes(k)) ch('gusset', 'Side gussets', true)
-      if (k === 'stencil') txt('caption', 'Stencil text', 'STUDIO')
-      if (['bin', 'pcb'].includes(k)) ch('lid', 'Make matching lid', true)
-      if (!['blank', 'stencil', 'bookend'].includes(k)) {
-        dim('gap', 'Radial gap', 0.2, 0, 5)
-        ch('test', 'Include fit coupon')
-        hint('The gap applies to each side of the fit. A 6 mm bore with 0.2 mm gap becomes 6.4 mm.')
-      }
+      operations(s)
     } else if (app === 'pattern') {
       units()
       opt('style', 'Pattern', { hex: 'Honeycomb', vor: 'Voronoi', round: 'Circles', sq: 'Squares' })
@@ -1342,7 +1434,7 @@ function partsPage() {
     }
     printSettings()
   }
-  paint = (id) => createSolid(id)
+  paint = (id) => createSolid(id, ['pi', 'sensor'].includes(s.shape) ? { shape: 'pcb' } : {})
 }
 function step(p, f) {
   let a = [],
@@ -1527,10 +1619,13 @@ function room() {
       'books',
       'shelves',
       'bays',
+      'customMesh',
+      'customMeshName',
     ],
     current = () => s.items[selection]
   function select(i) {
     selection = i
+    s.active = i
     for (let k of keys) {
       delete s[k]
       if (current()?.[k] != null) s[k] = current()[k]
@@ -1539,7 +1634,7 @@ function room() {
   function sync() {
     if (current()) for (let k of keys) current()[k] = s[k]
   }
-  select(0)
+  select(s.active || 0)
   redraw = () => {
     section('Room')
     units('in')
@@ -1678,14 +1773,16 @@ function room() {
     hint(
       'The underlay stretches to the room rectangle. Crop to the inside walls first. Door rectangles reserve a swing area.',
     )
+    roomMore(s, current, sync, select)
     section('Materials')
     num('coverage', 'ft² / gallon', 350, 1)
     count('coats', 'Coats', 2, 1, 8)
     num('waste', 'Extra %', 10, 0, 100)
   }
-  paint = () => {
+  paint = async (id) => {
     sync()
-    let W = s.rw,
+    let P = outlineOf(s),
+      W = s.rw,
       D = s.rd,
       H = s.rh,
       scale = Math.max(W, D) / 800,
@@ -1693,11 +1790,22 @@ function room() {
       solid = (o) => !['Window', 'Outlet'].includes(o.type),
       problems = []
     for (let [i, a] of A.entries()) {
-      if (a.x < 0 || a.y < 0 || a.x + a.w > W + 0.1 || a.y + a.d > D + 0.1 || a.h > H)
+      if (
+        !within(a, P) ||
+        wallCross(a, s) ||
+        a.x < 0 ||
+        a.y < 0 ||
+        a.x + a.w > W + 0.1 ||
+        a.y + a.d > D + 0.1 ||
+        a.h > H
+      )
         problems.push(a.name + ' extends outside the room.')
       for (let b of A.slice(0, i))
         if (solid(a) && solid(b) && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.d && b.y < a.y + a.d)
           problems.push(a.name + ' overlaps ' + b.name + '.')
+      for (let b of A.slice(0, i))
+        if (solid(a) && solid(b) && !intersects(a, b, 0) && intersects(a, b, s.aisle))
+          problems.push('Clearance below ' + dist(s.aisle) + ' between ' + a.name + ' and ' + b.name + '.')
     }
     const change = (v) => {
       s.view = v
@@ -1706,21 +1814,7 @@ function room() {
     }
     if (s.view === 'plan') {
       let m = 54 * scale,
-        body =
-          rect(m, m, W, D, esc(s.floor), '#334f44') +
-          (s.plan
-            ? '<image href="' +
-              esc(s.plan) +
-              '" x="' +
-              m +
-              '" y="' +
-              m +
-              '" width="' +
-              W +
-              '" height="' +
-              D +
-              '" opacity=".6" preserveAspectRatio="none"/>'
-            : '')
+        body = roomPlan(s, P, m, scale)
       body +=
         label(m + W / 2, m * 0.57, dist(W), 19 * scale) +
         label(m + W / 2, D + m * 1.63, 'Depth ' + dist(D), 18 * scale)
@@ -1738,7 +1832,22 @@ function room() {
           '">' +
           rect(0, 0, w, d, esc(o.color), j === selection ? '#925126' : '#3e6255', Math.min(w, d) * 0.045)
         if (o.type === 'Door')
-          body += '<path d="M0 0A' + w + ' ' + d + ' 0 0 1 ' + w + ' ' + d + '" stroke="#ab6e33" fill="none"/>'
+          body +=
+            '<g transform="rotate(' +
+            90 * (o.turn || 0) +
+            ' ' +
+            w / 2 +
+            ' ' +
+            d / 2 +
+            ')"><path d="M0 0H' +
+            w +
+            'A' +
+            w +
+            ' ' +
+            d +
+            ' 0 0 1 0 ' +
+            d +
+            'Z" stroke="#ab6e33" fill="#fdf5dbca"/></g>'
         if (o.type === 'Bookcase')
           for (let i = 1; i < Math.min(16, o.bays); i++)
             body +=
@@ -1771,9 +1880,14 @@ function room() {
         if (!drag) return
         let { o, p, x, y, target } = drag,
           [u, j] = pt(e, v),
-          snap = (n) => Math.round(n / s.snap) * s.snap
-        o.x = clamp(snap(x + u - p[0]), 0, Math.max(0, W - o.w))
-        o.y = clamp(snap(y + j - p[1]), 0, Math.max(0, D - o.d))
+          snap = (n, k, m) => {
+            let t = [0, ...A.filter((v) => v !== o).flatMap((a) => [a[k], a[k] + a[m], a[k] - o[m]])].find(
+              (z) => Math.abs(z - n) < s.snap * 0.55,
+            )
+            return t ?? Math.round(n / s.snap) * s.snap
+          }
+        o.x = clamp(snap(x + u - p[0], 'x', 'w'), 0, Math.max(0, W - o.w))
+        o.y = clamp(snap(y + j - p[1], 'y', 'd'), 0, Math.max(0, D - o.d))
         target.setAttribute('transform', 'translate(' + (m + o.x) + ' ' + (m + o.y) + ')')
       }
       v.onpointerup = v.onpointercancel = () => {
@@ -1787,11 +1901,7 @@ function room() {
       note('Drag an item to move it, or select it to edit its exact position. Save copies to compare layouts.')
     } else {
       let [g, a] = panel(),
-        items = [
-          boxItem('Floor', 0, 0, -30, W, D, 30, s.floor),
-          boxItem('Back wall', 0, D, 0, W, 30, H, s.wall),
-          boxItem('Side wall', -30, 0, 0, 30, D, H, s.wall),
-        ]
+        items = roomStructure(s, P)
       for (let o of A) {
         let y = D - o.y - o.d
         if (o.type === 'Door') {
@@ -1799,20 +1909,27 @@ function room() {
           continue
         }
         let z = o.type === 'Window' ? Math.min(900, H - o.h) : o.type === 'Outlet' ? 300 : 0
-        furniture(o, y, z, items)
+        if (o.customMesh) await addRoomMesh(o, y, items)
+        else furniture(o, y, z, items)
       }
+      if (id !== revision) return
       button(a, 'Floor plan', () => change('plan'), 'primary')
       viewport(g, a, items, true)
     }
+    comparison(s, P)
+    if (A.some((o) => o.type === 'Window'))
+      note(
+        'Gold shows approximate incoming sunlight direction for the chosen hour and wall orientation. Local obstructions and seasonal solar elevation are excluded.',
+      )
     for (let p of problems) error(p)
     let doors = A.filter((o) => o.type === 'Door'),
-      per = 2 * (W + D),
+      per = sum(P.map(([x, y], i) => Math.hypot(x - P[(i + 1) % P.length][0], y - P[(i + 1) % P.length][1]))),
       area =
         per * H -
         sum(A.filter((o) => ['Door', 'Window'].includes(o.type)).map((o) => Math.max(o.w, o.d) * o.h)),
       ft = 304.8
     stats({
-      'Floor + extra': fmt(((W * D) / ft ** 2) * (1 + s.waste / 100), 1) + ' ft²',
+      'Floor + extra': fmt((areaOf(P) / ft ** 2) * (1 + s.waste / 100), 1) + ' ft²',
       Baseboard: fmt((per - sum(doors.map((o) => Math.max(o.w, o.d)))) / ft, 1) + ' ft',
       'Wall paint': fmt((Math.max(0, area) * s.coats) / ft ** 2 / s.coverage, 2) + ' gal',
       Conflicts: problems.length,
@@ -1831,15 +1948,13 @@ function cutInputs() {
   num('price', 'Cost / sheet', 55, 0)
   ch('turn', 'Allow 90° rotation', true)
 }
-function nest(parts) {
+function nest(parts, probe = false, W = state.sw, H = state.sh, price = state.price) {
   let s = state,
     sheets = [],
-    k = s.kerf,
-    W = s.sw,
-    H = s.sh
+    k = s.kerf
   for (let [name, w, h] of parts.slice().sort((a, b) => b[1] * b[2] - a[1] * a[2])) {
     let best = null
-    for (let j = 0; j <= sheets.length; j++) {
+    for (let j = 0, limit = sheets.length; j <= limit; j++) {
       if (j === sheets.length) {
         if (best) break
         sheets.push({ free: [[0, 0, W, H]], parts: [] })
@@ -1864,6 +1979,7 @@ function nest(parts) {
     if (u - a > v - b) sheet.free.push([x + a + k, y, u - a - k, v], [x, y + b + k, a, v - b - k])
     else sheet.free.push([x + a + k, y, u - a - k, b], [x, y + b + k, u, v - b - k])
   }
+  if (probe) return sheets.length
   let pick = 0,
     b = box('Sheet layout'),
     r = row(b),
@@ -1897,7 +2013,7 @@ function nest(parts) {
   stats({
     'Stock sheets': sheets.length,
     'Panel yield': fmt((sum(parts.map((p) => p[1] * p[2])) / (sheets.length * W * H)) * 100, 1) + '%',
-    'Stock cost': '$' + fmt(s.price * sheets.length),
+    'Stock cost': '$' + fmt(price * sheets.length),
   })
   table(
     'Cut map · origin at top left',
@@ -1926,7 +2042,7 @@ function cabinet() {
     act(
       'Place in Roomwright →',
       () =>
-        navigate('room', {
+        place({
           items: [
             {
               name: 'Shelving',
@@ -1947,6 +2063,7 @@ function cabinet() {
     )
     section('Sheet goods')
     cutInputs()
+    cabinetMore(s)
   }
   paint = () => {
     let { w, h, d, t, bays: B, rows: R, gap } = s,
@@ -1999,6 +2116,7 @@ function cabinet() {
       Object.values(dict).map(({ p, n }) => [p[0], n, dist(p[1], 3), dist(p[2], 3)]),
     )
     nest(parts)
+    cabinetGuide(s, parts, D)
   }
 }
 function entries(raw, n) {
@@ -2082,6 +2200,7 @@ function measure() {
       dim('dia', 'Hole Ø', 4)
     }
     if (k === 'stairs') dim('run', 'Total run', 3556)
+    if (k === 'spaces') txt('done', 'Already cut · comma-separated lengths in ' + unit(), '')
     if (k === 'spaces' || k === 'shelves' || k === 'pictures')
       opt('tape', 'Tape precision', { 8: '1/8 inch', 16: '1/16 inch', 32: '1/32 inch', 64: '1/64 inch' }, '16')
   }
@@ -2090,6 +2209,7 @@ function measure() {
       n = s[k + 'N'],
       W = s[k + 'Length'],
       D = +s.tape || 16
+    if (k === 'spaces' && s.done?.trim()) return adjustCuts(s, n, W, D)
     if (k === 'sheets') {
       nest(entries(s.panels, 3).map(([w, h], j) => ['P' + (j + 1), w, h]))
       return
@@ -2503,15 +2623,16 @@ function bars(items) {
 function cost() {
   let s = state
   redraw = () => {
-    section('Material per part')
+    section(s.packageParts ? 'Complete set' : 'Material per part')
+    if (s.packageParts) hint(esc(s.packageParts.join(' · ')))
     ch('byVol', 'Estimate from solid volume')
     if (s.byVol) {
       num('volume', 'Volume · cm³', 98, 0.01)
-      num('density', 'g / cm³', 1.24, 0.1, 30)
+      num('density', 'g / cm³', prefs().density || 1.24, 0.1, 30)
       num('fill', 'Plastic %', 42, 1, 100)
       hint('Plastic fraction includes walls, top and bottom. Use slicer grams for a more accurate quote.')
     } else num('grams', 'Slicer grams', 87, 0)
-    num('kg', 'USD / kg', 22, 0)
+    num('kg', 'USD / kg', prefs().kg || 22, 0)
     num('scrap', 'Waste %', 5, 0, 200)
     section('Production')
     num('hours', 'Print hours', 4.5, 0)
@@ -3084,10 +3205,10 @@ async function tile(s) {
 function picturesPage() {
   let s = state,
     k = app,
-    trace = k === 'trace',
+    trace = ['trace', 'clone', 'nest'].includes(k),
     shadow = k === 'shadow',
     terrain = k === 'terrain',
-    height = terrain || k === 'relief',
+    height = terrain || k === 'relief' || k === 'puzzle',
     corner = 0
   let full = [
     [0, 0],
@@ -3156,6 +3277,32 @@ function picturesPage() {
       hint(
         'Use a flat object on contrasting paper. Choose the four paper corners clockwise from the top left. The paper defines scale.',
       )
+    }
+    if (k === 'clone') {
+      opt('restore', 'Restore outline', {
+        off: 'As traced',
+        left: 'Mirror left to right',
+        right: 'Mirror right to left',
+        top: 'Mirror top down',
+        bottom: 'Mirror bottom up',
+      })
+      num('axis', 'Symmetry line %', 50, 1, 99)
+      hint(
+        'Align the symmetry line with the part center. Bright holes remain open. Match thickness with calipers.',
+      )
+    }
+    if (k === 'nest') {
+      init('negative', true)
+      init('offset', 0.6)
+      init('h', 9)
+      hint('Place separated tools on contrasting paper. Edge expansion adds clearance to every pocket.')
+    }
+    if (k === 'puzzle') {
+      count('cols', 'Columns', 3, 1, 8)
+      count('rows', 'Rows', 2, 1, 8)
+      dim('gap', 'Seam gap', 0.3, 0, 3)
+      init('h', 2)
+      init('resolution', 90)
     }
     section('Surface')
     if (!height) {
@@ -3399,12 +3546,25 @@ function picturesPage() {
         )
           a[i] = 1
       }
+      if (k === 'clone' && s.restore !== 'off') {
+        let horiz = ['left', 'right'].includes(s.restore),
+          low = ['left', 'top'].includes(s.restore),
+          N = horiz ? nx : ny,
+          pos = (s.axis * N) / 100
+        for (let i = 0; i < a.length; i++) {
+          let q = horiz ? i % nx : Math.floor(i / nx),
+            j = Math.round(2 * pos - 1 - q)
+          if (low ? q + 0.5 > pos : q + 0.5 < pos)
+            a[i] = j >= 0 && j < N ? a[i + (j - q) * (horiz ? 1 : nx)] : 0
+        }
+      }
       if (s.connect) count += bridge(a, nx, ny, Math.max(1, Math.round((s.bridge * nx) / s.w / 2)), s.noise)
       let mask = contour(a, nx, ny)
       check(mask.polys.length > 0, 'No foreground. Adjust threshold or invert.')
       masks.push(mask)
     }
     await createSolid(id, {
+      kind: trace ? 'trace' : k,
       masks,
       after: () => {
         note(
@@ -3810,6 +3970,2025 @@ function rhythm() {
   }
 }
 
+let memo = {},
+  lastState = '',
+  past = [],
+  future = [],
+  saveWait,
+  loading = false,
+  sessionID = 0
+const prefs = () => JSON.parse(localStorage.shelfPrefs || '{}')
+function take() {
+  if (!app || loading) return
+  let s = JSON.stringify(state)
+  if (lastState !== s) {
+    if (lastState) {
+      past.push(lastState)
+      if (past.length > 35 || (s.length > 2e6 && past.length > 4)) past.shift()
+      future = []
+    }
+    lastState = s
+  }
+  clearTimeout(saveWait)
+  saveWait = setTimeout(() => keep(), 650)
+}
+function thumb() {
+  let c = $('.stage canvas') || $('.preview canvas')
+  if (c) {
+    try {
+      let t = canvas(180, 112)
+      t.getContext('2d').drawImage(c, 0, 0, 180, 112)
+      return t.toDataURL('image/webp', 0.74)
+    } catch {}
+  }
+  let svg = $('.stage svg')
+  if (svg && svg.outerHTML.length < 200000)
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.outerHTML)
+}
+function keep() {
+  clearTimeout(saveWait)
+  if (!app || loading || !state) return
+  let key = 'draft:' + app,
+    p = {
+      id: key,
+      shelf: 1,
+      name: 'Autosave · ' + (projectName || tool[1]),
+      time: Date.now(),
+      app,
+      state: clone(state),
+      thumb: thumb(),
+      auto: true,
+    }
+  memo[app] = p
+  storage('put', p, key).catch(() => warn('Storage full. Save a downloaded copy.'))
+}
+async function resume(id, s, name) {
+  keep()
+  let token = ++sessionID
+  loading = true
+  let hand = s !== undefined,
+    defaultId = !id || id === 'projects' ? 'forge' : id
+  let p = hand ? null : memo[defaultId] || (await storage('get', 'draft:' + defaultId).catch(() => null))
+  if (token !== sessionID) return
+  let payload = clone(s ?? p?.state ?? {})
+  loading = false
+  past = []
+  future = []
+  lastState = ''
+  if (defaultId !== 'incoming')
+    localStorage.studioRecent = JSON.stringify(
+      [defaultId, ...JSON.parse(localStorage.studioRecent || '[]').filter((x) => x !== defaultId)].slice(0, 5),
+    )
+  return launch(id, payload, name || '')
+}
+function historyStep(dir) {
+  let from = dir ? future : past,
+    to = dir ? past : future
+  if (!from.length) {
+    warn(dir ? 'No changes to redo' : 'No earlier edit')
+    return
+  }
+  to.push(lastState)
+  lastState = from.pop()
+  let y = window.scrollY,
+    scroll = side.scrollTop
+  launch(app, JSON.parse(lastState), projectName)
+  side.scrollTop = scroll
+  window.scrollTo(0, y)
+}
+async function place(data) {
+  let old = memo.room || (await storage('get', 'draft:room')),
+    s = clone(old?.state || { items: [] })
+  let a = data.items[0]
+  a.y = Math.max(0, ...s.items.filter((v) => v.x < a.w && v.type !== 'Window').map((v) => v.y + v.d))
+  if (s.rd && a.y + a.d > s.rd) a.y = 0
+  s.items.push(a)
+  s.active = s.items.length - 1
+  s.view = 'plan'
+  navigate('room', s)
+}
+function instructions() {
+  let d = modal(tool[1] + ' · Quick guide')
+  let tutorial = {
+    room: 'Set the interior dimensions, then drag items on the plan. Choose an arrangement goal to compare or walk through it.',
+    forge:
+      'Pick a design and measure the real part. Double-click a flat face to place a feature. Print a fit coupon before making the full part.',
+    figure: 'Choose a pose, then compare the costume in each view.',
+    assistant:
+      'Describe the drawer and quantities. Check extracted dimensions and replace example footprints with real measurements before exporting.',
+    cabinet: 'Enter one bay and the number of repeats. Check the pin and door templates against your hardware.',
+    measure:
+      'Choose a calculation. Enter fractions like 2 1/8. For uneven cuts, add completed lengths to the equal cuts calculator.',
+  }
+  el('p', esc(tutorial[app] || tool[3]), '', d)
+  for (let [i, item] of [...new Set([...side.querySelectorAll('h3')].map((e) => e.textContent))]
+    .slice(0, 5)
+    .entries())
+    button(d, i + 1 + ' · ' + esc(item), () => {
+      dlg.close()
+      ;[...side.querySelectorAll('h3')].find((h) => h.textContent === item)?.scrollIntoView({ block: 'center' })
+    })
+  el(
+    'p',
+    'Changes are saved on this device. Use Save for a named backup. Ctrl or ⌘ with Z undoes an edit, Shift Z redoes it and S saves. Press ? for this guide.',
+    '',
+    d,
+  )
+  button(d, 'Use my units, printer and material as defaults', () => {
+    let p = prefs()
+    for (let k of ['unit', 'printer', 'bx', 'by', 'bz', 'density', 'kg', 'compX', 'compY', 'compZ', 'material'])
+      if (state[k] != null) p[k] = state[k]
+    localStorage.shelfPrefs = JSON.stringify(p)
+    warn('Defaults saved')
+  })
+  button(d, 'Light / dark', toggleTheme)
+}
+function toggleTheme() {
+  localStorage.shelfDark = document.documentElement.classList.toggle('dark') ? '1' : '0'
+}
+function shell() {
+  document.documentElement.classList.toggle('dark', localStorage.shelfDark === '1')
+  let bar = el('div', '', 'row toolkit')
+  $('.title').after(bar)
+  button(bar, '↶ Undo', () => historyStep(false))
+  button(bar, '↷ Redo', () => historyStep(true))
+  button(bar, 'Guide & defaults', instructions)
+  button(bar, '◐', toggleTheme).setAttribute('aria-label', 'Change theme')
+  button(bar, 'Pin preview', () => document.body.classList.toggle('pin'), 'mobile')
+  window.addEventListener('pagehide', keep)
+  window.addEventListener('keydown', (e) => {
+    if (dlg.open) return
+    let field = e.target.closest('input,select,textarea')
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault()
+      save()
+    }
+    if (!field && (e.metaKey || e.ctrlKey) && ['z', 'y'].includes(e.key.toLowerCase())) {
+      e.preventDefault()
+      historyStep(e.shiftKey || e.key === 'y')
+    }
+    if (!field && e.key === '?') instructions()
+    if (e.key === 'Escape') document.querySelector('.expanded')?.classList.remove('expanded')
+  })
+}
+function localSuggestions() {
+  if (!['doctor', 'assistant', 'floor'].includes(app)) return
+  section('Optional AI review')
+  if (!location.pathname.startsWith('/api/workshop/')) {
+    hint(
+      'The Windows companion can use a local Ollama model for a second opinion. Open it on the PC running Formcast AI v3. Save a project file to carry your work across.',
+    )
+    act('Open local edition ↗', () =>
+      window.open('http://127.0.0.1:8198/api/workshop/index.html#' + app, '_blank', 'noopener,noreferrer'),
+    )
+    return
+  }
+  txt('ollama', 'Installed local Ollama model', 'gemma3:4b')
+  hint(
+    'Use a local model with vision for images. Review suggested measurements and symptoms before using them.',
+  )
+  act('Analyze with local model', async (b) => {
+    let s = state,
+      t = app,
+      payload = { task: t, model: s.ollama, brief: s.brief }
+    if (t !== 'assistant') {
+      check(s.image, 'Add an image.')
+      let img = await imageLoad(s.image),
+        r = Math.min(1, 1100 / Math.max(img.width, img.height)),
+        c = canvas(img.width * r, img.height * r)
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+      payload.image = c.toDataURL('image/jpeg', 0.9).split(',')[1]
+    }
+    b.disabled = true
+    b.textContent = 'Analyzing…'
+    try {
+      let res = await fetch('/api/formcast/api/assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Studio-Request': '1' },
+        body: JSON.stringify(payload),
+      })
+      check(res.ok, 'Check Ollama and the local model name.')
+      let v = await res.json()
+      if (s !== state) return
+      let result = {}
+      if (t === 'assistant') {
+        check(
+          [v.w, v.d, v.h].every((x) => Number.isFinite(x) && x >= 8 && x <= 5000) &&
+            Array.isArray(v.tools) &&
+            v.tools.length &&
+            v.tools.every(
+              (a) =>
+                Array.isArray(a) &&
+                a.length === 4 &&
+                /^[\w -]{1,34}$/.test(a[0]) &&
+                a.slice(1).every((n) => n > 0 && n < 5000),
+            ),
+          'The proposed dimensions are incomplete. Enter measured sizes below.',
+        )
+        result = { w: v.w, d: v.d, h: v.h, slots: v.tools.map((row) => row.join(',')).join('\n') }
+      } else if (t === 'doctor') {
+        check(
+          ['string', 'lift', 'shift', 'gap', 'foot', 'support'].includes(v.symptom),
+          'No clear symptom was identified.',
+        )
+        result.symptom = v.symptom
+      } else {
+        check(
+          v.points?.length >= 3 &&
+            v.points.length < 100 &&
+            v.points.every((a) => a.length === 2 && a.every((x) => Number.isFinite(x) && x >= 0 && x <= 1)),
+          'No usable boundary. Try tracing manually.',
+        )
+        result.points = v.points
+      }
+      let d = modal('Review local suggestion')
+      el('p', esc(String(v.evidence || 'Verify each tool dimension before printing.').slice(0, 450)), '', d)
+      if (result.points) {
+        let c = el(
+          'div',
+          svg(
+            1000,
+            (1000 * s.d) / s.w,
+            '<image href="' +
+              esc(s.image) +
+              '" width="1000" height="' +
+              (1000 * s.d) / s.w +
+              '"/><polygon fill="#e4905522" stroke="#d85e2a" stroke-width="6" points="' +
+              result.points.map(([x, y]) => [x * 1000, (y * 1000 * s.d) / s.w]).join(' ') +
+              '"/>',
+          ),
+          '',
+          d,
+        )
+        c.firstChild.style.cssText = 'width:100%;height:auto'
+      } else if (result.slots)
+        el('p', esc([v.w, v.d, v.h].join(' × ') + ' mm · ' + result.slots.split('\n').join(' / ')), '', d)
+      else el('p', esc(result.symptom), '', d)
+      button(
+        d,
+        'Apply and review',
+        () => {
+          Object.assign(s, result)
+          dlg.close()
+          controls()
+          update()
+        },
+        'primary',
+      )
+    } finally {
+      b.disabled = false
+      b.textContent = 'Analyze with local model'
+    }
+  })
+}
+
+const extras = {
+  fastener: 'Bolt, nut & washer',
+  bushing: 'Flanged bushing',
+  insert: 'Insert boss',
+  gridbin: 'Gridfinity · 42 mm bin',
+  foot: 'Adjustable foot blank',
+  grommet: 'Pass-through grommet',
+  handle: 'Replacement pull handle',
+  sand: 'Sanding block',
+  pulley: 'Flanged pulley',
+  rack: '20° gear rack',
+  hinge: 'Hinge with pin',
+  bearing: 'Bearing housing',
+  calibrate: 'Calibration set',
+  pi: 'Pi mounting enclosure',
+  sensor: 'Sensor housing',
+}
+function hardwareFields(s, k) {
+  let a = {
+    fastener: [0, 0, 6, 0, 8],
+    bushing: [16, 0, 16, 2, 8],
+    insert: [14, 0, 12, 2, 5],
+    foot: [32, 0, 16, 4, 6],
+    grommet: [24, 0, 11, 2, 16],
+    handle: [128, 18, 34, 13, 4],
+    sand: [130, 66, 34, 8, 0],
+    pulley: [44, 0, 14, 3, 6],
+    rack: [0, 0, 8, 6, 0],
+    hinge: [25, 0, 52, 2.5, 4],
+    bearing: [30, 0, 10, 3, 22],
+  }[k]
+  if (k === 'calibrate') {
+    hint(
+      'Measure the 20 mm cube with calipers. The plate has 3, 4, 5, 6, 8 and 10 mm bores. Enter cube sizes under Printer & fit on another part.',
+    )
+    return
+  }
+  if (k === 'gridbin') {
+    count('cols', 'Cells X', 2, 1, 7)
+    count('rows', 'Cells Y', 2, 1, 7)
+    count('levels', '7 mm units', 5, 2, 30)
+    dim('t', 'Wall', 1.6, 0.6, 4)
+    ch('rim', 'Raised retaining rim', true)
+    return
+  }
+  let [w, d, h, t, b] = a
+  if (w) dim('w', d ? 'Width' : 'Outside Ø', w)
+  if (d) dim('d', 'Depth', d)
+  dim('h', k === 'fastener' ? 'Head & nut height' : 'Height', h)
+  if (t) dim('t', k === 'insert' || k === 'foot' ? 'Solid floor' : 'Wall or flange', t)
+  if (b) {
+    dim('bore', k === 'fastener' ? 'Major Ø' : 'Bore Ø', b)
+    dim('gap', 'Radial gap', 0.2, 0, 3)
+  }
+  if (k === 'fastener') {
+    dim('hex', 'Across flats', 13)
+    dim('pitch', 'Pitch', 1.25, 0.4, 6)
+    dim('length', 'Thread length', 20, 3, 125)
+  }
+  if (k === 'sand') dim('rad', 'Edge radius', 4, 0)
+  if (k === 'rack') {
+    count('teeth', 'Teeth', 18, 4, 90)
+    dim('module', 'Module', 2, 0.3, 9)
+  }
+  if (['bushing', 'grommet', 'bearing'].includes(k)) dim('lip', 'Lip extension', 3)
+}
+function operations(s) {
+  section('Edit solid')
+  init('ops', [])
+  hint(
+    'Double-click a flat face in 3D to place a boss, hole or rectangular sketch. Dimensions are in mm. The history applies to the main body before splitting.',
+  )
+  let r = row(side)
+  function add(kind) {
+    s.ops.push({ kind, depth: 8 })
+    controls()
+    update()
+  }
+  button(r, 'Mirror X', () => add('mirror'))
+  button(r, 'Duplicate', () => add('copy'))
+  act('Combine STL…', () =>
+    picker('.stl', async (f) => {
+      check(f.size < 35e6, 'Keep the second part under 35 MB.')
+      let mesh = await dataURL(f)
+      feature({ kind: 'join', at: [0, 0, 0], mesh }, -1)
+    }),
+  )
+  s.ops.forEach((o, i) => {
+    let r = row(side)
+    button(r, i + 1 + '. ' + esc(o.kind) + (o.off ? ' · off' : ''), () => feature(clone(o), i))
+    button(r, o.off ? 'On' : 'Off', () => {
+      o.off = !o.off
+      controls()
+      update()
+    })
+    button(r, '×', () => {
+      s.ops.splice(i, 1)
+      controls()
+      update()
+    })
+  })
+}
+function feature(o, i) {
+  let d = modal('Feature · millimeters'),
+    types = o.mesh
+      ? { join: 'Union', subtract: 'Subtract' }
+      : ['copy', 'mirror'].includes(o.kind)
+        ? { [o.kind]: o.kind }
+        : { hole: 'Round hole', boss: 'Extrude circle', pad: 'Extrude rectangle', pocket: 'Rectangular pocket' }
+  let kind = selectIn(d, types, (v) => (o.kind = v))
+  kind.value = o.kind
+  let fields = []
+  function val(n, fn, v, min = -10000) {
+    let l = el('label', n, '', d),
+      t = el('input', '', '', l)
+    t.type = 'number'
+    t.step = 'any'
+    t.min = min
+    t.max = 10000
+    t.required = true
+    t.value = +(+v).toFixed(3)
+    fields.push(t)
+    t.oninput = () => fn(+t.value)
+  }
+  if (o.at) for (let j of range(3)) val('XYZ'[j] + ' from minimum', (v) => (o.at[j] = v), o.at[j])
+  if (!o.mesh && o.at) {
+    val('Diameter / width', (v) => (o.dia = v), o.dia, 0.1)
+    val('Rectangle length', (v) => (o.span = v), o.span, 0.1)
+    val('Rectangle corner radius', (v) => (o.fillet = v), o.fillet || 0, 0)
+    let s = selectIn(
+      d,
+      { free: 'Free placement', axis: 'Center first in-plane axis', center: 'Center both axes' },
+      (v) => (o.lock = v),
+    )
+    s.value = o.lock || 'free'
+  }
+  if (o.depth)
+    val(o.kind === 'copy' ? 'Separation' : 'Extrusion / cut depth', (v) => (o.depth = v), o.depth, 0.1)
+  button(
+    d,
+    'Apply operation',
+    () => {
+      check(
+        fields.every((t) => t.reportValidity()),
+        'Check dimensions.',
+      )
+      if (i < 0) state.ops.push(o)
+      else state.ops[i] = o
+      dlg.close()
+      controls()
+      update()
+    },
+    'primary',
+  )
+}
+function directEdit(c, cam, group) {
+  c.ondblclick = (e) => {
+    let r = c.getBoundingClientRect(),
+      ray = new T.Raycaster()
+    ray.setFromCamera(
+      { x: ((e.clientX - r.left) / r.width) * 2 - 1, y: 1 - ((e.clientY - r.top) / r.height) * 2 },
+      cam,
+    )
+    let hit = ray.intersectObjects(
+      group.children.filter((o) => o.isMesh),
+      false,
+    )[0]
+    if (!hit) return
+    let n = hit.face.normal.toArray(),
+      axis = n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs)))
+    if (Math.abs(n[axis]) < 0.999) return warn('Select a flat face parallel to a coordinate plane.')
+    feature(
+      { kind: 'hole', axis, sign: Math.sign(n[axis]), at: hit.point.toArray(), dia: 6, span: 10, depth: 10 },
+      -1,
+    )
+  }
+}
+function editDimensions(g) {
+  let b = button(
+    g,
+    'Edit size',
+    () => {
+      let d = modal('Edit dimensions'),
+        fn = []
+      for (let k of ['w', 'd', 'h', 't', 'bore']) {
+        let f = side.querySelector('[data-key=' + k + ']')
+        if (!f) continue
+        let l = el('label', esc(f.parentElement.textContent), '', d),
+          t = f.cloneNode()
+        t.value = f.value
+        l.append(t)
+        fn.push(() => {
+          f.value = t.value
+          f.oninput()
+          return f.reportValidity()
+        })
+      }
+      button(
+        d,
+        'Apply',
+        () => {
+          if (fn.every((f) => f())) dlg.close()
+        },
+        'primary',
+      )
+    },
+    'chip',
+  )
+  b.style.cssText = 'top:12px;left:auto;right:12px;bottom:auto;pointer-events:auto'
+}
+
+const newApps = {
+  clone: picturesPage,
+  nest: picturesPage,
+  puzzle: picturesPage,
+  assistant: organize,
+  jig: plates,
+  mount: plates,
+  panel: plates,
+  cable: plates,
+  gearbox: plates,
+  filament: stock,
+  doctor: doctor,
+  floor: floorScan,
+  fit: fitCheck,
+  cut: cutSmart,
+  style: styler,
+  acoustic: acoustic,
+}
+function plates() {
+  let s = state,
+    k = app
+  redraw = () => {
+    section(tool[1])
+    units()
+    if (k === 'gearbox') {
+      count('teeth', 'Driver teeth', 18, 12, 140)
+      count('driven', 'Driven teeth', 36, 12, 140)
+      dim('module', 'Module', 1.6, 0.3, 10)
+      dim('bore', 'Shaft Ø', 5)
+      dim('back', 'Backlash', 0.08, 0, 1)
+      dim('gap', 'Radial gap', 0.15, 0, 2)
+      dim('h', 'Face width', 9)
+      num('rpm', 'Input RPM', 120, 0, 1e5)
+      num('torque', 'Input N·m', 1, 0, 1e5)
+      num('eff', 'Efficiency %', 90, 10, 100)
+    } else if (k === 'cable') {
+      count('n', 'Cable count', 5, 1, 36)
+      dim('bore', 'Cable Ø', 6)
+      dim('open', 'Mouth', 4)
+      dim('gap', 'Radial gap', 0.3, 0)
+      dim('t', 'Wall', 2)
+      dim('h', 'Strip depth', 13)
+      dim('ear', 'Tab width', 11)
+      dim('screw', 'Screw Ø', 4)
+    } else {
+      let jig = k === 'jig',
+        panel = k === 'panel'
+      if (jig)
+        opt('preset', 'Guide', {
+          pins: 'Shelf pins',
+          drill: 'Rectangular drill guide',
+          align: 'Edge alignment fence',
+        })
+      dim('w', 'Width', jig ? 222 : panel ? 210 : 118)
+      dim('d', 'Depth', jig ? 58 : panel ? 96 : 76)
+      dim('h', 'Thickness', jig ? 9 : 4)
+      dim('rad', 'Corner radius', 3, 0)
+      if (panel) {
+        hint(
+          'One control per line in mm. Use X, Y, diameter for a round hole or X, Y, width, height for a rectangle. Coordinates from upper left.',
+        )
+        txt('cutouts', 'Control openings', '36,48,52\n92,48,12\n118,48,12\n165,48,42,28', 6)
+        act('Add switch', () => {
+          s.cutouts += '\n' + [Math.round(s.w / 2), Math.round(s.d * 0.2), 6].join(',')
+          controls()
+          update()
+        })
+      }
+      if (jig) {
+        init('fence', true)
+        ch('fence', 'Add underside edge fence')
+        if (s.fence) {
+          dim('drop', 'Fence drop', 15)
+          dim('t', 'Fence thickness', 4)
+        }
+      }
+      if (s.preset !== 'align') {
+        count('cols', 'Columns', jig ? 6 : 2, 1, 36)
+        count('rows', 'Rows', jig ? 1 : 2, 1, 20)
+        dim('bore', 'Guide Ø', jig ? 5 : 4.3)
+        if (jig) {
+          dim('pitch', 'X pitch', 32)
+          dim('inset', 'From fence', 37)
+          if (s.rows > 1) dim('rise', 'Row pitch', 12)
+        } else {
+          dim('mx', 'End inset', 9)
+          dim('my', 'Side inset', 9)
+        }
+      }
+    }
+    printSettings()
+  }
+  paint = async (id) => {
+    if (k === 'cable') {
+      check(
+        s.screw < Math.min(s.ear, s.h) && s.open < s.bore + 2 * s.gap,
+        'Check the opening and tab dimensions.',
+      )
+      return createSolid(id)
+    }
+    if (k === 'gearbox') {
+      let r = s.driven / s.teeth,
+        A = (s.module * s.teeth) / 2,
+        B = A * r,
+        D = A + B
+      return createSolid(id, {
+        after: () => {
+          stats({
+            Ratio: fmt(r, 4) + ' ∶ 1',
+            Output: fmt(s.rpm / r) + ' RPM',
+            Torque: fmt((s.torque * r * s.eff) / 100) + ' N·m',
+            Centers: dist(D),
+          })
+          let [v] = drawing(
+            2 * D + 24,
+            2 * Math.max(A, B) + 24,
+            [
+              [A + 12, A, s.teeth],
+              [A + D + 12, B, s.driven],
+            ]
+              .map(
+                ([x, R, n], i) =>
+                  '<g transform="translate(' +
+                  x +
+                  ' ' +
+                  (Math.max(A, B) + 12) +
+                  ')"><g id="gear' +
+                  i +
+                  '">' +
+                  circle(0, 0, R, palette[i], '#426354') +
+                  range(n)
+                    .map(
+                      (j) =>
+                        '<g transform="rotate(' +
+                        ((j + (i ? 0.5 : 0)) * 360) / n +
+                        ')">' +
+                        rect(
+                          -s.module * 0.72,
+                          -R - s.module,
+                          s.module * 1.44,
+                          2 * s.module,
+                          palette[i],
+                          'none',
+                        ) +
+                        '</g>',
+                    )
+                    .join('') +
+                  circle(0, 0, s.bore / 2) +
+                  line(0, 0, R * 0.8, 0, '#40654e', s.module) +
+                  '</g></g>',
+              )
+              .join(''),
+          )
+          let q = el('input', '', '', box('Turn driver · pitch diagram'))
+          q.type = 'range'
+          q.max = 360
+          q.value = 0
+          q.oninput = () =>
+            [1, -1 / r].forEach((z, i) =>
+              v.querySelector('#gear' + i).setAttribute('transform', 'rotate(' + q.value * z + ')'),
+            )
+        },
+      })
+    }
+    let holes =
+      s.preset === 'align'
+        ? []
+        : range(s.rows).flatMap((j) =>
+            range(s.cols).map((i) =>
+              k === 'jig'
+                ? [s.w / 2 + (i - (s.cols - 1) / 2) * s.pitch, s.d - s.inset - j * (s.rise || 0), s.bore]
+                : [
+                    s.cols === 1 ? s.w / 2 : s.mx + (i * (s.w - 2 * s.mx)) / (s.cols - 1),
+                    s.rows === 1 ? s.d / 2 : s.my + (j * (s.d - 2 * s.my)) / (s.rows - 1),
+                    s.bore,
+                  ],
+            ),
+          )
+    if (k === 'panel')
+      for (let line of s.cutouts.trim().split('\n').filter(Boolean)) {
+        let p = line.split(',').map(parseNum)
+        check([3, 4].includes(p.length) && p.every((v) => v > 0), 'Check the control rows.')
+        holes.push(p)
+      }
+    check(holes.length <= 400, 'Limit 400 openings.')
+    for (let [i, [x, y, a, b]] of holes.entries())
+      for (let [u, v, c, d] of holes.slice(0, i)) {
+        check(
+          b || d
+            ? Math.abs(x - u) > (a + c) / 2 || Math.abs(y - v) > ((b || a) + (d || c)) / 2
+            : Math.hypot(x - u, y - v) > (a + c) / 2,
+          'Two controls or holes overlap. Adjust their spacing.',
+        )
+      }
+    await createSolid(id, {
+      holes,
+      after: () => {
+        let [v] = drawing(
+          s.w,
+          s.d,
+          rect(0, 0, s.w, s.d, '#fff', '#305443', s.rad) +
+            holes
+              .map(
+                ([x, y, a, b]) =>
+                  (b ? rect(x - a / 2, y - b / 2, a, b) : circle(x, y, a / 2)) +
+                  line(x - 2, y, x + 2, y, '#304c46', 0.14) +
+                  line(x, y - 2, x, y + 2, '#304c46', 0.14),
+              )
+              .join(''),
+          true,
+        )
+        if (k === 'panel') {
+          note('Tap the drawing to place a 6 mm pilot hole. Adjust its size in the control list.')
+          v.onclick = (e) => {
+            s.cutouts +=
+              '\n' +
+              pt(e, v)
+                .map((n) => n.toFixed(2))
+                .join(',') +
+              ',6'
+            controls()
+            update()
+          }
+        }
+        table(
+          'Hole centers',
+          ['#', 'X', 'Y', 'Opening'],
+          holes.map(([x, y, a, b], i) => [i + 1, dist(x), dist(y), dist(a) + (b ? ' × ' + dist(b) : '')]),
+        )
+      },
+    })
+  }
+}
+const defaultBrief =
+  'My drawer is 24 inches wide, 18 inches deep and 3 inches tall. Organize six screwdrivers, two pairs of pliers and a multimeter on my Neptune 4 Plus.'
+function parseDrawer(q) {
+  let words = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' '),
+    a = q
+      .toLowerCase()
+      .replace(/\b(a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/g, (m) =>
+        Math.max(1, words.indexOf(m)),
+      )
+      .replace(/(\d+)\s+(\d+)\/(\d+)/g, (_, x, y, z) => String(+x + y / z))
+  let u = /(inches|inch|\bin\b|"|″)/.test(a) ? 25.4 : /\bcm\b/.test(a) ? 10 : 1,
+    convert = (x, b) => +x * (b ? (/^in|["″]/.test(b) ? 25.4 : b === 'cm' ? 10 : 1) : u)
+  let bundle = a.match(/([\d.]+)\s*[x×]\s*([\d.]+)\s*[x×]\s*([\d.]+)/)
+  let dims = [
+    /([\d.]+)\s*(inches|inch|in|mm|cm|"|″)?\s*(wide|width)/,
+    /([\d.]+)\s*(inches|inch|in|mm|cm|"|″)?\s*(deep|depth|long)/,
+    /([\d.]+)\s*(inches|inch|in|mm|cm|"|″)?\s*(high|height|tall)/,
+  ].map((r, i) => {
+    let m = a.match(r)
+    return m ? convert(m[1], m[2]) : bundle ? convert(bundle[i + 1]) : 0
+  })
+  check(
+    dims.every((v) => v >= 8 && v <= 5000),
+    'Include width, depth and height, e.g. 24 × 18 × 3 inches.',
+  )
+  let slots = []
+  for (let [name, pattern, w, d] of [
+    ['Screwdriver', 'screwdrivers?', 34, 225],
+    ['Pliers', 'pliers', 65, 185],
+    ['Multimeter', 'multimeters?', 92, 185],
+    ['Wrench', 'wrenches|wrench', 32, 190],
+    ['Scissors', 'scissors', 78, 195],
+    ['Pen', 'pens?|pencils?', 18, 170],
+    ['Socket', 'sockets?', 30, 30],
+    ['Caliper', 'calipers?', 85, 255],
+    ['Bit', 'bits?', 14, 35],
+    ['Cable', 'cables?', 80, 85],
+    ['Knife', 'knives|knife', 35, 180],
+  ]) {
+    let m = a.match(new RegExp('(?:([0-9]+)\\s+(?:pairs? of )?)?\\b(?:' + pattern + ')\\b'))
+    if (m) slots.push([name, +(m[1] || 1), w, d].join(','))
+  }
+  check(slots.length, 'Specify tools such as screwdrivers or pliers, or enter custom rows below.')
+  return {
+    w: dims[0],
+    d: dims[1],
+    h: dims[2],
+    unit: u === 25.4 ? 'in' : u === 10 ? 'cm' : 'mm',
+    slots: slots.join('\n'),
+    printer: /neptune/.test(a) ? 'nep' : prefs().printer || 'nep',
+  }
+}
+function organize() {
+  let s = state
+  if (!s.slots) Object.assign(s, parseDrawer(defaultBrief))
+  redraw = () => {
+    section('Drawer assistant')
+    txt('brief', 'What would you like to organize?', defaultBrief, 6)
+    act(
+      'Read my description',
+      () => {
+        Object.assign(s, parseDrawer(s.brief))
+        controls()
+        update(true)
+      },
+      'primary',
+    )
+    hint(
+      'Understands drawer dimensions and common tools. Review the example tool sizes below. Replace them with the widest and longest measurements including handles.',
+    )
+    units()
+    dim('w', 'Inside width', 609.6)
+    dim('d', 'Inside depth', 457.2)
+    dim('h', 'Inside height', 76.2)
+    dim('t', 'Wall', 2)
+    dim('margin', 'Tool clearance', 2)
+    dim('border', 'Drawer inset', 4)
+    dim('cap', 'Tray height', 35)
+    txt('slots', 'Name, count, width mm, length mm', s.slots, 6)
+    printSettings()
+  }
+  paint = (id) => {
+    let kit = [],
+      gap = 2,
+      H = Math.min(s.cap, s.h - 3, s.bz - 2),
+      W = s.w - 2 * s.border,
+      D = s.d - 2 * s.border
+    check(H > s.t, 'Check tray height and wall thickness.')
+    for (let row of s.slots.trim().split('\n')) {
+      let [name, q, w, d] = row.split(',').map((t) => t.trim())
+      check(
+        /^[\w -]{1,34}$/.test(name) && +w > 0 && +d > 0 && Number.isInteger(+q) && q >= 1 && q <= 60,
+        'Use name, count, width mm, length mm in each row.',
+      )
+      let a = +w + 2 * s.margin + s.t,
+        b = +d + 2 * s.margin + s.t,
+        max = Math.floor((Math.min(W, s.bx - 6) - s.t) / a)
+      if (max < 1 || b + s.t > Math.min(D, s.by - 6)) {
+        ;[a, b] = [b, a]
+        max = Math.floor((Math.min(W, s.bx - 6) - s.t) / a)
+      }
+      check(
+        max > 0 && b + s.t <= Math.min(D, s.by - 6),
+        name + ' exceeds the drawer or print bed. Check the measured footprint.',
+      )
+      while (q > 0) {
+        let cols = Math.min(max, +q)
+        kit.push({ name: name + ' ' + (kit.length + 1), w: a * cols + s.t, d: b + s.t, h: H, cols, rows: 1 })
+        q -= cols
+        check(kit.length <= 48, 'Limit 48 modules.')
+      }
+    }
+    kit.sort((a, b) => b.d - a.d)
+    let placed = []
+    for (let o of kit) {
+      let spots = placed.flatMap((p) => [
+        [p.x + p.w + gap, p.y],
+        [p.x, p.y + p.d + gap],
+        [0, p.y + p.d + gap],
+        [p.x + p.w + gap, 0],
+      ])
+      spots.push([0, 0])
+      let choices = [o, { ...o, w: o.d, d: o.w, rows: o.cols, cols: 1 }]
+        .flatMap((q) => spots.map(([x, y]) => ({ ...q, x, y })))
+        .filter(
+          (b) =>
+            b.w + b.x <= W &&
+            b.d + b.y <= D &&
+            b.w <= s.bx - 6 &&
+            b.d <= s.by - 6 &&
+            placed.every(
+              (p) =>
+                p.x >= b.x + b.w + gap ||
+                b.x >= p.x + p.w + gap ||
+                p.y >= b.y + b.d + gap ||
+                b.y >= p.y + p.d + gap,
+            ),
+        )
+      let best = choices.sort((a, b) => a.y + a.d - b.y - b.d || a.x - b.x)[0]
+      check(best, 'No collision-free arrangement found. Reduce clearances or change row grouping.')
+      placed.push(best)
+    }
+    return createSolid(id, {
+      kit: placed,
+      after: () => {
+        let [v] = drawing(
+          s.w,
+          s.d,
+          rect(0, 0, s.w, s.d, '#faf7ee') +
+            placed
+              .map(
+                ({ x, y, w, d, cols, rows, name }, i) =>
+                  '<g transform="translate(' +
+                  (x + s.border) +
+                  ' ' +
+                  (y + s.border) +
+                  ')">' +
+                  rect(0, 0, w, d, palette[i % 6]) +
+                  range(cols - 1)
+                    .map((k) => line(((k + 1) * w) / cols, 0, ((k + 1) * w) / cols, d))
+                    .join('') +
+                  range(rows - 1)
+                    .map((k) => line(0, ((k + 1) * d) / rows, w, ((k + 1) * d) / rows))
+                    .join('') +
+                  label(w / 2, d / 2, name, Math.min(11, (w * 1.6) / name.length)) +
+                  '</g>',
+              )
+              .join(''),
+        )
+        table(
+          'Print one of each',
+          ['Module', 'Compartments', 'Width', 'Depth', 'Height'],
+          placed.map((o) => [o.name, o.cols * o.rows, dist(o.w), dist(o.d), dist(o.h)]),
+        )
+        note(
+          'Spacing reserves 3 mm per print bed edge. The quote covers the full kit. Verify actual tool height against drawer clearance.',
+        )
+      },
+    })
+  }
+}
+
+function stock() {
+  let s = state
+  init('spools', [])
+  init('log', [])
+  redraw = () => {
+    section('Spool inventory')
+    txt('spool', 'Material, color and brand', 'PLA · Pine')
+    num('gross', 'Total weight · g', 1195, 0)
+    num('tare', 'Empty spool · g', 195, 0)
+    num('rate', 'USD / kg', 22, 0)
+    act(
+      'Add weighed spool',
+      () => {
+        check(s.gross > s.tare, 'Check spool tare.')
+        s.spools.push({ name: s.spool, grams: s.gross - s.tare, rate: s.rate })
+        s.selected = String(s.spools.length - 1)
+        controls()
+        update()
+      },
+      'primary',
+    )
+    if (s.spools.length) {
+      section('Print log')
+      opt(
+        'selected',
+        'Active spool',
+        s.spools.map((o, i) => i + 1 + ' · ' + o.name),
+        '0',
+      )
+      txt('print', 'Job name', 'Organizer')
+      num('grams', 'Used / planned · g', 125, 0.01)
+      act('Log usage', () => {
+        let a = s.spools[+s.selected]
+        check(s.grams <= a.grams, 'Insufficient filament. Choose another spool.')
+        a.grams -= s.grams
+        s.log.unshift([
+          new Date().toLocaleDateString(),
+          a.name,
+          s.print,
+          s.grams,
+          '$' + fmt((s.grams * a.rate) / 1000),
+        ])
+        update()
+      })
+      act('Quote this print →', () =>
+        navigate('cost', { grams: s.grams, qty: 1, kg: s.spools[+s.selected].rate }),
+      )
+    }
+  }
+  paint = () => {
+    let t = s.spools
+    stats({
+      Spools: t.length,
+      Remaining: fmt(sum(t.map((o) => o.grams))) + ' g',
+      'Stock value': '$' + fmt(sum(t.map((o) => (o.rate * o.grams) / 1000))),
+    })
+    if (!t.length) {
+      drawing(
+        500,
+        280,
+        circle(250, 140, 116, '#cfdfd2') +
+          circle(250, 140, 92, '#549379') +
+          circle(250, 140, 47, '#fffef8') +
+          label(250, 144, '0 g', 19),
+      )
+      note('Weigh the loaded spool and subtract the marked or measured empty weight. Add it to start tracking.')
+      return
+    }
+    bars(t.map((o) => [o.name, o.grams, fmt(o.grams) + ' g']))
+    let left = t[+s.selected].grams - s.grams
+    if (left < 0) error('Short by ' + fmt(-left) + ' g.')
+    else note(fmt(left) + ' g left after this job.')
+    table(
+      'Inventory',
+      ['Spool', 'Remaining g', 'USD/kg'],
+      t.map((o) => [o.name, fmt(o.grams), o.rate]),
+    )
+    if (s.log.length) table('Usage', ['Date', 'Spool', 'Job', 'Grams', 'Cost'], s.log)
+  }
+}
+function doctor() {
+  let s = state,
+    advice = {
+      string: [
+        'Wisps between features',
+        'Check whether the filament has absorbed moisture. Run a two-tower retraction test.',
+        'Compare travel moves and tune retraction in small steps.',
+      ],
+      lift: [
+        'Corners lifting',
+        'Clean the build plate using its manufacturer’s procedure. Inspect the first layer.',
+        'Check drafts, bed temperature and a wider brim.',
+      ],
+      shift: [
+        'Layer offset',
+        'With the machine stopped, check for obstructed travel and loose pulleys.',
+        'Inspect for nozzle collisions and repeat with lower acceleration.',
+      ],
+      gap: [
+        'Gaps or weak layers',
+        'Check spool drag and extrusion consistency. Compare actual line width to your slicer setting.',
+        'Test flow with a single-wall coupon.',
+      ],
+      foot: [
+        'Flared first layer',
+        'Compare the bottom and mid-wall widths with calipers.',
+        'Check first layer compression and elephant-foot compensation.',
+      ],
+      support: [
+        'Rough underside',
+        'Review unsupported islands in the sliced preview.',
+        'Try a different orientation, denser interface or a smaller support gap.',
+      ],
+    }
+  redraw = () => {
+    section('Failure review')
+    file('image', 'Close-up on a plain background')
+    opt('symptom', 'Visible symptom', Object.fromEntries(Object.entries(advice).map(([k, v]) => [k, v[0]])))
+    opt('mat', 'Filament', { PLA: 'PLA', PETG: 'PETG', ABS: 'ABS', TPU: 'TPU' })
+    dim('nozzle', 'Nozzle', 0.4)
+    dim('layer', 'Layer height', 0.2)
+    num('speed', 'Speed · mm/s', 90, 1)
+    num('limit', 'Flow limit · mm³/s', 12, 0.1)
+    num('contrast', 'Edge threshold', 45, 5, 220)
+    ch('edges', 'Highlight fine edges', true)
+  }
+  paint = async (id) => {
+    let flow = s.nozzle * 1.1 * s.layer * s.speed
+    if (s.image) {
+      let im = await imageLoad(s.image),
+        r = Math.min(1, 1152 / Math.max(im.width, im.height)),
+        c = canvas(im.width * r, im.height * r),
+        g = c.getContext('2d')
+      if (id !== revision) return
+      g.drawImage(im, 0, 0, c.width, c.height)
+      let data = g.getImageData(0, 0, c.width, c.height),
+        p = data.data,
+        v = new Float32Array(p.length / 4)
+      for (let i = 0; i < v.length; i++) v[i] = (p[4 * i] + p[i * 4 + 1] * 2 + p[4 * i + 2]) / 4
+      let marked = 0
+      for (let i = c.width; i < v.length - c.width; i++)
+        if (Math.abs(v[i - 1] - v[i + 1]) + Math.abs(v[i - c.width] - v[i + c.width]) > s.contrast) {
+          marked++
+          if (s.edges) p.set([255, 112, 35], 4 * i)
+        }
+      g.putImageData(data, 0, 0)
+      let b = box('Inspection · ' + fmt((marked / v.length) * 100, 1) + '% edge pixels')
+      c.className = 'imageView'
+      b.append(c)
+      note(
+        'Orange highlights contrast, including normal layer lines. Select the visible symptom to get a troubleshooting sequence.',
+      )
+    }
+    let [n, ...steps] = advice[s.symptom]
+    stats({
+      'Approx. flow': fmt(flow) + ' mm³/s',
+      'Layer / nozzle': fmt((100 * s.layer) / s.nozzle) + '%',
+      Material: s.mat,
+    })
+    if (flow > s.limit)
+      error(
+        'Flow exceeds the entered limit. Try ' +
+          fmt(s.limit / (s.nozzle * 1.1 * s.layer), 1) +
+          ' mm/s or slower.',
+      )
+    if (s.layer > s.nozzle * 0.8) error('Check whether your layer height is too large for this nozzle.')
+    let b = box(n)
+    steps.forEach((v, i) => el('p', i + 1 + '. ' + v, '', b))
+    button(b, 'Make a calibration set →', () => navigate('forge', { shape: 'calibrate' }))
+    note(
+      'Use one change per test. Guidance is based on your symptom and entered settings. The photo is for visual inspection.',
+    )
+  }
+}
+function fitCheck() {
+  let s = state
+  redraw = () => {
+    section('Object')
+    units('in')
+    dim('w', 'Width', 838.2)
+    dim('d', 'Depth', 355.6)
+    dim('h', 'Height', 1714.5)
+    dim('gap', 'Clearance per side', 12.7, 0)
+    section('Route')
+    dim('door', 'Door width', 762)
+    dim('head', 'Door height', 2010)
+    dim('hall', 'Hall width', 970)
+    dim('ceiling', 'Ceiling', 2440)
+    ch('turn', '90° turn', true)
+    if (s.turn) dim('landing', 'Square landing', 1200)
+    ch('stairs', 'Straight stairs')
+    if (s.stairs) {
+      dim('sw', 'Stair width', 935)
+      dim('sh', 'Vertical headroom', 2120)
+      num('slope', 'Slope °', 35, 0, 65)
+    }
+  }
+  paint = () => {
+    let m = [s.w, s.d, s.h],
+      W = Math.min(s.door, s.hall, s.stairs ? s.sw : 1e6),
+      H = Math.min(s.head, s.ceiling, s.stairs ? s.sh * Math.cos((s.slope * Math.PI) / 180) : 1e6),
+      A = []
+    for (let i of range(3))
+      for (let j of range(3))
+        if (i !== j) {
+          let w = m[i],
+            h = m[j],
+            l = m[3 - i - j],
+            gap = Math.min(W - w, H - h, s.turn ? s.landing - Math.hypot(w, l) : 1e6) / 2 - s.gap
+          A.push([w, h, l, gap])
+        }
+    A.sort((a, b) => b[3] - a[3])
+    let [w, h, l, z] = A[0],
+      q = Math.max(W, w) + 200,
+      r = Math.max(H, h) + 200
+    drawing(
+      q,
+      r,
+      rect((q - W) / 2, r - H - 50, W, H, '#fbf8ef') +
+        rect((q - w) / 2, r - h - 50, w, h, z >= 0 ? '#9fbca7' : '#e6ac97') +
+        label(q / 2, r - h / 2, dist(w) + ' × ' + dist(h), 35),
+    )
+    stats({
+      'Best case': z >= 0 ? 'Clears checks' : 'Review route',
+      'Spare per side': dist(z),
+      'Travel length': dist(l),
+    })
+    table(
+      'Axis-aligned orientations',
+      ['Across', 'Up', 'Along', 'Spare / side'],
+      A.map((a) => a.map((v) => dist(v))),
+    )
+    note(
+      'The turn test requires room for the full diagonal on a square landing. Stairs assume a carry parallel to the slope. Test tilt transitions, door hardware, railings and hand clearance separately.',
+    )
+  }
+}
+function acoustic() {
+  let s = state
+  redraw = () => {
+    section('Room')
+    units('in')
+    dim('w', 'Width', 3454.4)
+    dim('d', 'Length', 3352.8)
+    dim('h', 'Height', 2743.2)
+    dim('sep', 'Speaker spacing', 1800)
+    dim('front', 'From front wall', 375)
+    dim('seat', 'Listener from front', 1950)
+    num('c', 'Sound speed m/s', 343, 300, 385)
+    count('modes', 'Modes per axis', 4, 1, 10)
+  }
+  paint = () => {
+    let { w, d, h, front: f, seat: y, sep: t } = s
+    check(t < w && y < d && y > f, 'Fit the speakers and the listener inside the room.')
+    let x = w / 2,
+      a = x - t / 2,
+      b = x + t / 2,
+      Y = f + ((y - f) * a) / (a + x),
+      L = Math.hypot(y - f, t / 2)
+    drawing(
+      w,
+      d,
+      rect(0, 0, w, d, '#f6efe1') +
+        [a, b]
+          .map(
+            (u, i) =>
+              line(u, f, x, y, '#306c55', 8) +
+              circle(u, f, w * 0.028, '#347d64') +
+              line(u, f, i ? w : 0, Y, '#cb8646', 6) +
+              line(i ? w : 0, Y, x, y, '#cb8646', 6),
+          )
+          .join('') +
+        circle(x, y, w * 0.036, '#df9458') +
+        label(x, y + w * 0.1, 'Listening position', w / 30),
+    )
+    stats({
+      'Speaker distance': dist(L),
+      'Toe-in per side': fmt((Math.atan2(t / 2, y - f) * 180) / Math.PI, 1) + '°',
+      'Side reflection from front': dist(Y),
+    })
+    table(
+      'Axial resonances · Hz',
+      ['Order', 'Width', 'Length', 'Height'],
+      range(s.modes).map((i) => [i + 1, ...[w, d, h].map((x) => fmt(((i + 1) * s.c * 500) / x))]),
+    )
+    note(
+      'Ideal rectangular room with centered seating. Orange paths show first side-wall reflections. Verify treatment with listening measurements.',
+    )
+  }
+}
+function styler() {
+  let s = state
+  redraw = () => {
+    section('Shelf composition')
+    units('in')
+    dim('w', 'Clear width', 762)
+    dim('h', 'Clear height', 380)
+    dim('d', 'Depth', 300)
+    count('rows', 'Openings', 3, 1, 8)
+    color('paint', 'Shelf color', '#305444')
+    dim('book', 'Book thickness', 26)
+    dim('bh', 'Book height', 223)
+    dim('bd', 'Book depth', 155)
+    dim('figure', 'Figure height', 180)
+    txt('shelves', 'Per shelf from bottom · books, figures, frames', '12,2,1\n18,0,1\n8,3,0', 5)
+    file('art', 'Artwork for frames')
+    hint('Check space for figure bases before ordering. Each frame reserves 160 mm.')
+  }
+  paint = () => {
+    let { w, h, d, paint } = s,
+      items = [boxItem('Back', 0, d, 0, w, 12, (h + 20) * s.rows, paint)],
+      data = [],
+      list = s.shelves.split('\n')
+    for (let j = 0; j <= s.rows; j++) {
+      let z = j * (h + 20)
+      items.push(boxItem('Shelf', 0, 0, z, w, d, 20, paint))
+      if (j === s.rows) break
+      z += 20
+      let [B, F, P] = (list[j] || '0,0,0').split(',').map(Number)
+      check(
+        [B, F, P].every((n) => Number.isInteger(n) && n >= 0 && n < 121),
+        'Use three whole counts per shelf.',
+      )
+      let space = w - B * s.book - F * 104 - P * 160,
+        x = Math.max(0, space / 2)
+      if (space < 0 || (B && (s.bh > h || s.bd > d)) || (F && (s.figure > h || d < 100)) || (P && h < 205))
+        error('Shelf ' + (j + 1) + ' needs more room.')
+      for (let i of range(B)) {
+        items.push(
+          boxItem('Book', x, 18, z, s.book - 1, s.bd, s.bh * (1 - 0.02 * (i % 4)), palette[(i + j) % 6]),
+        )
+        x += s.book
+      }
+      for (let i of range(F)) {
+        let H = s.figure
+        for (let [a, b, c, l] of [
+          [96, 0, 0.05, '#344943'],
+          [45, 0.05, 0.42, '#506c72'],
+          [68, 0.47, 0.33, palette[i % 6]],
+          [45, 0.8, 0.2, '#e5bb8b'],
+        ])
+          items.push(boxItem('Display figure', x + 52 - a / 2, 60 - a / 2, z + H * b, a, a, H * c, l))
+        x += 104
+      }
+      for (let i of range(P)) {
+        items.push(
+          boxItem('Frame', x + 5, 35, z, 150, 12, 205, '#c79755'),
+          boxItem('Artwork', x + 14, 31, z + 10, 132, 4, 185, '#fff8eb', s.art),
+        )
+        x += 160
+      }
+      data.push([j + 1, B, F, P, dist(space)])
+    }
+    let [g, a] = panel()
+    viewport(g, a, items)
+    table('Shelf plan', ['Shelf', 'Books', 'Figures', 'Frames', 'Unused'], data)
+    button(a, 'CabinetCraft →', () =>
+      navigate('cabinet', { w: w + 38.1, d: s.d, h: (h + 19.05) * s.rows + 19.05, bays: 1, rows: s.rows - 1 }),
+    )
+  }
+}
+
+function cutSmart() {
+  let s = state
+  redraw = () => {
+    section('Cut list')
+    units('in')
+    opt('job', 'Material', { boards: 'Boards', sheets: 'Sheet goods' })
+    if (s.job === 'sheets') {
+      txt('panels', 'Width, length, quantity', '33,14,4\n30,14,8\n32,66,4', 5)
+      cutInputs()
+      dim('altW', 'Alternate width', 1524)
+      dim('altH', 'Alternate length', 1524)
+      num('alt', 'Alternate price', 45, 0)
+    } else {
+      txt('boards', 'Length, quantity', '32,4\n21,6\n14,3', 5)
+      dim('saw', 'Kerf', 3.175, 0)
+      dim('stock', 'Short stock', 2438.4)
+      num('rate', 'Short stock $', 12, 0)
+      dim('long', 'Long stock', 3048)
+      num('rate2', 'Long stock $', 14, 0)
+      dim('trim', 'Trim per end', 5, 0)
+    }
+  }
+  paint = () => {
+    if (s.job === 'sheets') {
+      let parts = entries(s.panels, 3).map(([a, b], i) => ['P' + (i + 1), a, b]),
+        data = []
+      for (let [w, h, p] of [
+        [s.sw, s.sh, s.price],
+        [s.altW, s.altH, s.alt],
+      ]) {
+        try {
+          let n = nest(parts, true, w, h)
+          data.push([w, h, n, p * n, p])
+        } catch {}
+      }
+      check(data.length, 'These parts exceed both sheet choices.')
+      data.sort((a, b) => a[3] - b[3])
+      table(
+        'Stock comparison',
+        ['Width', 'Length', 'Sheets', 'Cost'],
+        data.map(([w, h, n, c]) => [dist(w), dist(h), n, '$' + fmt(c)]),
+      )
+      let [w, h, , , p] = data[0]
+      nest(parts, false, w, h, p)
+      return
+    }
+    let list = entries(s.boards, 2)
+        .flat()
+        .sort((a, b) => b - a),
+      N = list.length
+    function option(stock) {
+      let dp = [{ cost: 0 }],
+        out = []
+      for (let j = 1; j <= N; j++) {
+        let need = 0
+        for (let i = j - 1; i >= 0; i--) {
+          need += list[i] + (i === j - 1 ? 0 : s.saw)
+          if (!dp[i]) continue
+          for (let [w, c] of stock)
+            if (w - 2 * s.trim >= need - 1e-6 && (!dp[j] || dp[j].cost > dp[i].cost + c))
+              dp[j] = {
+                prev: i,
+                w,
+                c,
+                cost: dp[i].cost + c,
+                cuts: list.slice(i, j),
+                free: w - 2 * s.trim - need,
+              }
+        }
+      }
+      if (!dp[N]) return
+      for (let t = dp[N]; t.prev != null; t = dp[t.prev]) out.push(t)
+      let bins = []
+      for (let x of list) {
+        let b = bins.filter((q) => q.free >= x + s.saw - 1e-6).sort((a, b) => a.free - b.free)[0]
+        if (!b) {
+          let [w, c] = stock.filter(([w]) => w - 2 * s.trim >= x - 1e-6).sort((a, b) => a[1] - b[1])[0]
+          b = { w, c, free: w - 2 * s.trim, cuts: [] }
+          bins.push(b)
+        }
+        b.free -= x + (b.cuts.length ? s.saw : 0)
+        b.cuts.push(x)
+      }
+      return sum(bins.map((o) => o.c)) < dp[N].cost ? bins : out
+    }
+    let choices = [
+        [s.stock, s.rate],
+        [s.long, s.rate],
+      ],
+      plans = [option(choices), ...choices.map((v) => option([v]))].filter(Boolean),
+      cost = (a) => sum(a.map((o) => o.c))
+    check(plans.length, 'A cut exceeds all stock sizes including trim.')
+    let best = plans.sort((a, b) => cost(a) - cost(b) || a.length - b.length)[0],
+      scale = 810 / Math.max(s.stock, s.long)
+    stats({
+      Boards: best.length,
+      Material: '$' + fmt(cost(best)),
+      Yield: fmt((sum(list) * 100) / sum(best.map((o) => o.w))) + '%',
+    })
+    drawing(
+      850,
+      65 * best.length + 20,
+      best
+        .map((o, i) => {
+          let y = 65 * i + 10,
+            x = 20 + scale * s.trim
+          return (
+            rect(20, y, o.w * scale, 50, '#f0e4ce') +
+            o.cuts
+              .map((z, j) => {
+                let w = z * scale,
+                  r = rect(x, y, w, 50, palette[j % 6]) + label(x + w / 2, y + 28, dist(z), Math.min(15, w / 6))
+                x += w + s.saw * scale
+                return r
+              })
+              .join('')
+          )
+        })
+        .join(''),
+    )
+    table(
+      'Recommended stock',
+      ['Buy', 'Cut sequence', 'Remainder', '$'],
+      best.map((o) => [dist(o.w), o.cuts.map((x) => dist(x)).join(' · '), dist(o.free), fmt(o.c)]),
+    )
+    note(
+      'Compares mixed and uniform stock using two packing strategies. Kerf is reserved between cuts. Allow for final separation from scrap.',
+    )
+  }
+}
+function floorScan() {
+  let s = state,
+    start
+  init('points', [])
+  redraw = () => {
+    section('Plan source')
+    units('in')
+    file('image', 'Top-down plan or rectified floor photo', 'image/*', async (u) => {
+      let i = await imageLoad(u)
+      s.image = u
+      s.d = (s.w * i.height) / i.width
+      s.points = []
+    })
+    dim('w', 'Image width', 3454.4, 1, 1e5)
+    dim('d', 'Image depth', 3352.8, 1, 1e5)
+    opt('mode', 'Click mode', { trace: 'Trace perimeter', cal: 'Measure two points' })
+    if (s.mode === 'cal') dim('ref', 'Known length', 914.4)
+    hint(
+      'Use a straight-down image or plan. Calibrate two points with a known length, then tap wall corners in order. A perspective photo requires rectification or manual measurements.',
+    )
+    act('Undo corner', () => {
+      s.points.pop()
+      start = null
+      update()
+    })
+    act('Clear boundary', () => {
+      s.points = []
+      update()
+    })
+    act(
+      'Open in Roomwright →',
+      () => {
+        let poly = outline(),
+          p = poly.map((v) => v.slice()),
+          x = Math.min(...p.map((v) => v[0])),
+          y = Math.min(...p.map((v) => v[1])),
+          rw = Math.max(...p.map((v) => v[0])) - x,
+          rd = Math.max(...p.map((v) => v[1])) - y
+        check(areaOf(p) > 100, 'Trace a valid outline.')
+        navigate('room', {
+          items: [],
+          unit: s.unit,
+          rw,
+          rd,
+          poly: p.map(([a, b]) => [(a - x) / rw, (b - y) / rd]),
+          plan: s.image,
+          underlay: [-x, -y, s.w, s.d],
+        })
+      },
+      'primary',
+    )
+  }
+  function outline() {
+    return s.points.length
+      ? s.points.map(([u, v]) => [u * s.w, v * s.d])
+      : [
+          [0, 0],
+          [s.w, 0],
+          [s.w, s.d],
+          [0, s.d],
+        ]
+  }
+  paint = () => {
+    let a = outline(),
+      q = Math.max(s.w, s.d) / 500,
+      [v] = drawing(
+        s.w,
+        s.d,
+        rect(0, 0, s.w, s.d, '#fff') +
+          (s.image
+            ? '<image href="' +
+              esc(s.image) +
+              '" width="' +
+              s.w +
+              '" height="' +
+              s.d +
+              '" preserveAspectRatio="none"/>'
+            : '') +
+          '<polygon points="' +
+          a.join(' ') +
+          '" fill="#528d6a33" stroke="#265743" stroke-width="' +
+          q * 2 +
+          '"/>' +
+          a.map(([x, y], i) => circle(x, y, 5 * q, '#fbb766') + label(x, y + 18 * q, i + 1, 13 * q)).join('') +
+          (start ? circle(...start, 6 * q, '#d46d35') : ''),
+      )
+    v.onclick = (e) => {
+      let [x, y] = pt(e, v)
+      if (s.mode === 'cal') {
+        if (!start) start = [x, y]
+        else {
+          let scale = s.ref / Math.hypot(x - start[0], y - start[1])
+          if (!isFinite(scale)) return
+          s.w *= scale
+          s.d *= scale
+          start = null
+          s.mode = 'trace'
+          controls()
+        }
+      } else s.points.push([x / s.w, y / s.d])
+      update(true)
+    }
+    stats({ Corners: a.length, Floor: fmt(areaOf(a) / 304.8 ** 2) + ' ft²' })
+    table(
+      'Boundary',
+      ['From', 'To', 'Length'],
+      a.map(([x, y], i) => [
+        i + 1,
+        ((i + 1) % a.length) + 1,
+        dist(Math.hypot(x - a[(i + 1) % a.length][0], y - a[(i + 1) % a.length][1])),
+      ]),
+    )
+  }
+}
+function areaOf(P) {
+  return Math.abs(sum(P.map(([x, y], i) => x * P[(i + 1) % P.length][1] - y * P[(i + 1) % P.length][0]))) / 2
+}
+function outlineOf(s) {
+  let W = s.rw,
+    D = s.rd
+  if (s.planShape === 'custom' && s.poly?.length > 2) return s.poly.map(([x, y]) => [x * W, y * D])
+  if (s.planShape === 'ell') {
+    let x = W - s.notch,
+      y = D - s.notchD
+    check(x > 0 && y > 0, 'Reduce the missing corner.')
+    return [
+      [0, 0],
+      [W, 0],
+      [W, y],
+      [x, y],
+      [x, D],
+      [0, D],
+    ]
+  }
+  return [
+    [0, 0],
+    [W, 0],
+    [W, D],
+    [0, D],
+  ]
+}
+function within(o, P) {
+  function inside(x, y) {
+    let hit = false
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+      let [a, b] = P[i],
+        [c, d] = P[j]
+      if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) hit = !hit
+    }
+    return hit
+  }
+  return [0.001, 0.5, 0.999].every((u) =>
+    [0.001, 0.5, 0.999].every((v) => inside(o.x + u * o.w, o.y + v * o.d)),
+  )
+}
+const obstacle = (o) => !['Window', 'Outlet'].includes(o.type)
+function wallCross(o, s) {
+  return (
+    s.planShape === 'joined' &&
+    o.x < s.divide + s.wallT / 2 &&
+    o.x + o.w > s.divide - s.wallT / 2 &&
+    (o.y < s.passage || o.y + o.d > s.passage + s.opening)
+  )
+}
+function roomMore(s, current, sync, select) {
+  section('Walls & openings')
+  opt(
+    'planShape',
+    'Footprint',
+    {
+      rect: 'Rectangle',
+      ell: 'L-shaped',
+      joined: 'Two connected rooms',
+      ...(s.poly ? { custom: 'Traced perimeter' } : {}),
+    },
+    s.poly ? 'custom' : 'rect',
+  )
+  if (s.planShape === 'ell') {
+    dim('notch', 'Corner width', 950)
+    dim('notchD', 'Corner depth', 840)
+  }
+  if (s.planShape === 'joined') {
+    dim('divide', 'Divider from left', 1650)
+    dim('passage', 'Opening from top', 1150, 0)
+    dim('opening', 'Walk-through', 900)
+  }
+  dim('wallT', 'Wall thickness', 100)
+  dim('aisle', 'Desired walkway', 700, 0)
+  opt('sun', 'Top wall faces', { n: 'North', e: 'East', s: 'South', w: 'West' })
+  num('hour', 'Local solar hour', 12, 6, 18)
+  act('Calibrate or trace plan →', () => navigate('floor', { image: s.plan, w: s.rw, d: s.rd, unit: s.unit }))
+  if (current()) {
+    file('customMesh', 'Furniture mesh · fit to selected item', '.stl,.obj,.ply,.glb,.3mf')
+    opt('align', 'Align selection', {
+      left: 'Left wall',
+      right: 'Right wall',
+      top: 'Top wall',
+      bottom: 'Bottom wall',
+      center: 'Room center',
+    })
+    act('Apply alignment', () => {
+      let a = s.align
+      if (a === 'left' || a === 'right') s.x = a === 'left' ? 0 : s.rw - s.w
+      else if (a === 'center') {
+        s.x = (s.rw - s.w) / 2
+        s.y = (s.rd - s.d) / 2
+      } else s.y = a === 'top' ? 0 : s.rd - s.d
+      sync()
+      controls()
+      update()
+    })
+  }
+  section('Compare layouts')
+  opt('goal', 'Arrangement goal', {
+    open: 'Open center',
+    storage: 'Preserve free wall length',
+    reading: 'Reading nook',
+    sun: 'Daylight near desk',
+    sym: 'Balance left and right',
+    tv: 'Entertainment seating',
+  })
+  act(
+    'Suggest arrangement',
+    () => {
+      sync()
+      let P = outlineOf(s),
+        W = s.rw,
+        D = s.rd,
+        placed = s.items.filter((o) => !obstacle(o) || o.type === 'Door'),
+        trial = clone(s.items),
+        win = placed.find((o) => o.type === 'Window') || { x: W / 2, y: 0 },
+        center = (o) => [o.x + o.w / 2, o.y + o.d / 2]
+      for (let o of trial
+        .filter((o) => obstacle(o) && o.type !== 'Door')
+        .sort((a, b) => b.w * b.d - a.w * a.d)) {
+        let best = Infinity,
+          pick
+        for (let x of range(21))
+          for (let y of range(21)) {
+            let q = { ...o, x: (x * (W - o.w)) / 20, y: (y * (D - o.d)) / 20 }
+            if (!within(q, P) || wallCross(q, s) || placed.some((p) => obstacle(p) && intersects(p, q, 0)))
+              continue
+            let [u, v] = center(q),
+              score = placed.filter((p) => obstacle(p) && intersects(p, q, s.aisle)).length * 100
+            score +=
+              s.goal === 'sym'
+                ? Math.abs(sum(placed.filter(obstacle).map((p) => center(p)[0] - W / 2)) + u - W / 2)
+                : (s.goal === 'sun' && o.type === 'Desk') || (s.goal === 'reading' && o.type === 'Chair')
+                  ? Math.hypot(u - win.x, v - win.y)
+                  : s.goal === 'storage'
+                    ? Math.min(u, W - u) + Math.min(v, D - v)
+                    : s.goal === 'tv' && ['Chair', 'Sofa'].includes(o.type)
+                      ? Math.hypot(u - W / 2, v - D * 0.7)
+                      : -Math.hypot(u - W / 2, v - D / 2)
+            if (score < best) {
+              best = score
+              pick = q
+            }
+          }
+        check(pick, 'Could not place ' + o.name + '. Adjust the furniture or footprint.')
+        Object.assign(o, pick)
+        placed.push(o)
+      }
+      s.before = clone(s.items)
+      s.items = trial
+      select(0)
+      s.view = 'plan'
+      controls()
+      update()
+    },
+    'primary',
+  )
+  if (s.before)
+    act('Swap layouts', () => {
+      ;[s.before, s.items] = [s.items, s.before]
+      select(0)
+      controls()
+      update()
+    })
+}
+function intersects(a, b, g) {
+  return a.x < b.x + b.w + g && b.x < a.x + a.w + g && a.y < b.y + b.d + g && b.y < a.y + a.d + g
+}
+function roomPlan(s, P, m, scale) {
+  let a =
+    '<polygon points="' +
+    P.map(([x, y]) => [x + m, y + m]).join(' ') +
+    '" fill="' +
+    esc(s.floor) +
+    '" stroke="#607669" stroke-width="' +
+    s.wallT +
+    '"/>'
+  if (s.plan) {
+    let [x, y, w, h] = s.underlay || [0, 0, s.rw, s.rd]
+    a +=
+      '<image href="' +
+      esc(s.plan) +
+      '" x="' +
+      (m + x) +
+      '" y="' +
+      (m + y) +
+      '" width="' +
+      w +
+      '" height="' +
+      h +
+      '" opacity=".58" preserveAspectRatio="none"/>'
+  }
+  if (s.planShape === 'joined') {
+    check(s.divide < s.rw && s.passage + s.opening < s.rd, 'Check divider and passage dimensions.')
+    for (let [y, d] of [
+      [0, s.passage],
+      [s.passage + s.opening, s.rd - s.passage - s.opening],
+    ])
+      a += rect(m + s.divide - s.wallT / 2, m + y, s.wallT, d, '#72857e')
+  }
+  let A = ((s.hour - 12) * Math.PI) / 12 + (['s', 'w', 'n', 'e'].indexOf(s.sun) * Math.PI) / 2
+  for (let o of s.items.filter((o) => o.type === 'Window')) {
+    let x = m + o.x + o.w / 2,
+      y = m + o.y + o.d / 2
+    a += line(x, y, x - Math.sin(A) * 1000, y + Math.cos(A) * 1000, '#f9c85699', 180)
+  }
+  return a
+}
+function comparison(s, P) {
+  if (!s.before) return
+  let b = box('Previous / current arrangement'),
+    g = el('div', '', 'pairplan', b)
+  for (let A of [s.before, s.items])
+    g.insertAdjacentHTML(
+      'beforeend',
+      svg(
+        s.rw,
+        s.rd,
+        '<polygon points="' +
+          P.join(' ') +
+          '" fill="#eeeade"/>' +
+          A.map((o) => rect(o.x, o.y, o.w, o.d, esc(o.color))).join(''),
+      ),
+    )
+}
+function roomStructure(s, P) {
+  let items = [],
+    D = s.rd,
+    H = s.rh,
+    t = s.wallT
+  function extrude(name, p, z, h, color) {
+    let shape = new T.Shape(p.map(([x, y]) => new T.Vector2(x, D - y))),
+      geo = new T.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false }),
+      pos = geo.attributes.position.array
+    items.push({ name, pos, idx: Uint32Array.from(range(pos.length / 3)), at: [0, 0, z], color })
+    geo.dispose()
+  }
+  extrude('Floor', P, -30, 30, s.floor)
+  for (let i = 0; i < P.length; i++) {
+    let [x, y] = P[i],
+      [u, v] = P[(i + 1) % P.length],
+      L = Math.hypot(x - u, y - v)
+    if (!L || (y === D && v === D) || (x === s.rw && u === s.rw)) continue
+    let a = ((v - y) * t) / L,
+      b = ((x - u) * t) / L
+    if (y === 0 && v === 0 && u > x) {
+      let last = x
+      for (let o of s.items
+        .filter((o) => ['Door', 'Window'].includes(o.type) && o.y < 1 && o.x >= x && o.x + o.w <= u)
+        .sort((a, b) => a.x - b.x)) {
+        let z = o.type === 'Window' ? Math.max(0, Math.min(900, H - o.h)) : 0
+        if (o.x > last) items.push(boxItem('Wall', last, D, 0, o.x - last, t, H, s.wall))
+        if (z) items.push(boxItem('Sill', o.x, D, 0, o.w, t, z, s.wall))
+        if (z + o.h < H) items.push(boxItem('Header', o.x, D, z + o.h, o.w, t, H - o.h - z, s.wall))
+        last = o.x + o.w
+      }
+      if (u > last) items.push(boxItem('Wall', last, D, 0, u - last, t, H, s.wall))
+    } else
+      extrude(
+        'Wall',
+        [
+          [x, y],
+          [u, v],
+          [u + a, v + b],
+          [x + a, y + b],
+        ],
+        0,
+        H,
+        s.wall,
+      )
+  }
+  if (s.planShape === 'joined') {
+    let y = D - s.passage - s.opening
+    for (let [b, h] of [
+      [0, y],
+      [D - s.passage, s.passage],
+    ])
+      if (h > 0) items.push(boxItem('Divider', s.divide - t / 2, b, 0, t, h, H, s.wall))
+  }
+  return items
+}
+async function addRoomMesh(o, y, items) {
+  let { pos, idx } = await loadModel(o.customMesh, o.customMeshName),
+    min = [Infinity, Infinity, Infinity],
+    max = min.map((x) => -x)
+  for (let i = 0; i < pos.length; i++) {
+    let j = i % 3
+    min[j] = Math.min(min[j], pos[i])
+    max[j] = Math.max(max[j], pos[i])
+  }
+  let f = (i, j) => (pos[i + j] - min[j]) / Math.max(0.00001, max[j] - min[j])
+  for (let i = 0; i < pos.length; i += 3) {
+    let a = f(i, 0),
+      b = f(i, 1),
+      c = f(i, 2),
+      [u, v] = [
+        [a, b],
+        [1 - b, a],
+        [1 - a, 1 - b],
+        [b, 1 - a],
+      ][o.turn || 0]
+    pos.set([o.x + u * o.w, y + v * o.d, c * o.h], i)
+  }
+  items.push({ name: o.name, pos, idx, color: o.color })
+}
+function cabinetMore(s) {
+  section('Installation & finish')
+  ch('buildGuide', 'Show assembly and drilling plans', true)
+  if (!s.buildGuide) return
+  dim('pinPitch', 'Shelf-pin pitch', 32, 5)
+  dim('pinDia', 'Pin Ø', 5)
+  dim('pinOffset', 'Setback', 37)
+  dim('pinStart', 'First center', 64)
+  dim('stile', 'Face stile', 38.1, 0)
+  dim('rail', 'Face rail', 63.5, 0)
+  dim('trimStock', 'Trim stock', 2438.4)
+  dim('over', 'Wall at top', 3454.4)
+  dim('under', 'Wall at floor', 3454.4)
+  dim('slopeFloor', 'Floor variation', 3.175, 0)
+  dim('crown', 'Crown face', 82.55, 0)
+  num('spring', 'Spring angle °', 38, 1, 89)
+  num('angleWall', 'Wall angle °', 90, 15, 165)
+  num('cover', 'ft² / gallon', 350, 1)
+  count('layers', 'Finish coats', 2, 1, 6)
+  if (s.doors) {
+    dim('cup', 'Hinge cup Ø', 35)
+    dim('setback', 'Cup from edge', 5)
+    dim('hingeY', 'Hinge end inset', 105)
+    count('hinges', 'Hinges / door', 3, 2, 10)
+  }
+}
+function cabinetGuide(s, parts, D) {
+  if (!s.buildGuide) return
+  let B = s.bays,
+    W = s.w * B,
+    H = s.h,
+    T = s.t,
+    a = (s.spring * Math.PI) / 180,
+    q = (s.angleWall * Math.PI) / 360,
+    ft = 304.8,
+    sq = sum(parts.map((p) => 2 * p[1] * p[2])) / ft ** 2,
+    trim = (B + 1) * H + 2 * W + W + 2 * s.d
+  let pins = range(Math.max(0, 1 + (H - 2 * s.pinStart) / s.pinPitch)).map((j) => s.pinStart + j * s.pinPitch)
+  check(
+    pins.length && pins.length <= 300 && s.pinOffset < D / 2 && s.pinDia < s.pinPitch,
+    'Check pin spacing and setback against the side depth.',
+  )
+  let x = (s.over - W) / 2,
+    y = (s.under - W) / 2
+  if (Math.min(x, y) < 0)
+    error('Assembled width exceeds the narrowest measurement by ' + dist(-2 * Math.min(x, y)) + '.')
+  table(
+    'Scribe and level',
+    ['Position', 'Allowance'],
+    [
+      ['Each end at top', dist(x, 4)],
+      ['Each end at floor', dist(y, 4)],
+      ['Shim at low point', dist(s.slopeFloor, 4)],
+      ['Crown projection', dist(Math.sin(a) * s.crown)],
+      ['Crown rise', dist(Math.cos(a) * s.crown)],
+      ['Crown miter · flat', fmt((180 / Math.PI) * Math.atan(Math.sin(a) / Math.tan(q))) + '°'],
+      ['Crown bevel · flat', fmt((180 / Math.PI) * Math.asin(Math.cos(a) * Math.cos(q))) + '°'],
+    ],
+  )
+  table(
+    'Trim & supplies',
+    ['Material', 'Requirement', 'Order basis'],
+    [
+      ['Stiles', B + 1, dist(H) + ' × ' + dist(s.stile)],
+      ['Face rails', B * 2, dist(s.w - 2 * s.stile) + ' × ' + dist(s.rail)],
+      ['Crown', 'Front + 2 returns', dist(W + 2 * s.d)],
+      ['Trim stock · minimum', Math.ceil((trim * 1.1) / s.trimStock), dist(s.trimStock) + ' lengths incl. 10%'],
+      ['Primer', fmt((sq * 1.1) / s.cover, 2) + ' gal', 'Both panel faces + 10%'],
+      ['Paint', fmt((sq * 1.1 * s.layers) / s.cover, 2) + ' gal', s.layers + ' coats'],
+      ['Shelf pins', 4 * B * s.rows, dist(s.pinDia) + ' Ø'],
+      ...(s.doors ? [['Hinges', 2 * B * s.hinges, 'Check overlay and cup depth']] : []),
+    ],
+  )
+  let g = box('Installation sequence')
+  let steps = [
+    ['Level the plinth', 'Check the high point and verify both end gaps before cutting fillers.'],
+    [
+      'Build the bays',
+      'Drill both sides using the same bottom reference. Dry-fit a shelf between the side panels.',
+    ],
+    ['Join and align', 'Check both diagonals and secure the units to suitable wall structure.'],
+    ['Fit the trim', 'Scribe ends individually. Fit rails, then crown. Test compound cuts on offcuts first.'],
+  ]
+  g.innerHTML +=
+    '<div class="pairplan">' +
+    steps
+      .map(
+        ([name, text], i) =>
+          '<div>' +
+          svg(
+            250,
+            146,
+            rect(22, 123, 204, 10, i ? '#c1b28c' : '#db9359') +
+              range(i ? 3 : 0)
+                .map(
+                  (j) =>
+                    rect(30 + j * 62, 14, 60, 109, i === 2 ? '#bed6c6' : '#e6ecdf') +
+                    range(3)
+                      .map((k) => line(30 + j * 62, 41 + k * 27, 90 + j * 62, 41 + k * 27))
+                      .join(''),
+                )
+                .join('') +
+              (i === 3
+                ? rect(20, 5, 212, 12, '#d6985b') +
+                  range(4)
+                    .map((j) => rect(26 + j * 62, 18, 7, 105, '#d6985b'))
+                    .join('')
+                : '') +
+              (i ? line(32, 119, 213, 17, '#cb9558', 2) : line(22, 132, 230, 140, '#917051', 2)),
+          ) +
+          '<b>' +
+          (i + 1) +
+          ' · ' +
+          name +
+          '</b><p>' +
+          text +
+          '</p></div>',
+      )
+      .join('') +
+    '</div>'
+  g.querySelectorAll('svg').forEach((v) => (v.style.cssText = 'width:100%;height:auto'))
+  let pinBox = box('Shelf-pin drilling · from bottom')
+  button(
+    pinBox,
+    'Generate fence jig →',
+    () =>
+      navigate('jig', {
+        unit: s.unit,
+        w: Math.min(8, pins.length) * s.pinPitch,
+        d: s.pinOffset + 20,
+        inset: s.pinOffset,
+        pitch: s.pinPitch,
+        bore: s.pinDia,
+        cols: Math.min(8, pins.length),
+        rows: 1,
+        fence: true,
+      }),
+    'primary',
+  )
+  note(
+    'Side template · two rows at ' +
+      dist(s.pinOffset) +
+      ' from either edge. First pin at ' +
+      dist(s.pinStart) +
+      '. Print at actual size and verify the 50 mm mark. The jig centers start half a pitch from its end.',
+  )
+  drawing(
+    D,
+    H,
+    rect(0, 0, D, H, 'white') +
+      pins
+        .map((z) => [s.pinOffset, D - s.pinOffset].map((x) => circle(x, H - z, s.pinDia / 2, 'none')).join(''))
+        .join(''),
+    true,
+  )
+  if (s.doors) {
+    let w = s.w / 2 - 4,
+      h = H - 4,
+      x = s.setback + s.cup / 2
+    check(x + s.cup / 2 < w && h > 2 * s.hingeY, 'Check hinge position.')
+    let ys = range(s.hinges).map((j) => s.hingeY + (j * (h - 2 * s.hingeY)) / (s.hinges - 1))
+    table(
+      'Door template · mirror for opposite leaf',
+      ['Cup', 'Center from hinged edge', 'From top'],
+      ys.map((y, j) => [j + 1, dist(x), dist(y)]),
+    )
+    drawing(w, h, rect(0, 0, w, h, 'white') + ys.map((y) => circle(x, y, s.cup / 2)).join(''), true)
+  }
+  note(
+    'Overlay doors and face frames need hardware-specific clearances. Confirm the pin pattern, screw locations and trim joints before fabrication. Paint estimate excludes trim and panel edges.',
+  )
+}
+function adjustCuts(s, n, W, D) {
+  let a = s.done
+    .split(/[,;\n]/)
+    .filter((x) => x.trim())
+    .map((x) => parseNum(x) * mult())
+  check(
+    a.length < n && a.every((x) => x > 0) && sum(a) < W,
+    'Enter fewer finished lengths than pieces and keep their total below the span.',
+  )
+  let left = n - a.length,
+    amount = (W - sum(a)) / left
+  let cuts = a.concat(range(left).map(() => amount)),
+    marks = cuts.map((x, i) => sum(cuts.slice(0, i + 1)))
+  stats({ 'Still needed': left, 'New length': dist(amount, 5), 'Nearest tape': frac(amount / inch, D) })
+  drawing(
+    W,
+    W * 0.24,
+    marks
+      .map(
+        (x, i) =>
+          rect(x - cuts[i], 0, cuts[i], W * 0.23, i < a.length ? '#f0b784' : '#9bbda5') +
+          label(x - cuts[i] / 2, W * 0.13, i + 1, W * 0.04),
+      )
+      .join(''),
+  )
+  table(
+    'Orange pieces already cut',
+    ['Piece', 'Length', 'Tape cut', 'End mark'],
+    cuts.map((x, i) => [
+      i + 1,
+      dist(x, 5),
+      frac((Math.round((marks[i] / inch) * D) - Math.round(((marks[i - 1] || 0) / inch) * D)) / D, D),
+      dist(marks[i], 4),
+    ]),
+  )
+}
+
 async function launch(id, s = {}, name = '') {
   clearTimeout(timer)
   revision++
@@ -3821,7 +6000,7 @@ async function launch(id, s = {}, name = '') {
   busy('')
   window.scrollTo(0, 0)
   let showProjects = id === 'projects'
-  tool = catalog.find((t) => t[0] === id && !t[5]) || catalog[0]
+  tool = catalog.find((t) => t[0] === id && !t[5]) || catalog.find((t) => t[0] === 'forge')
   app = tool[0]
   state = s
   projectName = name
@@ -3843,7 +6022,8 @@ async function launch(id, s = {}, name = '') {
         : ['vocal', 'rhythm'].includes(app)
           ? musicPage
           : utilitiesPage
-  fn()
+  if (newApps[app]) newApps[app]()
+  else fn()
   controls()
   update(true)
   if (showProjects) projects()
@@ -3853,5 +6033,6 @@ $('#open').onclick = projects
 $('#save').onclick = save
 $('#jump').onclick = () => side.scrollIntoView()
 $('.brand').insertAdjacentHTML('afterbegin', mark)
-onhashchange = () => launch(location.hash.slice(1))
-launch(location.hash.slice(1))
+shell()
+onhashchange = () => resume(location.hash.slice(1))
+resume(location.hash.slice(1))

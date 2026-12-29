@@ -1,15 +1,36 @@
 # Studio Shelf · GitHub Pages edition
 
-This distribution opens with a searchable collection of 24 tools. Three existing applications are included unchanged from the public home repository snapshot. The new work runs on the client. No account, server code, environment variables or API keys are required for the website.
+This distribution opens with a searchable collection of 41 tools. The three original applications keep their own controls and export formats. The new work runs on the client. No account, server code, environment variables or API keys are required for the website.
 
-## Install on bftsystems/home
+## Version 3 · start here
 
-1. Extract the archive on your computer. Keep a backup of your current home page or use a Git branch.
-2. In the root of your Pages publishing folder, replace the home page with the supplied `index.html`. Add the entire `workshop` directory and the `apps/formcast` directory. Keep your existing `apps/partwright`, `apps/story-lantern` and `apps/cylindrical-lithophane` folders. The three copies in this distribution also allow a fresh installation. If those folders have changed since the snapshot, favor your newer copies.
-3. Commit the extracted files to the branch that serves your site. Keep the previous root scripts and any custom-domain settings. The new page uses relative paths. The Windows AI package stays on the PC.
-4. After the Pages deployment, open [Studio Shelf](https://bftsystems.github.io/home/) and try [Forge Studio](https://bftsystems.github.io/home/workshop/index.html#forge) and [Formcast](https://bftsystems.github.io/home/apps/formcast/). If the old page persists, refresh the browser cache.
+Open [Figure Studio](https://bftsystems.github.io/StudioShelf/apps/formcast/figures.html) for the quickest browser test. See the [Windows setup guide](https://github.com/bftsystems/StudioShelf/blob/main/docs/WINDOWS-AI.md) for local generation. The archivist is an example render created separately with an image generator. Split the four views, verify each angle, enter the height and choose **Build in Formcast**. This replaces the active set, so save previous work first.
 
-For a local preview, run the following command in the extracted website folder and open [the local website](http://127.0.0.1:8123/). Windows users can substitute `py` for `python`. Double-clicking the HTML from disk blocks some workers, fonts and file requests.
+### From description to print
+
+1. Use the Windows AI companion on a compatible NVIDIA PC for text-to-image and generative 3D. In its Figure Studio, describe one figure including the pose, facial expression, costume and proportions. Start with a simple single front view or try a four-view sheet. Every generation uses the selected checkpoint. No API key is needed.
+2. On the public site, **Open in Windows AI** passes the brief to the companion on the same computer via a URL fragment. It does not start software or run a job automatically. On a phone, save the brief and open that JSON file on the PC instead. You can also import images made elsewhere.
+3. Review the board. A generated sheet can repeat the front, lose a prop, or change the pose. Move the column dividers, reassign incorrect angles and choose Skip for inconsistent panels. Retain a front view. Save useful renders before generating again.
+4. After building, open Cutouts and correct any missing material. The browser preview intersects outlines or inflates a single image. Optional **Estimate AI depth** downloads and verifies [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) once, about 27 MB. Images stay on the device. The depth maps contribute surface detail but infer hidden shapes poorly. Studio → Save .formcast embeds the maps.
+5. In Formcast AI, use **Generate with AI** for a sculpted candidate. Try several seeds and inspect the views. A high silhouette score measures outline agreement only. The brush replaces a region from a second candidate at the same resolution. It acts on the front projection through the chosen depth.
+6. Check size, supports, foot contact and thin areas. Use Print Prep to add a base, inspect walls and prepare parts. Inspect the sliced layers and test-print a small version. STL carries triangle geometry only. Color in a reference will not appear in an STL.
+
+### Other ways to build
+
+- **Studio Shelf Assistant** parses common drawer sizes and tools. The initial example makes three trays for six screwdrivers, two pairs of pliers and a meter. Check sample footprints against your actual tools. Adjust the rows to include other objects. All STL packages the parts and Quote all counts the full set. Single-part exports use the selected part.
+- **Forge Studio** includes helical fasteners, flanged hardware, electronics cases, a gear rack, hinge, pulley, calibration set and [42 mm grid bins](https://gridfinity.xyz/specification/). Double-click a flat, axis-aligned face in WebGL to place a boss or pocket. Coordinates use the minimum corner. Select features in the sidebar to edit, suppress or remove them. Set the blank's corner radius and chamfer before adding features. Imported STL tools must be closed solids. Separate or disjoint pieces may appear as multiple shells. Confirm clearances with a test print.
+- **PartClone** mirrors a traced half. **ToolNest** cuts negative pockets from a calibrated photograph. Both assume a flat reference plane. **JigSmith**, **MountMate**, **CableCraft** and **PanelForge** export printable solids. Check the 50 mm bar on every full-scale PDF. **PuzzleForge** splits a height map into interlocking relief pieces. **Gearbox Studio** exports a gear pair with a pitch-circle diagram. **Filament Manager** saves a weighed spool inventory and consumption log.
+- **FloorScan** traces and scales a plan. **Roomwright** supports irregular outlines, two connected rooms, imported furniture, door zones and layout comparisons. The planner uses a sampled search with a user-selected objective. Sun direction, walking clearance and **FitCheck** are approximations. The cutaway omits two exterior wall directions for visibility. **Acoustic Studio** calculates ideal axial modes and first reflection points. **ShelfStyler** uses scaled display blocks.
+- **CabinetCraft** adds frame and finish estimates, pin and hinge templates, a printable jig and assembly diagrams. **MeasureMate** accepts completed spacer cuts. **CutSmart** compares alternative sheet and board sizes. Allow for real stock, waste, clamping, hardware and changing wall dimensions.
+- **PrintDoctor** shows photo contrast edges and checks symptoms and flow. The Windows companion can optionally consult a locally installed Ollama model for image review, floor boundaries or drawer dimensions. These suggestions need manual confirmation.
+
+### Working locally
+
+Workshop autosaves one draft per tool on the current origin. Use named copies and downloaded project backups before switching devices or clearing storage. Ctrl or Command with S saves. Z and Shift Z with the same modifier undo and redo outside text fields. Press ? for the guide. For phone edits, choose **Pin preview**. The three original stand-alone applications retain their separate controls. On supported browsers install the site from the browser menu after the first online load. External imagery, new model downloads and GPU services still require their respective connections.
+
+## Run a local preview
+
+Serve the website folder over HTTP. Windows users can substitute `py` for `python`. Open [the local catalog](http://127.0.0.1:8123/). Opening HTML files directly from disk can block workers, fonts and file requests. See [the main README](README.md) for GitHub Pages deployment.
 
 ```sh
 python -m http.server 8123 --bind 127.0.0.1
@@ -27,6 +48,23 @@ python -m http.server 8123 --bind 127.0.0.1
 
 | Tool | What to do |
 | --- | --- |
+| Figure Studio | Describe a figure or import a render. Split and label views before passing them to Formcast. |
+| Studio Shelf Assistant | Describe a drawer and its contents. Confirm the dimensions before generating an organizer. |
+| PartClone | Trace a flat part, mirror a broken side and check the replacement against a known length. |
+| JigSmith | Set edge distances and hole spacing for drill templates and shelf pin guides. |
+| FitCheck | Compare door, hallway and stair clearances in different orientations. Leave a handling margin. |
+| ToolNest | Trace tools on a calibrated sheet and generate recessed pockets in a tray. |
+| CutSmart | Compare stock sizes, prices and layouts with a realistic saw kerf. |
+| MountMate | Lay out a mounting plate and print a hole pattern at actual size. |
+| PrintDoctor | Compare a failure photo and reported symptoms. Try one correction at a time. |
+| FloorScan | Calibrate a plan or photo and trace its boundary for Roomwright. |
+| ShelfStyler | Use book, figure and frame dimensions to plan a display shelf. |
+| CableCraft | Enter cable sizes and spacing to generate a bank of clips with mounting tabs. |
+| Acoustic Studio | Compare speaker and listening positions, estimated modes and early reflections. |
+| PanelForge | Position switches, gauges and controls on a simulator faceplate. |
+| Gearbox Studio | Match gear pairs, review ratios and export the wheels. Check backlash with a test print. |
+| PuzzleForge | Turn an image into interlocking relief tiles and inspect the fit. |
+| Filament Manager | Track spools, log usage and compare remaining mass with a slicer estimate. |
 | Formcast | Build from an isolated silhouette, a turned profile, a relief, standard side views or an evenly spaced orbit. Save masks, inspect projections and transfer an STL to Print Prep. See the guide in the app folder. |
 | Forge Studio | Generate bins, lids, spacers, knobs, adapters, brackets, bookends, gears, clips, enclosures, drill plates, stencils and blanks. A radial gap is applied on both sides. Hole and fit coupons include four sizes. Gears use sampled 20° involutes. |
 | Print Prep | Read STL, 3MF, OBJ, binary glTF and triangulated PLY. Choose the original measured axis, compare six orientations, simplify, voxelize, hollow, add a through drain, base, lettering or a socket and divide an oversized body into tiles. Use a custom bed for brim margins. |

@@ -2,9 +2,24 @@
 
 A static photo-to-mesh tool for Studio Shelf. Photos, masks, geometry and exports stay in the browser. There is no server, build step, account or API key. Refreshing the page clears your working session.
 
-## Install
+## Get started
 
-Use the website distribution instructions in STUDIO-SHELF.md. Keep the web app under apps/formcast and place workshop beside apps. Serve it via localhost or GitHub Pages so cross-tool handoffs work.
+[Open Formcast](https://bftsystems.github.io/StudioShelf/apps/formcast/) · [Open Figure Studio](https://bftsystems.github.io/StudioShelf/apps/formcast/figures.html) · [Download the Windows companion](https://bftsystems.github.io/StudioShelf/downloads/) · [Windows setup](../../docs/WINDOWS-AI.md)
+
+For self-hosting, follow the [repository guide](../../README.md). Serve the site over HTTP with the workshop and apps folders on the same origin so handoffs work.
+
+## Version 3 · start here
+
+Open Figure Studio for the quickest end-to-end test. The archivist is an example render created separately with an image generator. Split the four views, verify each angle, enter the height and choose **Build in Formcast**. This replaces the active set, so save previous work first.
+
+### From description to print
+
+1. Use the Windows AI companion on a compatible NVIDIA PC for text-to-image and generative 3D. In its Figure Studio, describe one figure including the pose, facial expression, costume and proportions. Start with a simple single front view or try a four-view sheet. Every generation uses the selected checkpoint. No API key is needed.
+2. On the public site, **Open in Windows AI** passes the brief to the companion on the same computer via a URL fragment. It does not start software or run a job automatically. On a phone, save the brief and open that JSON file on the PC instead. You can also import images made elsewhere.
+3. Review the board. A generated sheet can repeat the front, lose a prop, or change the pose. Move the column dividers, reassign incorrect angles and choose Skip for inconsistent panels. Retain a front view. Save useful renders before generating again.
+4. After building, open Cutouts and correct any missing material. The browser preview intersects outlines or inflates a single image. Optional **Estimate AI depth** downloads and verifies [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) once, about 27 MB. Images stay on the device. The depth maps contribute surface detail but infer hidden shapes poorly. Studio → Save .formcast embeds the maps.
+5. In Formcast AI, use **Generate with AI** for a sculpted candidate. Try several seeds and inspect the views. A high silhouette score measures outline agreement only. The brush replaces a region from a second candidate at the same resolution. It acts on the front projection through the chosen depth.
+6. Check size, supports, foot contact and thin areas. Use Print Prep to add a base, inspect walls and prepare parts. Inspect the sliced layers and test-print a small version. STL carries triangle geometry only. Color in a reference will not appear in an STL.
 
 ## Studio controls
 
@@ -46,7 +61,7 @@ Single-image modes always use the first photo. For a part with square corners, t
 4. Choose STL, 3MF or OBJ with the arrow next to Export, then press Export. The 3MF file declares millimeters. Import STL and OBJ using millimeters. Exports are geometry only.
 5. Inspect layers in your slicer, particularly first-layer contact, thin regions, bridges and supports. Measure critical fits and make a small test print first.
 
-This is silhouette reconstruction. AI is used only to separate the subject from the background. A single photograph cannot reveal a true back surface. Invisible recesses, painted details and exact internal geometry are not determined by a few silhouettes. A watertight edge check cannot guarantee printability, prevent every self-intersection or establish dimensional fit.
+The browser starts with silhouette reconstruction. Optional AI cutouts separate the subject, and optional relative depth estimates add surface detail. The Windows companion supplies text-to-image and generative 3D. A single photograph cannot reveal a true back surface. Invisible recesses, painted details and exact internal geometry are not determined by a few silhouettes. A watertight edge check cannot guarantee printability, prevent every self-intersection or establish dimensional fit.
 
 ## Files
 
@@ -60,4 +75,4 @@ Full credits and third-party license notices are in **About → Credits and lice
 
 ## Validation
 
-The six supplied views produced a 190,220-triangle model in the browser test. The project round trip, inspector and Print Prep handoff were exercised. The resulting STL passed mesh checks and software slicing. No physical print was performed.
+The browser tests covered project save and reopen, view assignment, real relative-depth inference, mesh export and the handoff to Print Prep. The six-view example and a four-view figure were checked for closed geometry. These checks do not measure resemblance to a real object. See [the release notes](../../docs/RELEASE-NOTES.md) for test scope and outstanding hardware checks.

@@ -70,7 +70,295 @@ function plate(w, d, h, r = 0) {
         .translate([r, r, 0])
     : block(0, 0, 0, w, d, h)
 }
+function hardware(s) {
+  let { shape: k, w, d, h, t, gap: g, bore: b } = s,
+    r = b / 2 + g
+  let ring = (a, z = 0, H = h, R = r) => cyl(0, 0, z, a, H).subtract(cyl(0, 0, z - 1, R, H + 2))
+  if (k === 'fastener') {
+    let p = s.pitch,
+      a = b / 2,
+      l = s.length,
+      core = a - 0.56 * p
+    requireOK(
+      core > 0.5 && l / p < 65 && s.hex > b + 2 * g + 1,
+      'Check thread pitch, head size and length. Limit 65 turns.',
+    )
+    function thread(H, pad) {
+      let R = core + pad,
+        outline = seq(96).map((i) => {
+          let u = i / 96,
+            r = R + 0.56 * p * Math.max(0, Math.min(1, (0.48 - Math.abs(u - 0.5)) * 2.7))
+          return [r * Math.cos(u * TAU), r * Math.sin(u * TAU)]
+        })
+      return new C([outline]).extrude(H, Math.ceil((H / p) * 36), (H / p) * 360)
+    }
+    let hex = (H) => cyl(0, 0, 0, s.hex / Math.sqrt(3), H, s.hex / Math.sqrt(3), 6)
+    put('Nut', hex(h).subtract(thread(h + 2 * p, g).translate([0, 0, -p])))
+    put('Washer', ring(s.hex * 0.61, 0, Math.min(h / 2, 2)))
+    details.push('Printable helical profile, not an ISO thread gauge. Print a test nut and check engagement.')
+    return hex(h).add(thread(l, 0).translate([0, 0, h]))
+  }
+  if (k === 'gridbin') {
+    let W = s.cols * 42 - 0.5,
+      D = s.rows * 42 - 0.5,
+      H = s.levels * 7,
+      feet = []
+    let at = (a, z, r) => plate(a, a, 0.02, r).translate([-a / 2, -a / 2, z])
+    for (let i of seq(s.cols))
+      for (let j of seq(s.rows))
+        feet.push(
+          union([
+            M.hull([at(35.6, 0, 0.8), at(37.2, 0.78, 1.6)]),
+            at(37.2, 0.78, 1.6)
+              .scale([1, 1, 92])
+              .translate([0, 0, -0.78 * 91]),
+            M.hull([at(37.2, 2.58, 1.6), at(41.5, 4.74, 3.75)]),
+          ]).translate([20.75 + i * 42, 20.75 + j * 42, 0]),
+        )
+    let tray = plate(W, D, H - 4.75, 3.75)
+      .translate([0, 0, 4.75])
+      .subtract(plate(W - 2 * t, D - 2 * t, H, 2).translate([t, t, 4.75 + t]))
+    if (s.rim) {
+      let lip = plate(W, D, 3.9, 3.75).subtract(plate(W - 2.4, D - 2.4, 6, 2.55).translate([1.2, 1.2, -1]))
+      tray = tray.add(lip.translate([0, 0, H - 0.1]))
+    }
+    details.push(
+      '42 mm pitch with 4.75 mm feet. Test one cell against your baseplate. Optional raised rim is a retaining edge.',
+    )
+    return tray.add(union(feet))
+  }
+  if (k === 'handle') {
+    requireOK(w > 3 * t && h > t && Math.min(d, t) > 2 * r)
+    return cut(
+      block(0, 0, 0, w, d, h).subtract(block(t, -1, -1, w - 2 * t, d + 2, h - t + 1)),
+      [t / 2, w - t / 2].map((x) => cyl(x, d / 2, -1, r, h - t / 2)),
+    )
+  }
+  if (k === 'sand')
+    return plate(w, d, h, s.rad)
+      .subtract(block(t, -1, t, w - 2 * t, d + 2, h))
+      .add(block(0, 0, h - t, w, d, t))
+  if (k === 'bushing' || k === 'grommet' || k === 'bearing') {
+    requireOK(r < w / 2 && t < h)
+    let q = ring(w / 2)
+    q = q.add(ring(w / 2 + s.lip, 0, t, k === 'bearing' ? Math.max(0.5, r - 2) : r))
+    return k === 'grommet' ? q.add(ring(w / 2 + s.lip, h - t, t)) : q
+  }
+  if (k === 'foot' || k === 'insert') {
+    requireOK(w / 2 > r && h > t)
+    return cyl(0, 0, 0, w / 2, h).subtract(cyl(0, 0, t, r, h))
+  }
+  if (k === 'pulley') {
+    requireOK(h > 2 * t && w / 2 - t > r)
+    return union([ring(w / 2 - t), ring(w / 2, 0, t), ring(w / 2, h - t, t)])
+  }
+  if (k === 'rack') {
+    let p = Math.PI * s.module,
+      H = 2.25 * s.module,
+      y = t - 0.02,
+      q = (H * Math.tan(Math.PI / 9)) / 2
+    return block(0, 0, 0, p * s.teeth, t, h).add(
+      union(
+        seq(s.teeth).map((i) => {
+          let x = (i + 0.5) * p
+          return new C([
+            [
+              [x - p / 4 - q, y],
+              [x + p / 4 + q, y],
+              [x + p / 4 - q, y + H],
+              [x - p / 4 + q, y + H],
+            ],
+          ]).extrude(h)
+        }),
+      ),
+    )
+  }
+  if (k === 'hinge') {
+    let R = r + t,
+      L = h / 3
+    requireOK(L > g * 2 && w > R * 2)
+    function leaf(i) {
+      let m = block(R + g, -R, 0, w - R - g, t, h)
+      for (let j = i; j < 3; j += 2) {
+        let z = j * L + g / 2,
+          H = L - g
+        m = m.add(
+          cyl(0, 0, z, R, H)
+            .add(block(0, -R, z, w, t, H))
+            .subtract(cyl(0, 0, z - 1, r, H + 2)),
+        )
+      }
+      return m
+    }
+    put('Opposite leaf', leaf(1).mirror([1, 0, 0]))
+    put('Hinge pin', cyl(0, 0, 0, b / 2, h))
+    return leaf(0)
+  }
+  if (k === 'calibrate') {
+    put('20 mm cube', block(0, 0, 0, 20, 20, 20))
+    return cut(
+      block(0, 0, 0, 75, 20, 5),
+      [3, 4, 5, 6, 8, 10].map((v, i) => cyl(7 + 12 * i, 10, -1, v / 2, 7)),
+    )
+  }
+  throw Error('Choose a supported design.')
+}
+function edits(m, s) {
+  for (let o of s.ops || []) {
+    m = center(m)
+    let size = bounds(m),
+      [w, d, h] = size
+    if (o.off) continue
+    if (o.kind === 'mirror') m = m.mirror([1, 0, 0])
+    else if (o.kind === 'copy') m = m.add(m.translate([w + o.depth, 0, 0]))
+    else if (o.kind === 'join' || o.kind === 'subtract') {
+      let tool = center(toMesh(o.raw.pos, o.raw.idx)).translate(o.at)
+      m = o.kind === 'join' ? m.add(tool) : m.subtract(tool)
+    } else {
+      let a = +o.axis,
+        sign = o.sign,
+        j = (a + 1) % 3,
+        k = (a + 2) % 3,
+        point = o.at.slice(),
+        R = o.dia / 2,
+        l = o.depth,
+        cutting = ['hole', 'pocket'].includes(o.kind)
+      if (o.lock === 'center') {
+        point[j] = size[j] / 2
+        point[k] = size[k] / 2
+      }
+      if (o.lock === 'axis') point[j] = size[j] / 2
+      let axis = [
+        [0, 90 * sign, 0],
+        [-90 * sign, 0, 0],
+        [sign === 1 ? 0 : 180, 0, 0],
+      ][a]
+      let q =
+        o.kind === 'pad' || o.kind === 'pocket'
+          ? plate(o.dia, o.span, l + 0.04, Math.min(o.fillet || 0, R)).translate([-R, -o.span / 2, 0])
+          : cyl(0, 0, 0, R, l + 0.04)
+      q = q
+        .translate([0, 0, cutting ? -l : -0.04])
+        .rotate(axis)
+        .translate(point)
+      m = cutting ? m.subtract(q) : m.add(q)
+    }
+    requireOK(!m.isEmpty(), 'An operation removed the body. Edit or suppress it.')
+  }
+  return m
+}
+function maker(s) {
+  let { w, d, h, t, bore: b, gap: g } = s
+  if (s.kind === 'assistant') {
+    let kit = s.kit.map((o, i) => {
+      let m = forge({
+        ...s,
+        shape: 'bin',
+        test: false,
+        lid: false,
+        w: o.w,
+        d: o.d,
+        h: o.h,
+        cols: o.cols,
+        rows: o.rows,
+        rad: 3,
+      })
+      if (i) put(o.name, m)
+      return m
+    })
+    details.push('Body is ' + s.kit[0].name + '. Print each listed module once.')
+    return kit[0]
+  }
+  if (s.kind === 'gearbox') {
+    let a = forge({ ...s, shape: 'gear' })
+    put('Driven gear', forge({ ...s, shape: 'gear', teeth: s.driven }))
+    return a
+  }
+  if (s.kind === 'cable') {
+    let p = b + 2 * t + g * 2 + 1,
+      width = s.n * p + 2 * s.ear
+    let body = block(0, 0, 0, width, t, h)
+    for (let i of seq(s.n))
+      body = body.add(
+        forge({ ...s, shape: 'clip', test: false }).translate([s.ear + (i + 0.5) * p, b / 2 + g + t, 0]),
+      )
+    return cut(
+      body,
+      [s.ear / 2, width - s.ear / 2].map((x) =>
+        cyl(0, 0, -1, s.screw / 2, t + 2)
+          .rotate([-90, 0, 0])
+          .translate([x, 0, h / 2]),
+      ),
+    )
+  }
+  if (s.kind === 'puzzle') {
+    let solid = field(s),
+      X = w / s.cols,
+      Y = d / s.rows,
+      r = Math.min(X, Y) * 0.145,
+      first
+    requireOK(r > g * 3, 'Choose larger pieces or reduce the gap.')
+    for (let i of seq(s.cols))
+      for (let j of seq(s.rows)) {
+        let x = i * X,
+          y = j * Y,
+          c = C.square([X, Y]).translate([x, y])
+        for (let [ax, ay, dx, dy, dir] of [
+          [i, j, -1, 0, -1],
+          [i + 1, j, 1, 0, 1],
+          [i, j, 0, -1, -1],
+          [i, j + 1, 0, 1, 1],
+        ]) {
+          if ((dx && (ax === 0 || ax === s.cols)) || (dy && (ay === 0 || ay === s.rows))) continue
+          let turn = (ax + ay) % 2 ? 1 : -1,
+            u = x + (X * (1 + dx)) / 2 + Math.abs(dx) * turn * r * 0.62,
+            v = y + (Y * (1 + dy)) / 2 + Math.abs(dy) * turn * r * 0.62
+          let tab = C.circle(r, 40).translate([u, v])
+          c = turn === dir ? c.add(tab) : c.subtract(tab)
+        }
+        let piece = solid.intersect(c.offset(-g / 2, 'Round').extrude(s.base + h + 1))
+        if (!first) first = piece
+        else put('Column ' + (i + 1) + ' row ' + (j + 1), piece)
+      }
+    details.push(
+      'Body is column 1, row 1. Origin at lower left. Pieces use a shared edge with half the fit gap removed per side.',
+    )
+    return first
+  }
+  let body = plate(w, d, h, s.rad || 0)
+  if (s.kind === 'jig' && s.fence) body = body.add(block(0, -t, 0, w, t, h + s.drop))
+  for (let [x, y, a, q] of s.holes) {
+    let u = a / 2,
+      v = q ? q / 2 : u
+    requireOK(
+      x > u && x < w - u && y > v && y < d - v,
+      'A cutout reaches the edge. Increase the plate or move its center.',
+    )
+    body = body.subtract(q ? block(x - u, d - y - v, -1, a, q, h + 2) : cyl(x, d - y, -1, u, h + 2))
+  }
+  return body
+}
+
 function forge(s) {
+  if (
+    [
+      'fastener',
+      'handle',
+      'gridbin',
+      'sand',
+      'bushing',
+      'grommet',
+      'foot',
+      'insert',
+      'pulley',
+      'rack',
+      'hinge',
+      'bearing',
+      'calibrate',
+    ].includes(s.shape)
+  )
+    return hardware(s)
+
   let { shape: k, w, d, h, t, bore: b, gap: g, rows: R, cols: L } = s,
     body,
     voids = []
@@ -169,6 +457,14 @@ function forge(s) {
     }
   } else if (k === 'grid' || k === 'blank') {
     body = plate(w, d, h, s.rad)
+    if (k === 'blank' && s.chamfer) {
+      let a = s.chamfer
+      requireOK(2 * a < Math.min(w, d, h))
+      body = M.hull([
+        plate(w, d, h - 2 * a, s.rad).translate([0, 0, a]),
+        plate(w - 2 * a, d - 2 * a, h, Math.max(0, s.rad - a)).translate([a, a, 0]),
+      ])
+    }
     if (k === 'grid') {
       let px = L === 1 ? 0 : s.px,
         py = R === 1 ? 0 : s.py
@@ -660,17 +956,21 @@ onmessage = async ({ data: s }) => {
     let mod = await Module({ locateFile: () => new URL('v/manifold.wasm', self.location.href).href })
     mod.setup()
     ;({ Manifold: M, CrossSection: C, Mesh } = mod)
-    let m = {
-      forge,
-      prep,
-      mold,
-      pattern,
-      terrain: field,
-      relief: field,
-      trace: imageSolid,
-      line: imageSolid,
-      shadow: imageSolid,
-    }[s.kind](s)
+    let m = (
+      {
+        forge,
+        prep,
+        mold,
+        pattern,
+        terrain: field,
+        relief: field,
+        trace: imageSolid,
+        line: imageSolid,
+        shadow: imageSolid,
+      }[s.kind] || maker
+    )(s)
+    if (s.ops?.length) m = edits(m, s)
+    if (s.compensate) m = m.scale([s.compX, s.compY, s.compZ].map((n) => 20 / n))
     requireOK(m && !m.isEmpty() && m.volume() > 0.00001, 'No usable material remains. Check the dimensions.')
     if (s.kind === 'shadow')
       details.push('Print one spacer for each gap, and one copy of every layer and sleeve.')

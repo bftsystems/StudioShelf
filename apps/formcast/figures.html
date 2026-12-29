@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="manifest" href="../../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../../workshop/mark192.png" />
+    <script defer src="../../register.js"></script>
+    <title>Figure Studio · Formcast</title>
+    <link rel="stylesheet" href="figures.css" />
+  </head>
+  <body>
+    <header>
+      <a href="./index.html">← Formcast</a><b><i></i> Figure Studio</b><button id="theme">Light / dark</button>
+    </header>
+    <main>
+      <form id="form">
+        <small>01 &nbsp; / &nbsp; ART DIRECTION</small>
+        <h1>Design a figure</h1>
+        <label
+          >Character &amp; story<textarea
+            rows="3"
+            id="subject"
+            maxlength="850"
+            placeholder="Name or describe an original character, including distinctive details"
+          ></textarea>
+        </label>
+        <div class="pair">
+          <label>Pose &amp; gesture<textarea id="pose" maxlength="250" rows="3"></textarea></label
+          ><label>Expression &amp; mood<textarea id="mood" maxlength="240" rows="3"></textarea></label>
+        </div>
+        <label>Clothing, hair &amp; accessories<textarea id="look" rows="2" maxlength="500"></textarea></label>
+        <label>Build &amp; proportions<input id="body" maxlength="200" /></label>
+        <div class="pair">
+          <label
+            >Finish<select id="style">
+              <option>Painted anime resin</option>
+              <option>Unpainted grey clay</option>
+              <option>Chibi vinyl toy</option>
+              <option>Realistic scale miniature</option>
+              <option>Faceted low poly</option>
+            </select></label
+          >
+          <label
+            >Composition<select id="views">
+              <option value="1">Single front</option>
+              <option value="4">Four-view sheet</option>
+            </select></label
+          >
+        </div>
+        <details>
+          <summary>Seed, exclusions &amp; quality</summary>
+          <div class="pair">
+            <label>Seed<input id="seed" type="number" min="0" max="4294967295" step="1" required /></label
+            ><label
+              >Quality<select id="quality">
+                <option>Adaptive</option>
+                <option>Draft</option>
+                <option>Fine</option>
+              </select></label
+            >
+          </div>
+          <label>Leave out<textarea rows="3" id="negative" maxlength="600"></textarea></label>
+          <label
+            >Variations<select id="count">
+              <option>1</option>
+              <option>2</option>
+              <option>4</option>
+            </select></label
+          >
+        </details>
+        <div id="gpu" hidden>
+          <label>SDXL checkpoint<select id="model"></select></label>
+        </div>
+        <p id="device"></p>
+        <p><a href="../../downloads/" target="_blank" rel="noopener" style="text-decoration:underline;text-underline-offset:3px">Download Formcast AI for Windows · Setup guide ↗</a></p>
+        <button class="main" id="run" type="submit">Open in Windows AI ↗</button>
+        <button id="stop" type="button" hidden>Stop queue</button>
+        <p id="message" role="status"></p>
+        <div class="row">
+          <button id="copy" type="button">Copy prompt</button><button id="random" type="button">New seed</button
+          ><button id="save" type="button">Save brief</button
+          ><button id="load" type="button">Open brief</button>
+        </div>
+        <details>
+          <summary>How generation works</summary>
+          <p>
+            For local generation on an NVIDIA PC, install Formcast AI v3 in ComfyUI Portable, run
+            Install-Figure-Model.cmd and start Formcast. A licensed SDXL illustration checkpoint can also go in
+            Formcast-AI/models. Restart after adding weights. The browser version prepares the brief and accepts
+            completed renders. No key is required.
+          </p>
+          <p>
+            Single front is the most dependable starting point. A sheet asks the model for four rotations in one
+            image. It may repeat angles or change the costume. Discard mismatched views. Short prompts with
+            clear physical details work best. A character name alone may be unfamiliar to a model.
+          </p>
+        </details>
+      </form>
+      <section>
+        <div class="top">
+          <div>
+            <small>02 &nbsp; / &nbsp; REFERENCE BOARD</small>
+            <h2 id="board">The archivist <em>Example</em></h2>
+          </div>
+          <div class="row"><button id="sample">Example</button><button id="upload">Import render</button></div>
+        </div>
+        <div id="gallery"></div>
+        <div id="art"><canvas id="sheet"></canvas></div>
+        <div class="row">
+          <label
+            >Split image<select id="split">
+              <option value="1">Single</option>
+              <option value="2">Two columns</option>
+              <option value="3">Three columns</option>
+              <option value="4" selected>Four columns</option>
+              <option value="22">2 × 2</option>
+              <option value="23">3 × 2</option>
+            </select></label
+          >
+          <div id="cuts"></div>
+          <button id="download">Save PNG</button>
+        </div>
+        <div class="top">
+          <div>
+            <small>03 &nbsp; / &nbsp; CHECK THE ANGLES</small>
+            <h2>Keep consistent views</h2>
+          </div>
+        </div>
+        <div id="tiles"></div>
+        <p>
+          Check the hair, hands, costume and feet. Each angle must be unique. Use Skip for any mismatched panel.
+          Formcast opens with these cutouts ready to edit.
+        </p>
+        <div class="row">
+          <label>Target height · mm<input type="number" id="height" value="140" min="10" max="1500" /></label
+          ><button id="send" class="main">Build in Formcast →</button>
+        </div>
+        <p id="transfer" role="alert"></p>
+        <details>
+          <summary>Assembled prompt</summary>
+          <p id="prompt"></p>
+        </details>
+      </section>
+    </main>
+    <script src="figures.js"></script>
+  </body>
+</html>

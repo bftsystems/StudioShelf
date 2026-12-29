@@ -1,0 +1,12 @@
+const fs = require('node:fs')
+const path = require('node:path')
+const {createHash} = require('node:crypto')
+const manifest = fs.readFileSync(path.join(__dirname, 'package.js'), 'utf8')
+const bundle = JSON.parse(manifest.slice(manifest.indexOf('{')))
+const file = Buffer.concat(bundle.files.map(name => {
+  if (!/^formcast-[a-f0-9]{14}\.bin$/.test(name)) throw new Error('Unexpected package filename')
+  return fs.readFileSync(path.join(__dirname, name))
+}))
+if (createHash('sha256').update(file).digest('hex') !== bundle.sha256) throw new Error('Archive verification failed')
+fs.writeFileSync('Formcast-AI-Windows-v3.zip', file, {flag: 'wx'})
+console.log('Saved Formcast-AI-Windows-v3.zip')

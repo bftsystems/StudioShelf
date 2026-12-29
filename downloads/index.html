@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Formcast AI for Windows · Studio Shelf</title>
+  <link rel="stylesheet" href="../workshop/ui.css">
+  <style>
+    main.wrap{max-width:960px;padding:clamp(28px,6vw,74px) 0}
+    h1{margin:12px 0 20px}
+    h2{font:30px DM;margin:0 0 18px}
+    p,li{line-height:1.65;font-size:16px;max-width:64ch}
+    ol{padding-left:21px}li{padding-left:7px;margin-bottom:11px}
+    a:not(.brand,.btn){text-decoration:underline;text-underline-offset:3px}
+    .box{padding:clamp(18px,4vw,36px);border:1px solid var(--bd);background:var(--paper);border-radius:18px;margin:24px 0}
+    .links{display:flex;align-items:center;flex-wrap:wrap;gap:18px;margin-top:24px}
+    #get{background:#235340;color:white;padding:13px 20px;font-size:16px;min-height:47px}
+    #get[disabled]{opacity:.7;cursor:progress}
+    #status{font-size:14px;color:var(--muted);margin-top:12px}
+    summary{cursor:pointer}
+    code{overflow-wrap:anywhere;font-size:14px}
+    .mono{font-size:12px;letter-spacing:.08em}
+    progress{width:min(100%,400px);accent-color:#235340;margin-top:12px}
+    details{margin-top:24px;line-height:1.7}
+    header .wrap{justify-content:space-between}
+  </style>
+</head>
+<body class="home">
+  <header><div class="wrap"><a class="brand" href="../">Studio Shelf</a><a class="btn" href="../apps/formcast/figures.html">Figure Studio</a></div></header>
+  <main class="wrap">
+    <span class="mono">WINDOWS &nbsp; / &nbsp; NVIDIA GPU &nbsp; / &nbsp; V3</span>
+    <h1>Formcast AI</h1>
+    <p>Turn a description into reference images, then build a 3D shape on your own PC. You can also start with photos or a saved Formcast project.</p>
+    <div class="links">
+      <button class="btn" id="get">Download Windows ZIP · 14.6 MB</button>
+      <a href="https://github.com/bftsystems/StudioShelf/blob/main/docs/WINDOWS-AI.md">Full setup guide ↗</a>
+    </div>
+    <progress id="meter" hidden aria-label="Download progress"></progress>
+    <p id="status" role="status">Includes the launcher, source and local tools. ComfyUI and the AI models download separately.</p>
+    <a id="save" hidden download="Formcast-AI-Windows-v3.zip">Save verified ZIP again</a>
+    <noscript>Enable JavaScript to prepare and verify the ZIP.</noscript>
+    <section class="box">
+      <h2>First launch</h2>
+      <ol>
+        <li>Extract <a href="https://docs.comfy.org/installation/comfyui_portable_windows">ComfyUI Portable for NVIDIA</a>. Extract this ZIP and put the entire <b>Formcast-AI</b> folder beside <code>run_nvidia_gpu.bat</code> inside the portable folder.</li>
+        <li>For text-to-image, run <b>Install-Figure-Model.cmd</b> inside Formcast-AI. Review the <a href="https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0">SDXL terms</a> before approving the 6.94 GB download. Skip this if you already have images.</li>
+        <li>Run <b>Start-Formcast.cmd</b>. Review the <a href="https://huggingface.co/tencent/Hunyuan3D-2mv">Hunyuan3D-2mv terms</a> before approving the 4.93 GB shape model download. Leave the terminal running.</li>
+        <li>Open <a href="http://127.0.0.1:8198/api/formcast/figures.html">local Figure Studio</a> or <a href="http://127.0.0.1:8198/api/formcast/">local Formcast AI</a> on this PC. Try one front view at Draft quality first.</li>
+      </ol>
+    </section>
+    <p>Windows GPU generation is experimental. Review each view and check the mesh in your slicer before printing. You can try the <a href="../apps/formcast/">browser version</a> without any installation.</p>
+    <details><summary>Verify the download</summary>
+      <p>This page assembles the ZIP from files on this site and checks its SHA-256 before saving. You can also run the following in PowerShell in the download folder.</p>
+      <code>Get-FileHash .\Formcast-AI-Windows-v3.zip -Algorithm SHA256</code>
+      <p>Expected SHA-256</p><code id="hash"></code>
+    </details>
+  </main>
+  <script src="package.js"></script>
+  <script src="download.js"></script>
+</body>
+</html>

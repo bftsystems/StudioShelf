@@ -5,9 +5,12 @@ let faves = new Set(JSON.parse(localStorage.studioFavorites || '[]')),
   cat = 0
 $('.brand').insertAdjacentHTML('afterbegin', mark)
 $('#search').insertAdjacentHTML('afterbegin', ic('search'))
+$('#favs').setAttribute('aria-label', 'Favorites')
 $('#favs').insertAdjacentHTML('afterbegin', ic('star'))
 $('#library').insertAdjacentHTML('afterbegin', ic('folder-open'))
 function art(id, idx) {
+  if (id === 'figure')
+    return '<img alt="" src="./apps/formcast/archivist.png" style="width:100%;height:100%;object-fit:contain;background:white;padding:5px">'
   let palettes = [
     ['e4e7d8', '406149', '99b491'],
     ['efdfc9', '945328', 'e4a564'],
@@ -37,6 +40,77 @@ function art(id, idx) {
   const waves = (y) =>
     loop(17, (i) => P('M' + (65 + i * 6) + ' ' + (y - ((i % 5) + 1) * 4) + 'v' + ((i % 5) + 1) * 8, 'none', 3))
   const designs = {
+    assistant:
+      box(49, 56, 70, 24, 67) +
+      P('M66 47l68 34M87 36l68 34M82 72l63-32') +
+      P('M180 12l4 16 16 4-16 4-4 16-4-16-16-4 16-4Z', b),
+    clone: box(58, 59, 36, 14, 45) + box(128, 59, 36, 14, 45) + E(97, 57, 10, 5, b) + E(167, 57, 10, 5, b),
+    jig: box(42, 40, 100, 12, 49) + loop(6, (i) => E(77 + i * 14, 34 + i * 7, 5, 3, a)),
+    fit: P('M70 98V17h75v81H70Z', c) + P('M70 17l38 14v76l-38-9Z', b) + box(119, 64, 30, 30, 40),
+    nest: box(54, 52, 75, 21, 65) + P('M82 47l49 24 10-5-49-24Z', a) + P('M108 35l44 22 7-4-44-22Z', b),
+    cut:
+      P('M44 22h152v76H44Z', c) +
+      P('M45 23h42v74H45ZM89 23h60v33H89ZM152 23h43v50h-43Z', b) +
+      P('M89 58h60v39H89Z'),
+    mount:
+      box(43, 50, 82, 9, 71) +
+      [0, 1, 2, 3]
+        .map((i) => E(65 + (i % 2) * 52 + (i > 1 ? 54 : 0), 51 + (i % 2) * 26 - (i > 1 ? 27 : 0), 5, 3, a))
+        .join(''),
+    doctor:
+      box(60, 47, 42, 41, 46) +
+      E(141, 50, 30, 30, c) +
+      P('M162 71l23 23', 'none', 9) +
+      P('M126 51h9l5-13 6 22 5-9h7'),
+    floor:
+      P('M50 20h140v80H50V20Zm70 0v45m70-5h-45M50 72h38', 'none', 5) + P('M160 91h-23V68a23 23 0 0123 23Z', b),
+    style:
+      box(44, 53, 95, 8, 49) + loop(6, (i) => box(58 + i * 11, 14 + i * 6, 10, 44, 28)) + E(150, 60, 15, 21, b),
+    cable: loop(
+      4,
+      (i) =>
+        P('M' + (56 + i * 17) + ' 22v27q0 34 42 34h32', 'none', 9) +
+        P('M' + (56 + i * 17) + ' 22v27q0 34 42 34h32', 'none', 5).replace(
+          'stroke-width',
+          'stroke="' + c + '" stroke-width',
+        ),
+    ),
+    acoustic: [53, 145]
+      .map(
+        (x) => P('M' + x + ' 20h43v80h-43Z', b) + E(x + 21, 40, 9) + E(x + 21, 73, 16) + E(x + 21, 73, 6, 6, a),
+      )
+      .join(''),
+    panel:
+      P('M44 24h152v72H44Z', c) +
+      E(83, 60, 26, 26, b) +
+      P('M83 60l10-17', 'none', 4) +
+      loop(3, (i) => E(131 + i * 21, 46, 7, 7, a) + E(131 + i * 21, 74, 7, 7, b)),
+    gearbox: [90, 151]
+      .map(
+        (x, i) =>
+          E(x, 60, 36 - i * 11, 36 - i * 11, b) +
+          E(x, 60, 10) +
+          loop(
+            12,
+            (j) =>
+              '<g transform="translate(' +
+              x +
+              ' 60) rotate(' +
+              j * 30 +
+              ')">' +
+              P('M-5 ' + (i ? 23 : 34) + 'v6h10v-6', b) +
+              '</g>',
+          ),
+      )
+      .join(''),
+    puzzle: P('M61 21h54v25c-20-9-20 22 0 14v35H61Z', b) + P('M122 26h54v74h-54V65c-20 9-20-22 0-14Z', c),
+    filament:
+      E(150, 58, 34, 42, b) +
+      P('M91 17h57q44 37 0 81H91Z', b) +
+      loop(7, (i) => P('M' + (99 + 7 * i) + ' 17q43 38 0 81')) +
+      E(91, 58, 34, 42, c) +
+      E(91, 58, 11, 15, a),
+
     forge:
       box(63, 50, 55, 25, 57) +
       P('M74 50l44 21 45-21-44-22Z', b) +
@@ -193,7 +267,11 @@ function draw() {
       .map(
         ([id, n, g, d, icon, path]) =>
           '<article><a href="' +
-          (path ? './apps/' + path + '/index.html' : './workshop/index.html#' + id) +
+          (id === 'figure'
+            ? './apps/formcast/figures.html'
+            : path
+              ? './apps/' + path + '/index.html'
+              : './workshop/index.html#' + id) +
           '"><div class="art">' +
           art(
             id,
@@ -253,3 +331,19 @@ onkeydown = (e) => {
   }
 }
 draw()
+
+let recent = JSON.parse(localStorage.studioRecent || '[]')
+  .map((id) => catalog.find((v) => v[0] === id))
+  .filter(Boolean)
+  .slice(0, 4)
+if (recent.length) {
+  let el = document.createElement('div')
+  el.className = 'row recent'
+  el.innerHTML =
+    '<small>Recent</small>' +
+    recent.map((v) => '<a class="btn" href="./workshop/index.html#' + v[0] + '">' + v[1] + '</a>').join('')
+  $('.filters').before(el)
+}
+document.documentElement.classList.toggle('dark', localStorage.shelfDark === '1')
+$('#theme').onclick = () =>
+  (localStorage.shelfDark = document.documentElement.classList.toggle('dark') ? '1' : '0')
