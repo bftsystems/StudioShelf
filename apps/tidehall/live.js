@@ -327,17 +327,22 @@ try {
   $('#format').value = config.format
   $('#nickname').value = String(read('name', 'Player')).slice(0, 22)
   if (config.deck) $('#deck').value = moxUrl('https://moxfield.com/decks/' + config.deck).url
+  $('#nickname').disabled = false
+  $('#deck').disabled = false
+  $('#enter').disabled = false
+  $('#enter').textContent = 'Create table'
+  $('#format').disabled = !!config.room
   if (config.room) {
     $('#role').textContent = 'Invitation · Seat 2'
     $('#headline').textContent = 'Join your friend'
     $('#enter').textContent = 'Join table'
-    $('#format').disabled = true
   }
   if (!canPresent())
     $('#support').textContent =
       'This browser can watch and chat. To share a playtester tab, use desktop Chrome or Edge.'
 } catch (e) {
   $('#enter').disabled = true
+  $('#enter').textContent = 'Table unavailable'
   $('#support').textContent = e.message
 }
 form('#setup', () => {

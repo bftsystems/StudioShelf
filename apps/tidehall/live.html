@@ -40,10 +40,10 @@
           <h2 id="headline">Set up your seat</h2>
           <div class="nameLine">
             <label
-              >Display name<input name="name" id="nickname" maxlength="22" required autocomplete="nickname"
+              >Display name<input disabled id="nickname" maxlength="22" required autocomplete="nickname"
             /></label>
             <label
-              >Format<select id="format">
+              >Format<select id="format" disabled>
                 <option value="commander">Commander</option>
                 <option value="standard">Standard</option>
               </select></label
@@ -52,6 +52,7 @@
           <label
             >Your Moxfield deck URL<input
               id="deck"
+              disabled
               type="text"
               inputmode="url"
               spellcheck="false"
@@ -61,7 +62,7 @@
           <small id="urlHint"
             >Optional if your playtester is already open. Your friend won’t receive your deck link.</small
           >
-          <button class="gold" id="enter">Create table</button>
+          <button class="gold" id="enter" disabled>Loading table…</button>
           <p id="support">
             Use desktop Chrome or Edge. You choose a tab, check a private preview and approve your crop before
             anyone else sees it. No camera or microphone.
