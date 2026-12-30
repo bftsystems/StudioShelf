@@ -4,6 +4,20 @@
 
 Tidehall is a shared card table for friends on different devices. Choose a deck, open a room and send a private invite. You can play in a recent browser without a camera or any local software. For automated play, Tidehall also prepares two-player invitations and bot duels for [Moxgate](https://www.moxgate.com/developer/).
 
+## Two players with Moxfield
+
+Open [Play with Moxfield](https://bftsystems.github.io/StudioShelf/apps/tidehall/live.html) on two computers using desktop Chrome or Edge. This mode works with the playtester in your own browser. It needs no camera, microphone, deck export or Moxfield API key.
+
+1. The host chooses Commander or Standard, enters a Moxfield deck URL and selects **Create table**. Once the room is ready, use **Copy invite** and send that link privately. Anyone with the link can join the open seat.
+2. The other player opens the invitation, enters their own deck URL and selects **Join table**. You can leave the URL empty if you already have a playtester open.
+3. Each player selects **Open playtester**. Moxfield opens in a separate window and provides the cards, art and text. If the browser blocks the window or the direct link fails, open the deck on Moxfield and choose **Playtest**. Arrange the windows side by side.
+4. In Tidehall, choose **Select tab**. Select only the browser tab containing your playtester. Drag a rectangle over the public play area, keeping private zones outside. Check the highlighted area and select **Share highlighted area**. Both players do this separately.
+5. Move cards in the playtester. In Tidehall, click either board to point, zoom or float the opponent's video, adjust life totals, chat and pass the turn. Use **Look up** to open an external Scryfall search. Resolve effects yourselves.
+
+**Keep private information out of the crop.** Everything shown inside the selected rectangle is visible, including previews, menus and other pages opened in that tab. Use **Pause** or press Escape with Tidehall focused before searching a library, opening a private view, zooming or changing the page layout. The crop cannot detect a hand or a popup. Detected video size changes pause transmission. Review the crop before resuming. **Stop** ends tab capture.
+
+The invite contains a room identifier, access key and format. Your deck URL is excluded. Moxfield loads the deck in the separate window. Tidehall sends the selected region as live video over WebRTC. It does not record video, store a copy of the deck in this mode or control the other site. The host must keep Tidehall open. Reloading the host page ends the room. Reconnect after a dropped connection and recheck the preview before sharing. Network restrictions may prevent WebRTC. Use the separate automated match route below if needed.
+
 ## Automated matches on Moxgate
 
 1. Open [Commander](https://bftsystems.github.io/StudioShelf/apps/tidehall/#duel=commander) or [Standard](https://bftsystems.github.io/StudioShelf/apps/tidehall/#duel=standard). From the home screen choose a format and **Play a friend**.
@@ -22,7 +36,7 @@ To play here instead, both players expand **More ways to play** on that same inv
 
 ### What gets shared
 
-A Tidehall invite contains a format and a random match ID. Your device builds the [Challenge Link](https://www.moxgate.com/developer/challenge-link/) locally. Entering Moxgate sends the selected card names and quantities in its URL, including commanders and sideboards. Practice sends both lists. Tidehall omits profile names, deck titles, source links and token or auxiliary lists. Share the Tidehall invite, since the outbound URL contains deck data and may appear in browser history. See [Moxgate privacy](https://www.moxgate.com/privacy) for game recording and AI training details. A recent invitation can be reopened in the same tab.
+A Moxgate match invite contains a format and a random match ID. Your device builds the [Challenge Link](https://www.moxgate.com/developer/challenge-link/) locally. Entering Moxgate sends the selected card names and quantities in its URL, including commanders and sideboards. Practice sends both lists. Tidehall omits profile names, deck titles, source links and token or auxiliary lists. Share the Tidehall invite, since the outbound URL contains deck data and may appear in browser history. See [Moxgate privacy](https://www.moxgate.com/privacy) for game recording and AI training details. A recent invitation can be reopened in the same tab.
 
 ## Play directly in Tidehall
 
@@ -65,12 +79,12 @@ Each turn, choose one signal and one of three lanes. Advance your marker accordi
 ## Storage and connections
 
 - A named deck and your most recent unfinished local match are stored in this browser. Starting another local match replaces that save. Export decks before clearing site data. A cover screen provides casual pass-and-play privacy on shared devices.
-- Online play uses PeerJS cloud signaling and WebRTC data channels. Participants can learn network addresses. The host holds the full game state, including hands, and sends views that omit other players’ hidden cards. Play with trusted friends. It is unsuitable for competitive enforcement.
+- Online play uses PeerJS cloud signaling and WebRTC. Participants can learn network addresses. In the built-in manual table, the host holds the full game state, including hands, and sends views that omit other players’ hidden cards. Play with trusted friends. It is unsuitable for competitive enforcement.
 - If a guest loses connection, use **Reconnect** or open the same invite in the same tab while the host is still online. A disconnected player can be removed by the host. Closing or refreshing the host tab ends the online game. Some networks prevent WebRTC connections.
 - The bundled site works offline after a successful Studio Shelf service worker installation. Live catalogs, Moxfield, rules checks, external card lookups and multiplayer require a connection. See [credits and licenses](NOTICE.txt).
 
 ## Development
 
-Serve the repository root over HTTP and open `/apps/tidehall/`. No build step is required. The rules and deck previews run in the browser. `room.js` sends authoritative snapshots from the host, while `engine.js` owns validation, player views and bot decisions.
+Serve the repository root over HTTP and open `/apps/tidehall/`. No build step is required. The rules and deck previews run in the browser. The two-player live table requires HTTPS or localhost. `live-link.js` handles invitations and the peer connections. `live-share.js` sends a cropped video track only after approval. `room.js` sends authoritative snapshots from the host, while `engine.js` owns validation, player views and bot decisions.
 
 Run `node apps/tidehall/checks.mjs` from the repository root using Node 22 or newer. The checks read the bundled data and use synthetic deck fixtures. They test the invitation and deck encoding offline without creating rooms. `challenge.js` encodes names and counts. `pairing.js` manages the invitation and outgoing link. To rebuild the directory, download the matching MTGJSON DeckList.json and AllDeckFiles.zip to a separate directory, then run `python apps/tidehall/pack.py /path/to/directory`. The packer writes product metadata, names, counts and format flags to `lists.bin`. It writes types, subtypes, colors, costs, stats and keyword tags to `traits.bin`. Card images and full rules text are excluded. Keep the raw archive outside the published site and change the cache version in `sw.js` after updating assets.

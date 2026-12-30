@@ -119,7 +119,7 @@ function home() {
       <div class="kicker">${icon('waves')} ${formats[mode]} · ${race() ? 'The card room' : 'Online play'}</div>
       <h1>${race() ? 'Gather your table' : 'Across the table'}</h1>
       <p>${race() ? 'Play across the room or across the world.' : 'Share a live playmat with friends. No camera needed.'}</p>
-      <div class="buttons">${btn('host', 'Host online', 'globe', 'gold') + btn('join', 'Join a table', 'link-2', 'glass')}</div>
+      <div class="buttons">${!race() ? btn('livePair', 'Play with Moxfield', 'monitor-smartphone', 'gold') : ''}${btn('host', 'Host online', 'globe', race() ? 'gold' : 'glass')}${btn('join', 'Join a table', 'link-2', 'glass')}</div>
     </section>
     ${
       last && !race()
@@ -250,6 +250,7 @@ function rules() {
   position('rules')
   main.innerHTML = `<div class="stripe title"><h1>Rules & guides</h1>${btn('home', 'Back to play', 'arrow-left')}</div>
     <div class="split"><section class="panel" id="official">${reference()}</section><div class="panel"><h3>Playing in Tidehall</h3>
+    <p><b>Play with Moxfield</b> opens a two-player live table. Enter your own deck URL, send the invite and open the playtester in a separate window. Each player can share just the public part of a browser tab. Review the highlighted area carefully and pause before private actions.</p>
     <p>For two players, choose <b>Play a friend</b>, send the invite and enter on both devices. For solo practice, choose <b>Play a bot</b>. These open Moxgate with your selected lists. Check the lobby for Rules Enforced.</p>
     <p>Choose a Commander or Standard preset for a shared manual table. Turn cards, move them between zones and track totals together. Your group resolves each action.</p>
     <div class="buttons">${btn('manualHelp', 'Table controls', 'settings-2')}${btn('beaconHelp', 'Beacon Run rules', 'sailboat')}</div>
@@ -407,6 +408,11 @@ function leave() {
   home()
 }
 Object.assign(handlers, {
+  livePair: () => {
+    const href = decks[mode]?.url
+    const id = href?.match(/^https:\/\/moxfield\.com\/decks\/([a-zA-Z0-9_-]+)$/)?.[1]
+    location.assign('./live.html#format=' + mode + (id ? '&deck=' + id : ''))
+  },
   duel: () => paired({ mode, solo: false }),
   practice: () => paired({ mode, solo: true }),
   recentPair: () => paired(route(recent())),

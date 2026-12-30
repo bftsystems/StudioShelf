@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b1322" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      name="description"
+      content="A private two-seat table for sharing a browser playmat. Open a Moxfield deck, choose a region to share and play together."
+    />
+    <title>Live table · Tidehall</title>
+    <link rel="icon" href="compass.svg" />
+    <link rel="stylesheet" href="table.css" />
+    <link rel="stylesheet" href="live.css" />
+    <script defer src="../../register.js"></script>
+    <script defer src="peerjs.min.js"></script>
+    <script type="module" src="live.js"></script>
+  </head>
+  <body class="livePage">
+    <div class="mast">
+      <a href="./" class="logotype" id="home"><img src="compass.svg" alt="" /> Tidehall</a>
+      <span id="network" role="status">Private table</span>
+      <div class="headTools">
+        <button id="copy" hidden disabled>Copy invite</button>
+        <button id="learn" title="How to play">Help</button>
+        <a id="back" href="./">Back to Tidehall</a>
+        <button id="leave" hidden>Leave</button>
+      </div>
+    </div>
+    <main id="main">
+      <section id="welcome">
+        <div class="coast">
+          <span class="kicker">Two players &nbsp;·&nbsp; Live table</span>
+          <h1>Bring your<br />own deck.</h1>
+          <p>Open your cards on Moxfield. Share just the battlefield with a friend, from wherever you are.</p>
+        </div>
+        <form id="setup">
+          <span class="kicker" id="role">New table</span>
+          <h2 id="headline">Set up your seat</h2>
+          <div class="nameLine">
+            <label
+              >Display name<input name="name" id="nickname" maxlength="22" required autocomplete="nickname"
+            /></label>
+            <label
+              >Format<select id="format">
+                <option value="commander">Commander</option>
+                <option value="standard">Standard</option>
+              </select></label
+            >
+          </div>
+          <label
+            >Your Moxfield deck URL<input
+              id="deck"
+              type="text"
+              inputmode="url"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="https://moxfield.com/decks/…"
+          /></label>
+          <small id="urlHint"
+            >Optional if your playtester is already open. Your friend won’t receive your deck link.</small
+          >
+          <button class="gold" id="enter">Create table</button>
+          <p id="support">
+            Use desktop Chrome or Edge. You choose a tab, check a private preview and approve your crop before
+            anyone else sees it. No camera or microphone.
+          </p>
+          <p class="fine">
+            Play only with people you trust. The WebRTC connection may expose network addresses.
+          </p>
+        </form>
+      </section>
+      <section id="studio" hidden>
+        <div class="toolbelt">
+          <div class="group">
+            <button id="launch" class="gold">Open playtester</button
+            ><button id="change" title="Change your deck link" aria-label="Change your deck link">
+              Edit
+            </button>
+            <button id="selectTab">Select tab</button><button id="crop" hidden>Review crop</button
+            ><button id="pause" hidden>Pause</button><button id="stop" hidden>Stop</button>
+          </div>
+          <div class="group">
+            <button id="retry" hidden>Reconnect</button><button id="float" hidden>Float opponent</button
+            ><button id="focus">Focus opponent</button>
+          </div>
+        </div>
+        <p id="notice" role="status"></p>
+        <div class="liveGrid">
+          <div class="fieldsLive">
+            <section class="feed" id="away">
+              <div class="feedBar">
+                <strong id="otherName">Open seat</strong><span id="remoteState">Waiting</span
+                ><button id="remoteZoom">Zoom</button>
+              </div>
+              <div class="viewport" id="remotePort">
+                <div class="waiting">
+                  <img src="compass.svg" alt="" />
+                  <h2 id="remoteTitle">The other side of the table</h2>
+                  <p id="prompt">Copy your invite and send it privately to your friend.</p>
+                </div>
+                <video muted autoplay playsinline disableRemotePlayback id="remote" hidden></video>
+                <div class="pointer" hidden></div>
+              </div>
+            </section>
+            <div class="turnLine">
+              <span id="turn">Turn 1</span><strong id="current">Waiting for a friend</strong
+              ><button id="pass" disabled>Pass turn</button>
+            </div>
+            <section class="feed" id="near">
+              <div class="feedBar">
+                <strong id="myName">You</strong><span id="mineState">Private</span
+                ><button id="myZoom">Zoom</button>
+              </div>
+              <div class="viewport" id="myPort">
+                <div class="waiting">
+                  <h2>Your battlefield</h2>
+                  <p>
+                    Open your playtester in a separate window. Choose its browser tab and outline the area
+                    your friend can see.
+                  </p>
+                  <button id="startPreview">Select a tab</button>
+                </div>
+                <canvas id="sent" hidden></canvas>
+                <div class="pointer" hidden></div>
+              </div>
+            </section>
+          </div>
+          <aside class="journal">
+            <div class="totals">
+              <div id="theirs"><span>Opponent</span><b id="otherTotal">—</b></div>
+              <div id="ours">
+                <span>You</span>
+                <div class="group">
+                  <button id="subtract" aria-label="Lose one life">−</button
+                  ><button id="myTotal" title="Set life total">40</button
+                  ><button id="add" aria-label="Gain one life">+</button>
+                </div>
+              </div>
+            </div>
+            <div class="sideActions">
+              <button id="roll">Roll d20</button><button id="flip">Flip coin</button
+              ><a href="./#rules" target="_blank" rel="noopener">Rules</a>
+            </div>
+            <form
+              class="lookup"
+              action="https://scryfall.com/search"
+              method="get"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              <input
+                name="q"
+                required
+                aria-label="Find a card on Scryfall"
+                placeholder="Card name…"
+                autocomplete="off"
+                maxlength="180"
+              /><button title="Look up a card on Scryfall">Look up ↗</button>
+            </form>
+            <h3>Table chat</h3>
+            <div id="log" role="log" aria-live="polite"></div>
+            <form id="chat">
+              <input
+                id="message"
+                aria-label="Message"
+                maxlength="320"
+                placeholder="Message your friend…"
+                autocomplete="off"
+              /><button id="send" aria-label="Send message" disabled>Send</button>
+            </form>
+          </aside>
+        </div>
+      </section>
+    </main>
+    <dialog id="mask" aria-labelledby="maskTitle">
+      <div class="maskHead">
+        <span class="kicker">Private preview</span><button id="hideMask">Close</button>
+      </div>
+      <h2 id="maskTitle">Keep your hand private</h2>
+      <p>
+        Drag a rectangle over your public play area. Only the highlighted area will be sent, including any
+        menus or pop-ups that appear there.
+      </p>
+      <div id="cropWrap">
+        <video muted playsinline autoplay disablePictureInPicture disableRemotePlayback id="source"></video>
+        <div id="selection"></div>
+      </div>
+      <div id="bounds">
+        <label>Top<input type="range" min="0" max="85" value="5" id="topEdge" /></label>
+        <label>Bottom<input type="range" min="0" max="85" value="34" id="bottomEdge" /></label>
+        <label>Left<input type="range" min="0" max="85" value="3" id="leftEdge" /></label>
+        <label>Right<input type="range" min="0" max="85" value="3" id="rightEdge" /></label>
+      </div>
+      <p id="cropNote" role="status"></p>
+      <div class="maskActions">
+        <button id="discard">Stop capture</button><button id="reset">Reset crop</button
+        ><button id="goLive" class="gold" disabled>Share highlighted area</button>
+      </div>
+    </dialog>
+    <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <noscript>Enable JavaScript to open a table.</noscript>
+  </body>
+</html>

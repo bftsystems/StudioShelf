@@ -222,3 +222,41 @@ act(match, 'a', { type: 'next' })
 assert(!match.focus)
 assert.equal(match.phase, 0)
 console.log('PASS factual imports, printing, private views, targeting, card ordering and turn markers')
+
+// The public view must round inward, including fractional pixels at odd resolutions.
+import { region } from './live-share.js'
+import { invitation } from './live-link.js'
+const room = crypto.randomUUID(),
+  key = crypto.randomUUID()
+assert.deepEqual(invitation('#join=' + room + '&key=' + key + '&format=standard'), {
+  room,
+  key,
+  format: 'standard',
+  deck: '',
+})
+assert.throws(() => invitation('#join=' + room))
+assert.throws(() => invitation('#join=unknown&key=' + key))
+assert.throws(() => invitation('#format=bad'))
+assert.throws(() => region(1024, 768, [55, 55, 0, 0]))
+for (const [w, h] of [
+  [3839, 2159],
+  [1278, 954],
+  [817, 503],
+  [1200, 740],
+  [1280, 720],
+]) {
+  for (const [t, b, l, r] of [
+    [0, 0, 0, 0],
+    [5, 34, 3, 3],
+    [28, 44, 7, 29],
+    [27, 58, 29, 56],
+  ]) {
+    const box = region(w, h, [t, b, l, r])
+    assert(box.x >= (w * l) / 100 && box.y >= (h * t) / 100)
+    assert(box.x + box.width <= (w * (100 - r)) / 100)
+    assert(box.y + box.height <= (h * (100 - b)) / 100)
+    assert(box.outW <= 1920 && box.outH <= 1200)
+    assert.equal((box.outW % 2) + (box.outH % 2), 0)
+  }
+}
+console.log('PASS private invitation parsing and crop boundaries')

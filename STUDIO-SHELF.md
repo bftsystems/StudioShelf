@@ -48,7 +48,7 @@ python -m http.server 8123 --bind 127.0.0.1
 
 | Tool | What to do |
 | --- | --- |
-| [Tidehall](apps/tidehall/README.md) | Invite a friend or choose a bot for Commander or Standard on Moxgate. Play here with a manual table or Beacon Run. |
+| [Tidehall](apps/tidehall/README.md) | Share a cropped view of a playtester tab with a friend. Play a manual table, Beacon Run or a Moxgate match. |
 | Figure Studio | Describe a figure or import a render. Split and label views before passing them to Formcast. |
 | Studio Shelf Assistant | Describe a drawer and its contents. Confirm the dimensions before generating an organizer. |
 | PartClone | Trace a flat part, mirror a broken side and check the replacement against a known length. |

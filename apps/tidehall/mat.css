@@ -1515,3 +1515,15 @@ main.shell:has(.reef) {
     display: none;
   }
 }
+
+@media (max-width: 680px) {
+  .hero .buttons:has([data-do='livePair']) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    max-width: 360px;
+    width: 100%;
+  }
+  .hero [data-do='livePair'] {
+    grid-column: 1/-1;
+  }
+}

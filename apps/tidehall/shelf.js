@@ -246,11 +246,13 @@ function preview(d, id = '') {
 function edit(deck = null) {
   if (!deck) sourceId = ''
   const initial = deck?.url || ''
+  const liveLink = (url) =>
+    external('./live.html#format=' + mode + '&deck=' + moxUrl(url).id, 'Play with Moxfield')
   dialog(
     deck ? 'Edit deck' : 'Import a deck',
     `<div class="form">
     <label>Public Moxfield URL<div class="pair"><input type="url" autocomplete="off" id="url" placeholder="https://moxfield.com/decks/…" value="${esc(initial)}"><button id="fetch">Load URL</button></div></label>
-    <div id="message" class="hint" role="status">Tidehall requests the list and card details from Moxfield. If access is blocked, paste a text export below.</div>
+    <div id="livePick" hidden></div><div id="message" class="hint" role="status">Load URL imports a list when Moxfield allows access. To play directly with a friend, use Play with Moxfield.</div>
     <label>Deck name<input id="title" maxlength="75" value="${esc(deck?.title)}" placeholder="My deck"></label>
     <label>Deck list<textarea spellcheck="false" rows="8" id="list" placeholder="Commander&#10;1 Leader name&#10;&#10;Deck&#10;12 Island&#10;1 Card name">${esc(deck ? plain(deck) : '')}</textarea></label>
     <p class="hint">Use quantity and name, one per line. Separate Commander, Deck and Sideboard with headings. Set codes and collector numbers are optional.</p>
@@ -263,6 +265,15 @@ function edit(deck = null) {
     name = $('#title'),
     file = $('#file')
   const load = $('#fetch')
+  url.oninput = () => {
+    const container = $('#livePick')
+    container.hidden = true
+    try {
+      container.innerHTML = liveLink(url.value)
+      container.hidden = false
+    } catch {}
+  }
+  url.oninput()
   file.onchange = () =>
     safe(async () => {
       const f = file.files[0]
