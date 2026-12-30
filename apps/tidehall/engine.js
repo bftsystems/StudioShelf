@@ -12,6 +12,8 @@ export const areas = {
   side: 'Sideboard',
   queue: 'Stack',
 }
+export const validSpot = (a) =>
+  Array.isArray(a) && a.length === 2 && [a[0], a[1]].every((x) => Number.isInteger(x) && x >= 0 && x <= 1000)
 export const shared = ['board', 'row', 'out', 'discard', 'leaders', 'queue']
 export const lanes = ['Reef', 'Harbor', 'Summit']
 export const signals = [
@@ -152,7 +154,16 @@ export function view(s, id) {
       if (!isRace(s))
         for (const zone of shared)
           p[zone] = p[zone].map((c) =>
-            c.down ? { id: c.id, name: 'Face down', down: true, turned: c.turned, marks: c.marks } : c,
+            c.down
+              ? {
+                  id: c.id,
+                  name: 'Face down',
+                  down: true,
+                  ...(c.spot ? { spot: c.spot } : {}),
+                  turned: c.turned,
+                  marks: c.marks,
+                }
+              : c,
           )
     } else if (isRace(s)) delete p.pile
     else p.pile = p.pile.slice().sort((a, b) => a.name.localeCompare(b.name))
@@ -262,6 +273,10 @@ function manual(s, p, a) {
   const tell = (m) => note(s, p.name, m)
   const delta = a.by
   switch (a.type) {
+    case 'tidy':
+      for (const c of [...p.board, ...p.row]) delete c.spot
+      tell('arranges the table into rows.')
+      return
     case 'phase':
       requireOk(active(s) === p && Number.isInteger(a.index) && a.index >= 0 && a.index <= 4)
       s.phase = a.index
@@ -366,6 +381,8 @@ function manual(s, p, a) {
   if (a.type === 'move') {
     const to = a.to === 'bottom' ? 'pile' : a.to
     requireOk(Object.hasOwn(areas, to))
+    const field = ['board', 'row'].includes(to)
+    requireOk(a.spot === undefined || (field && validSpot(a.spot)), 'Drop the card inside your playmat.')
     const hide = !!a.hide && ['board', 'row'].includes(to)
     const wasVisible = publicCard && !c.down
     if (a.from === 'pile' && p.peek) p.peek = p.peek.filter((v) => v !== c.id)
@@ -383,12 +400,15 @@ function manual(s, p, a) {
       delete c.note
     }
     if (hide) c.down = true
+    delete c.spot
+    if (a.spot) c.spot = a.spot.slice()
     const slot =
       ['hand', 'board', 'row'].includes(to) && a.before ? p[to].findIndex((x) => x.id === a.before) : -1
     if (slot >= 0) p[to].splice(slot, 0, c)
     else if (a.to === 'pile') p.pile.unshift(c)
     else p[to].push(c)
     const name = wasVisible || (shared.includes(to) && !c.down) ? c.name : 'a card'
+    if (a.spot && a.from === to) return
     tell(`${name} · ${areas[a.from]} → ${a.to === 'bottom' ? 'Bottom' : areas[to]}`)
     return
   }

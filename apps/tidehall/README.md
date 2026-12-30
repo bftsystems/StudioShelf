@@ -2,7 +2,62 @@
 
 [Open Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/) · [Browse decks](https://bftsystems.github.io/StudioShelf/apps/tidehall/#decks) · [Try Beacon Run](https://bftsystems.github.io/StudioShelf/apps/tidehall/#beacon)
 
-Tidehall is a shared card table for friends on different devices. Choose a deck, open a room and send a private invite. You can play in a recent browser without a camera or any local software. For automated play, Tidehall also prepares two-player invitations and bot duels for [Moxgate](https://www.moxgate.com/developer/).
+Play a manual card match in Tidehall on two devices. No webcam, tab sharing or second game site is required. Choose **Host online → Open lobby → Copy link**. Send the link privately and keep the host tab open. Your friend can choose a saved deck or import one in the lobby. Once everyone is ready, select **Start game**.
+
+## Play directly in Tidehall
+
+| Mode | Seats | Gameplay |
+|---|---|---|
+| Commander preset | 1–4 | Shared manual table with a leader area and per-opponent tracking |
+| Standard preset | 1–2 | Shared manual table with a sideboard and a 60-card list filter |
+| Beacon Run | 2–4 | An original race with humans, bots or a mix of both |
+
+1. Select a format. Choose **Browse decks** to change the sample deck or **Import deck** to add your own.
+2. For one device, choose **Play locally**. Open the lobby, add any additional players and assign decks. You can also start a solo playtest. Select **Pass turn** and hand the device to the next person before revealing their hand.
+3. For multiple devices, choose **Host online**. Leave the host tab open. Use **Copy link**, or send the eight-character code to friends who can choose **Join a table**. Each guest picks a deck. The host sets the opening totals and starts the match.
+4. Select a card to move it, turn it, mark it, place it face down or open its external reference. Drag onto the playmat to position it. **Library** offers a private peek, a searchable list and shuffle. **Tools** includes dice, redraws and additional draw controls. Select a life total for counters.
+5. Agree on moves and resolve effects manually. Each player can move their cards at any time. **Log** includes chat. Use **Match options** to concede, declare a winner or return to the lobby.
+
+### On the playmat
+
+- Your hand sits along the bottom. Your opponent’s lands are at the far edge. On a small screen, swipe across the opposing seats to see the rest of the group.
+- Hover to enlarge a card, or tap to inspect. Under **External references**, **Full card & rulings** opens the external Scryfall reference for that printing when possible. The playmat uses 41 original illustrations that repeat across cards. The title identifies each card. Type, cost, stats and keyword tags appear where available. Tags are index entries and can describe mechanics mentioned by a card. Read the full reference to resolve an effect.
+- Drag to place and stack cards freely on your half. Your friend sees the same arrangement with the front line facing them. **Table tools → Browse piles** lets you inspect overlapping cards. **Tidy into rows** lines up your own cards again. On touchscreens, hold briefly before dragging. Shift-click a card to play it or turn it sideways. Choose **Point here** to highlight a card, or **Choose target** and select a player or another battlefield card. The arrow is shared. Only the active player can change the turn marker.
+- Press **D** to draw and **U** to untap. Over a card use **T** to play or tap, **G** for the graveyard, **H** for hand, **E** for exile, or **+** and **−** for counters.
+- Manage effects, triggers, payment, legality and outcomes together. The app is independent of Wizards of the Coast and Moxfield.
+
+If the room service is unreachable, select **Reconnect**. The host can also choose **Open Moxgate invite setup** and share the resulting two-player link. This starts a new match.
+
+### Personal card faces and notes
+
+From the home screen or **Table tools**, open **Card faces**. Select a card in a deck preview or your own hand to customize it directly.
+
+- Choose a JPG, PNG or WebP image for a full face or for the illustration inside the Tidehall frame. For a batch, use the card names as filenames. Full faces can be enlarged in the inspector.
+- Add your own text in the editor. To add text for several cards, select a JSON file containing an array such as `[{"name":"Sea Guide","text":"Move your ship one space."}]`. Text is for reading and cannot run code.
+- Faces apply by name on this device, including across decks. They live in browser storage separately from deck exports. Choose **Reset face** to remove one. Clearing site data also removes saved faces.
+- Use material you can share. To show a personal face to friends, select your face-up card in a public area and confirm **Show face to table**. Only this copy is sent. Other players can retain a copy. The room drops its temporary version once the card is hidden or moved to a private area.
+
+### Find a rule at the table
+
+Choose **Rules → Search my rules file** and open a plain-text or Markdown file of your own. Search by phrase or number without leaving the room. The text stays in memory in that tab until removed or reloaded. The reference does not update automatically or enforce game actions.
+
+## Decks and references
+
+- **Deck library** searches the [MTGJSON directory](https://mtgjson.com/downloads/all-decks/) by product, set code, category or leader. Select **All products** to include non-deck products such as packs, token-only collections and special releases. The December 29, 2026 snapshot contains 3,175 products, including 206 labeled Commander Deck. These counts include variants.
+- Tidehall refreshes the directory when online. New entries fetch their lists on demand. Use the refresh icon in a deck preview to request the current individual list. The bundled snapshot stays available offline. The Standard filter compares names in 60-card main decks and their associated lists against the bundled format data. It cannot certify legality. Check current bans and rotation separately.
+- **Import deck → Load URL** requests a public deck directly from Moxfield. Tidehall keeps names, quantities, sections, printing references and available factual attributes. No session credentials or API keys are supplied. Select a name to review it here. **Refresh from Moxfield** requests a new copy. The previous list remains available if that fails. Returning to a saved URL also offers **Use saved copy**. Moxfield can block third-party requests. If the request fails, open the link in your browser, export the deck as text and paste it under **Deck list** or open the exported file. Keep the URL in the URL box to retain the source. Use one name and quantity per line, with Deck, Commander and Sideboard headings. You can mark a leader with the crown button, then edit, save or export the list.
+- **Card data** uses imported attributes first, with an offline MTGJSON index for 28,550 names. When you inspect a card with no type in either source, the browser attempts an exact-name lookup through the [Scryfall API](https://scryfall.com/docs/api/cards/named). This sends the selected name, including custom names. Tokens, face-down cards and customized faces skip the lookup. Tidehall keeps only factual fields in memory. Cards with the same name share a reference printing in a deck.
+- **Rules** checks the published effective date through [Academy Ruins](https://api.academyruins.com/docs) and links to the current official document. The separately dated PDF is a snapshot. The publisher’s [rules page](https://magic.wizards.com/en/rules), [Commander guide](https://magic.wizards.com/en/formats/commander), [Standard guide](https://magic.wizards.com/en/formats/standard) and [restrictions](https://magic.wizards.com/en/banned-restricted-list) are the authority. Neither the full rules nor official card art is bundled.
+
+## Play Beacon Run against bots
+
+Select **Beacon Run → Play a bot** for a quick game. Choose the local or online lobby to combine players and bots. A bot uses its own hand and the public lanes. Easy chooses a random legal move. Normal compares immediate progress and scoring. Hard gives more weight to opposing threats.
+
+Each turn, choose one signal and one of three lanes. Advance your marker according to the signal. Reaching eight lights a beacon, resets that lane for everyone and earns a star. Collect three stars to win.
+
+## Optional external tools
+
+The main menu keeps external services under **Optional external tools**. These modes have their own invitations and connections.
 
 ## Two players with Moxfield
 
@@ -20,7 +75,7 @@ The invite contains a room identifier, access key and format. Your deck URL is e
 
 ## Automated matches on Moxgate
 
-1. Open [Commander](https://bftsystems.github.io/StudioShelf/apps/tidehall/#duel=commander) or [Standard](https://bftsystems.github.io/StudioShelf/apps/tidehall/#duel=standard). From the home screen choose a format and **Play a friend**.
+1. Open [Commander](https://bftsystems.github.io/StudioShelf/apps/tidehall/#duel=commander) or [Standard](https://bftsystems.github.io/StudioShelf/apps/tidehall/#duel=standard). From the home screen choose a format and **Optional external tools → Moxgate invite**.
 2. One person selects **Copy invite** and sends that link privately. The other opens it. Check the same eight characters appear after **Table**. Starting two new invites creates separate tables.
 3. Pick a deck on each device. **Browse decks** shows precons and saved lists. **Import** accepts a public Moxfield URL, a pasted list or a file. **Review** lets you check the deck and assign commanders.
 4. Both select **Enter table**. Each opens Moxgate in a new tab with the same table ID and only that player's list. If prompted, select **Confirm Deck**. Look for **Rules Enforced**. The guest selects **Ready**, then the host selects **Start game**. The first player to enter may become host.
@@ -37,44 +92,6 @@ To play here instead, both players expand **More ways to play** on that same inv
 ### What gets shared
 
 A Moxgate match invite contains a format and a random match ID. Your device builds the [Challenge Link](https://www.moxgate.com/developer/challenge-link/) locally. Entering Moxgate sends the selected card names and quantities in its URL, including commanders and sideboards. Practice sends both lists. Tidehall omits profile names, deck titles, source links and token or auxiliary lists. Share the Tidehall invite, since the outbound URL contains deck data and may appear in browser history. See [Moxgate privacy](https://www.moxgate.com/privacy) for game recording and AI training details. A recent invitation can be reopened in the same tab.
-
-## Play directly in Tidehall
-
-| Mode | Seats | Gameplay |
-|---|---|---|
-| Commander preset | 1–4 | Shared manual table with a leader area and per-opponent tracking |
-| Standard preset | 1–2 | Shared manual table with a sideboard and a 60-card list filter |
-| Beacon Run | 2–4 | An original race with humans, bots or a mix of both |
-
-1. Select a format. Choose **Browse decks** to change the sample deck or **Import** to add your own.
-2. For one device, choose **Play locally**. Open the lobby, add any additional players and assign decks. You can also start a solo playtest. Select **Pass turn** and hand the device to the next person before revealing their hand.
-3. For multiple devices, choose **Host online**. Leave the host tab open. Use **Copy link**, or send the eight-character code to friends who can choose **Join a table**. Each guest picks a deck. The host sets the opening totals and starts the match.
-4. Select a card to move it, turn it, mark it, place it face down or open its external reference. On desktop, drag it into another row or pile. **Library** offers a private peek, a searchable list and shuffle. **Tools** includes dice, redraws and additional draw controls. Select a life total for counters.
-5. Agree on moves and resolve effects manually. Each player can move their cards at any time. **Log** includes chat. Use **Match options** to concede, declare a winner or return to the lobby.
-
-### On the playmat
-
-- Your hand sits along the bottom. Your opponent’s lands are at the far edge. On a small screen, swipe across the opposing seats to see the rest of the group.
-- Hover to enlarge a card, or tap to inspect. **Full card & rulings** opens the external Scryfall reference for that printing when possible. The playmat uses 16 original illustrations that repeat across cards. The title identifies each card. Type, cost, stats and keyword tags appear where available. Tags are index entries and can describe mechanics mentioned by a card. Read the full reference to resolve an effect.
-- Drag to a row, a pile or another slot. On touchscreens, hold briefly before dragging. Shift-click a card to play it or turn it sideways. Choose **Point here** to highlight a card, or **Choose target** and select a player or another battlefield card. The arrow is shared. Only the active player can change the turn marker.
-- Press **D** to draw and **U** to untap. Over a card use **T** to play or tap, **G** for the graveyard, **H** for hand, **E** for exile, or **+** and **−** for counters.
-- Manage effects, triggers, payment, legality and outcomes together. The app is independent of Wizards of the Coast and Moxfield.
-
-If the room service is unreachable, select **Reconnect**. The host can also choose **Open Moxgate invite setup** and share the resulting two-player link. This starts a new match.
-
-## Decks and references
-
-- **Deck library** searches the [MTGJSON directory](https://mtgjson.com/downloads/all-decks/) by product, set code, category or leader. Select **All products** to include non-deck products such as packs, token-only collections and special releases. The December 29, 2026 snapshot contains 3,175 products, including 206 labeled Commander Deck. These counts include variants.
-- Tidehall refreshes the directory when online. New entries fetch their lists on demand. Use the refresh icon in a deck preview to request the current individual list. The bundled snapshot stays available offline. The Standard filter compares names in 60-card main decks and their associated lists against the bundled format data. It cannot certify legality. Check current bans and rotation separately.
-- **Import → Load URL** requests a public deck directly from Moxfield. Tidehall keeps names, quantities, sections, printing references and available factual attributes. No session credentials or API keys are supplied. Moxfield can block third-party requests. If the request fails, open the link in your browser, export the deck as text and paste it under **Deck list** or open the exported file. Keep the URL in the URL box to retain the source. Use one name and quantity per line, with Deck, Commander and Sideboard headings. You can mark a leader with the crown button, then edit, save or export the list.
-- **Card data** uses imported attributes first, with an offline MTGJSON index for 28,550 names. When you inspect a card with no type in either source, the browser attempts an exact-name lookup through the [Scryfall API](https://scryfall.com/docs/api/cards/named). This sends the selected name, including custom names. Tokens and face-down cards skip the lookup. Tidehall keeps only factual fields in memory. Cards with the same name share a reference printing in a deck.
-- **Rules** checks the published effective date through [Academy Ruins](https://api.academyruins.com/docs) and links to the current official document. The separately dated PDF is a snapshot. The publisher’s [rules page](https://magic.wizards.com/en/rules), [Commander guide](https://magic.wizards.com/en/formats/commander), [Standard guide](https://magic.wizards.com/en/formats/standard) and [restrictions](https://magic.wizards.com/en/banned-restricted-list) are the authority. Neither the full rules nor official card art is bundled.
-
-## Play Beacon Run against bots
-
-Select **Beacon Run → Play a bot** for a quick game. Choose the local or online lobby to combine players and bots. A bot uses its own hand and the public lanes. Easy chooses a random legal move. Normal compares immediate progress and scoring. Hard gives more weight to opposing threats.
-
-Each turn, choose one signal and one of three lanes. Advance your marker according to the signal. Reaching eight lights a beacon, resets that lane for everyone and earns a star. Collect three stars to win.
 
 ## Storage and connections
 

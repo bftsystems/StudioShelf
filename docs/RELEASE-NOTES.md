@@ -4,11 +4,11 @@
 
 ## Tidehall update · December 2026
 
-The Games category brings Studio Shelf to 42 tools. [Tidehall](../apps/tidehall/README.md) prepares a shared invitation with separate decks for two players, or a bot duel. Moxgate opens in a new tab for rules enforcement. The same invitation also supports a direct manual table in Tidehall.
+[Tidehall](../apps/tidehall/README.md) is the 42nd Studio Shelf tool. **Host online**, **Join a table** and **Play locally** open the built-in table. Room members can arrange and stack cards with a mouse or by touch, inspect cards, track counters and aim target arrows. The players resolve effects together. See the [table controls](../apps/tidehall/README.md#on-the-playmat).
 
-[Play with Moxfield](../apps/tidehall/live.html) connects two desktop browsers. Open each player's deck in Moxfield and share a selected region of each playtester tab. The private preview, pause control and resize check help keep hand areas out of view. [Read the setup and privacy notes](../apps/tidehall/README.md#two-players-with-moxfield) before sharing.
+The deck viewer now opens cards in place. Imports support more Moxfield response formats and can reopen a saved copy when a public URL fails. The playmat uses 41 original illustrations. **Card faces** accepts personal images and text. Choose a visible card to share its custom face with the room. **Rules** can search a personal text file in the current tab.
 
-The built-in manual table opens with **Host online** and **Join a table**. Its shared playmat supports touch and mouse dragging, private hands, a turn marker, target arrows and enlarged card details. Moxfield imports use the public deck response when accessible. The playmat uses original illustrations and links to external card references. Read the [table controls](../apps/tidehall/README.md#on-the-playmat).
+Tab sharing and Moxgate launches remain available under **Optional external tools**. Read the [setup and privacy notes](../apps/tidehall/README.md#two-players-with-moxfield) before sharing a browser tab.
 
 ## What changed in the original v3 release
 

@@ -11,7 +11,7 @@ export function card(p, z, c) {
   const label = c.down ? (mine ? 'Hidden · ' + c.name : 'Face down') : c.name
   const turned = c.turned ? 'turned' : ''
   const counter = c.marks ? `<span class="plusMark">${c.marks > 0 ? '+' : ''}${c.marks}</span>` : ''
-  return `<button type="button" class="tile unit ${turned} ${pointing ? 'litTarget' : ''} ${source ? 'litFrom' : ''}" data-do="inspect" data-key="${key}" data-card="${c.id}" aria-label="${esc(label)}" ${mine ? 'draggable="true"' : ''}>
+  return `<button type="button" class="tile unit ${turned} ${pointing ? 'litTarget' : ''} ${source ? 'litFrom' : ''}" data-do="inspect" data-key="${key}" data-card="${c.id}" ${c.spot ? 'data-x="' + c.spot[0] + '" data-y="' + c.spot[1] + '"' : ''} aria-label="${esc(label)}" ${mine ? 'draggable="true"' : ''}>
  ${face(c)}${counter}${c.note ? `<span class="miniNote">${esc(c.note)}</span>` : ''}
  ${mine && ['board', 'row', 'hand', 'leaders', 'queue'].includes(z) ? `<span class="quickPlay" data-do="quickPlay" data-key="${key}" title="${['board', 'row'].includes(z) ? (c.turned ? 'Untap' : 'Tap') : 'Play'}">${icon(['board', 'row'].includes(z) ? 'rotate-cw' : 'arrow-up', 15)}</span>` : ''}
  </button>`
@@ -135,15 +135,38 @@ export function mat(r, v, unread, logLine, aim) {
  <div class="rightActions">${turn && !game.winner ? btn('pass', others.length ? 'Pass turn' : 'Next turn', 'arrow-right', 'gold') : `<div class="waitTurn">${icon('hourglass', 16)}${esc(next.name)}’s turn</div>`}
  <div class="minorTools">${btn('token', 'Token', 'star')}${small('moreBoard', 'Table tools', 'settings-2')}</div></div>
  </div>
- <div class="last">${btn('history', unread ? 'Chat · ' + unread : 'Chat & log', 'message-square', 'chatLink')} ${latest}<span class="tips">Shift + click to play or tap · D to draw</span>${small('how', 'Table help', 'circle-help')}</div>
+ <div class="last">${btn('history', unread ? 'Chat · ' + unread : 'Chat & log', 'message-square', 'chatLink')} ${latest}<span class="tips">Drag to place · Shift + click to play or tap · D to draw</span>${small('how', 'Table help', 'circle-help')}</div>
  ${won ? `<div class="finishMat"><div class="victory">${icon('medal', 38)}<h2>${esc(won.name)} wins!</h2>${r.host ? btn('lobby', 'Back to lobby', 'refresh-cw', 'gold') : btn('leave', 'Leave table')}</div></div>` : ''}
  <div id="lens" hidden></div>
  </section>`
 }
 export function fitHand() {
+  // Positions are fractions of the available mat. The far side faces the viewer,
+  // with its front line towards the centre even when screen sizes differ.
+  for (const field of document.querySelectorAll('.fields')) {
+    const away = field.closest('.across')
+    const w = field.clientWidth,
+      h = field.clientHeight
+    const position = (n, size, span) => Math.max(0, Math.min(span - size, (n * span) / 1000 - size / 2))
+    const spots = Array.from(field.querySelectorAll('.unit[data-x]'), (el) => [
+      el,
+      el.offsetWidth,
+      el.offsetHeight,
+    ])
+    for (const [el, width, height] of spots) {
+      const y = away ? 1000 - Number(el.dataset.y) : Number(el.dataset.y)
+      el.style.left = position(Number(el.dataset.x), width, w) + 'px'
+      el.style.top = position(y, height, h) + 'px'
+    }
+  }
   const row = document.querySelector('.rail-hand')
   const n = row?.querySelectorAll('.unit').length
   if (!n || n === 1) return
+  row.querySelectorAll('.unit').forEach((el, i) => {
+    const t = (2 * i) / (n - 1) - 1
+    el.style.setProperty('--lean', (t * 3.2).toFixed(2) + 'deg')
+    el.style.setProperty('--lift', (-7 * (1 - t * t)).toFixed(2) + 'px')
+  })
   const w = row.firstElementChild.offsetWidth
   const space = (row.clientWidth - 20 - n * w) / (n - 1)
   row.style.setProperty('--overlap', Math.min(5, Math.max(space, -0.46 * w)) + 'px')

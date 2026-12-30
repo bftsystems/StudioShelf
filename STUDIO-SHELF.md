@@ -48,7 +48,7 @@ python -m http.server 8123 --bind 127.0.0.1
 
 | Tool | What to do |
 | --- | --- |
-| [Tidehall](apps/tidehall/README.md) | Share a cropped view of a playtester tab with a friend. Play a manual table, Beacon Run or a Moxgate match. |
+| [Tidehall](apps/tidehall/README.md) | Play online or locally. Arrange cards, share custom faces and search your notes. Beacon Run includes bots. |
 | Figure Studio | Describe a figure or import a render. Split and label views before passing them to Formcast. |
 | Studio Shelf Assistant | Describe a drawer and its contents. Confirm the dimensions before generating an organizer. |
 | PartClone | Trace a flat part, mirror a broken side and check the replacement against a known length. |

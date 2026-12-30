@@ -1,0 +1,189 @@
+.extras {
+  margin: 20px 0;
+  color: #adbcd1;
+  font-size: 14px;
+}
+.extras summary,
+.sources summary {
+  cursor: pointer;
+}
+.sources {
+  margin: 4px 0 16px;
+  font-size: 12px;
+  color: #9eb2c5;
+}
+.sources a {
+  display: block;
+  margin: 8px 0;
+}
+.entries button.entryName {
+  height: auto;
+  min-height: 28px;
+  justify-content: flex-start;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  color: #e5e8e6;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border: 0;
+  padding: 2px 6px;
+  font-size: 14px;
+  white-space: normal;
+}
+.entries button.entryName:hover {
+  background: #a0d3ef11;
+  color: #f5cb8d;
+}
+.fields {
+  position: relative;
+  isolation: isolate;
+}
+.fields > .rail {
+  position: static;
+}
+.fields .unit[data-x] {
+  position: absolute;
+  margin: 0 !important;
+  z-index: 2;
+}
+.fields .unit:is(:focus-visible, :hover) {
+  z-index: 6;
+}
+.rail-hand .unit:not(:hover):not(:focus-visible) {
+  transform: translateY(var(--lift, 0px)) rotate(var(--lean, 0deg));
+}
+.rail-hand .tile.unit:hover {
+  transform: translateY(-10px) scale(1.055);
+}
+.lookRow > .bigFace {
+  width: min(228px, 43%);
+}
+.lookRow > div + div {
+  min-width: 0;
+}
+#lens {
+  width: min(280px, 36vw, 39vh);
+  max-height: 96dvh;
+  overflow: hidden;
+}
+#lens .bigFace {
+  width: 100%;
+}
+@media (max-width: 620px) {
+  .lookRow {
+    gap: 12px;
+  }
+  .lookRow > .bigFace {
+    width: 43%;
+  }
+  .lookRow .facts strong {
+    font-size: 13px;
+  }
+}
+.paper.fullScan img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #040b13;
+  pointer-events: none;
+}
+.paper.fullScan:after {
+  display: none;
+}
+.paper img.scene {
+  object-fit: cover;
+  pointer-events: none;
+}
+.faceWords {
+  font-size: 7.1cqw;
+  line-height: 1.14;
+  color: #e3ebed;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.paper:has(.faceWords) .caption {
+  gap: 1.9cqw;
+  background: linear-gradient(transparent, var(--shade) 17%, #0b1019 100%);
+}
+.paper:has(.faceWords) .caption b {
+  font-size: 10cqw;
+  -webkit-line-clamp: 2;
+}
+.faceProse {
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.45;
+  max-height: 35dvh;
+  overflow: auto;
+  color: #ebdfc3;
+}
+#lens .faceProse {
+  max-height: 16dvh;
+  overflow: hidden;
+  font-size: 13px;
+}
+.personal {
+  max-height: 32vh;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+}
+.personal button {
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  justify-content: start;
+}
+#faceEditor input,
+.form input[type='file'] {
+  width: 100%;
+  min-width: 0;
+}
+#faceStatus {
+  color: #f5cb8d;
+}
+#modal code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#bookResults {
+  max-height: 48vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.55;
+}
+#bookResults p {
+  padding-bottom: 10px;
+  border-bottom: 1px solid #8393ad30;
+}
+#bookResults mark {
+  color: #202537;
+  background: #ffde9e;
+}
+.lobby .right:has([data-do='useSelected']) {
+  display: flex;
+  max-width: 49%;
+  flex-wrap: wrap;
+  justify-content: end;
+}
+.lobby [data-do='useSelected'] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.fullZoom {
+  display: block;
+  margin: auto;
+  max-width: 100%;
+  max-height: 74dvh;
+  object-fit: contain;
+}
+.lookRow .bigFace:has(.fullScan) {
+  cursor: zoom-in;
+}

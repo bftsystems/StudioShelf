@@ -260,3 +260,67 @@ for (const [w, h] of [
   }
 }
 console.log('PASS private invitation parsing and crop boundaries')
+
+import { faceMessage } from './room.js'
+const nested = fromJson({
+  data: {
+    name: 'Test',
+    boards: {
+      mainboard: {
+        cards: {
+          K: {
+            quantity: 4,
+            card: {
+              name: 'Sun // Moon',
+              collectorNumber: '003',
+              set: { code: 'day' },
+              card_faces: [
+                {
+                  type_line: 'Creature — Sailor',
+                  manaCost: '{U}',
+                  colors: ['U'],
+                  power: 0,
+                  toughness: 2,
+                  keywords: ['Wave'],
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  },
+})
+assert.deepEqual(nested.facts['Sun // Moon'], [
+  'Creature',
+  '{U}',
+  '0/2',
+  'U',
+  'Sailor',
+  'DAY 003',
+  'Moxfield',
+  'Wave',
+])
+const artwork = { text: 'A custom reference', whole: false, image: '' }
+const placement = { type: 'move', from: 'board', card: first.id, to: 'board', spot: [123, 450] }
+assert.throws(() => act(match, 'a', { ...placement, spot: [-1, 450] }))
+assert.throws(() => act(match, 'a', { ...placement, spot: [0, Number.NaN] }))
+assert.throws(() => act(match, 'a', { ...placement, to: 'pile' }))
+act(match, 'a', placement)
+assert.deepEqual(view(match, 'b').players[0].board.at(-1).spot, [123, 450])
+assert.ok(faceMessage(match, 'a', first.id, artwork))
+assert.equal(faceMessage(match, 'b', first.id, artwork), undefined)
+assert.equal(faceMessage(match, 'a', mine.hand[0].id, artwork), undefined)
+assert.equal(
+  faceMessage(match, 'a', first.id, { ...artwork, image: 'https://example.org/card.jpg' }),
+  undefined,
+)
+act(match, 'a', { type: 'flip', from: 'board', card: first.id })
+assert.equal(faceMessage(match, 'a', first.id, artwork), undefined)
+const hidden = view(match, 'b').players[0].board.at(-1)
+assert.deepEqual(hidden.spot, placement.spot)
+assert.equal(hidden.name, 'Face down')
+assert.equal(hidden.facts, undefined)
+act(match, 'a', { type: 'tidy' })
+assert(!first.spot && first.turned && first.down)
+console.log('PASS nested deck data, placement bounds, tidy, face ownership and concealment')

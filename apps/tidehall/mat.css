@@ -639,10 +639,12 @@ main.shell:has(.reef) {
 .tile.unit.turned .quickPlay {
   transform: rotate(-90deg);
 }
-.paper,
-.tile.unit > .paper {
+.paper {
   --rim: #d8bf84;
   --shade: #372b1b;
+}
+.paper,
+.tile.unit > .paper {
   display: block;
   position: absolute;
   inset: 0;

@@ -101,7 +101,7 @@ export function fromJson(x, title, url = '') {
   const d = empty(title || x.name || x.data?.name || 'Imported deck')
   d.url = url
   d.facts = Object.create(null)
-  const src = x.boards || x.data || x
+  const src = x.boards || x.data?.boards || x.data || x
   for (const [prop, key] of [
     ['mainboard', 'main'],
     ['commanders', 'leaders'],
@@ -111,32 +111,38 @@ export function fromJson(x, title, url = '') {
     ['schemes', 'schemes'],
     ['tokens', 'tokens'],
   ]) {
-    const b = src[prop] || src[types[zones.indexOf(key)]]
-    if (!b || (prop === 'companions' && !src.companions)) continue
+    const b =
+      prop === 'companions' ? src.companions || src.companion : src[prop] || src[types[zones.indexOf(key)]]
+    if (!b) continue
     for (const row of Object.values(b.cards || b)) {
       if (['b', 'c', 'd', 'e'].includes(row?.side)) continue
-      const name = row?.card?.name || row?.name
+      const card = row?.card || row
+      const front = (card?.card_faces || card?.cardFaces || card?.faces)?.[0]
+      const name = (card?.name || row?.name || front?.name)?.trim()
       if (prop === 'companions' && d.side.includes(name)) continue
-      const c = row.card || row
+      const c = { ...card, ...front }
       const [kind, sub] = String(c.type_line || c.typeLine || c.type || '').split(/\s+[—–-]\s+/)
       const stats =
-        c.power != null && c.toughness != null ? c.power + '/' + c.toughness : String(c.loyalty ?? '')
-      const print = [String(c.set || c.setCode || '').toUpperCase(), c.cn || c.collector_number || c.number]
-        .filter(Boolean)
+        c.power != null && c.toughness != null
+          ? c.power + '/' + c.toughness
+          : String(c.loyalty ?? c.defense ?? '')
+      const set = c.set?.code || c.setCode || c.set_code || (typeof c.set === 'string' ? c.set : '')
+      const print = [String(set).toUpperCase(), c.cn ?? c.collector_number ?? c.collectorNumber ?? c.number]
+        .filter((v) => v != null && v !== '')
         .join(' ')
       const raw = [
         kind,
         c.mana_cost || c.manaCost || '',
         stats,
         Array.isArray(c.colors) ? c.colors.join('') : c.colors || '',
-        sub || '',
+        sub || (Array.isArray(c.subtypes) ? c.subtypes.join(' ') : ''),
         print,
       ]
       const keywords = Array.isArray(c.keywords)
         ? c.keywords.filter((x) => typeof x === 'string' && x.length <= 32).join(' · ')
         : ''
       if (raw.some(Boolean) || keywords)
-        d.facts[name] = [...raw, url || x.boards ? 'Moxfield' : 'Import', keywords]
+        d.facts[name] = [...raw, url || x.boards || x.data?.boards ? 'Moxfield' : 'Import', keywords]
       add(d, key, Number(row?.quantity ?? row?.count ?? 1), name)
     }
   }
@@ -225,10 +231,16 @@ export async function importLink(raw) {
   const { id, url } = moxUrl(raw)
   try {
     return fromJson(await request('https://api2.moxfield.com/v3/decks/all/' + id), '', url)
-  } catch {
-    throw Error(
-      'Moxfield did not return a readable deck. Open the link, use Export to copy the text list, then paste it below. Your link will stay with the deck.',
-    )
+  } catch (err) {
+    const status = /Request failed \((\d+)\)/.exec(err.message)?.[1]
+    const reason = status
+      ? 'Moxfield returned HTTP ' + status
+      : err.name === 'AbortError'
+        ? 'Moxfield timed out'
+        : err instanceof TypeError
+          ? 'The browser could not read Moxfield’s response'
+          : 'Moxfield did not return a readable deck'
+    throw Error(reason + '. Paste a deck export or open a list below. Your link stays with the deck.')
   }
 }
 export const collection = { rows: [], date: '', localDate: '', status: 'Opening library…', saved: {} }

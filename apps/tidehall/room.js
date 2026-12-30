@@ -1,5 +1,17 @@
 // Only the host mutates a multiplayer table. Each guest has a private seat ticket.
-import { begin, view, act, active, botAction, isRace, trim, formats, areas } from './engine.js'
+import {
+  validSpot,
+  shared,
+  begin,
+  view,
+  act,
+  active,
+  botAction,
+  isRace,
+  trim,
+  formats,
+  areas,
+} from './engine.js'
 import { clean } from './decks.js'
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const code = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (v) => alphabet[v % 32]).join('')
@@ -79,16 +91,40 @@ function validSnapshot(m) {
                 (Array.isArray(c.facts) &&
                   c.facts.length <= 8 &&
                   c.facts.every((v) => typeof v === 'string' && v.length <= 96))) &&
+              (c.spot === undefined || validSpot(c.spot)) &&
               (!c.marks || number(c.marks)),
           )),
     )
   })
+}
+// A shared face is a separate, explicit message. The host checks ownership and
+// current visibility, then relays just this copy. Never put an image in a deck.
+function exposed(s, id, card) {
+  if (!s || isRace(s)) return false
+  const p = s.players.find((p) => p.id === id)
+  return p && shared.some((z) => p[z].some((c) => c.id === card && !c.down))
+}
+export function faceMessage(s, id, card, data) {
+  if (!exposed(s, id, card) || !data) return
+  const { text, image, whole } = data
+  if (
+    typeof whole !== 'boolean' ||
+    typeof text !== 'string' ||
+    text.length > 2400 ||
+    typeof image !== 'string' ||
+    image.length > 240000 ||
+    (!image && !text) ||
+    (image && !/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+=*$/.test(image))
+  )
+    return
+  return { type: 'face', id, card, data: { image, text, whole } }
 }
 export class Room {
   constructor(publish, alert) {
     this.publish = publish
     this.alert = alert
     this.peers = new Map()
+    this.faces = new Map()
     this.keys = new Map()
     this.members = []
     this.dead = false
@@ -172,6 +208,11 @@ export class Room {
           if (this.dead || !m || peer !== this.peer) return
           if (m.type === 'error') return this.alert(m.message)
           if (m.type === 'closed') return this.fail('The host closed the room or removed your seat.')
+          if (m.type === 'face') {
+            const message = faceMessage(this.currentView, m.id, m.card, m.data)
+            if (message && this.currentView && message.id !== this.self) this.rememberFace(message)
+            return
+          }
           if (m.type !== 'state') return
           if (!validSnapshot(m))
             return this.fail('Unexpected table data. Verify the host and reload the latest version.')
@@ -179,6 +220,8 @@ export class Room {
           this.connection = 'Online'
           this.self = m.self
           this.mode = m.mode
+          this.currentView = m.match
+          this.pruneFaces(m.match)
           this.publish(m)
         })
         c.on('close', () => {
@@ -247,9 +290,12 @@ export class Room {
           const old = this.peers.get(id)
           this.peers.set(id, c)
           old?.close()
-          return this.update()
+          this.update()
+          for (const message of this.faces.values()) if (message.id !== id) send(c, message)
+          return
         }
         if (this.peers.get(id) !== c) return
+        if (m.type === 'face') return this.relayFace(id, m.card, m.data)
         if (m.type === 'deck' && !this.match && this.mode !== 'beacon') {
           this.members.find((p) => p.id === id).deck = clean(m.deck)
           this.update()
@@ -266,6 +312,27 @@ export class Room {
       if (p) p.away = true
       this.update()
     })
+  }
+  pruneFaces(match) {
+    for (const [key, m] of this.faces) if (!exposed(match, m.id, key)) this.faces.delete(key)
+  }
+  rememberFace(m) {
+    if (!this.faces.has(m.card) && this.faces.size >= 160) return false
+    this.faces.set(m.card, m)
+    if (m.id !== this.self) this.refreshFaces?.(m.card)
+    return true
+  }
+  relayFace(id, card, data) {
+    const message = faceMessage(this.match, id, card, data)
+    if (!message || !this.rememberFace(message))
+      throw Error('Select a visible card or clear space on the table.')
+    for (const [peer, c] of this.peers) if (peer !== id) send(c, message)
+  }
+  showFace(card, data) {
+    if (this.host) return this.relayFace(this.self, card, data)
+    const message = faceMessage(this.currentView, this.self, card, data)
+    if (!this.link?.open || !message) throw Error('Select your face-up card while connected.')
+    send(this.link, message)
   }
   setDeck(id, deck) {
     if (this.match) throw Error('A match is in progress.')
@@ -358,6 +425,7 @@ export class Room {
   }
   update() {
     if (this.dead || !this.host) return
+    this.pruneFaces(this.match)
     for (const [id, c] of this.peers) send(c, this.snapshot(id))
     this.publish(this.snapshot(this.self))
     if (this.match && !this.match.winner && active(this.match).bot && !this.botTimer) {

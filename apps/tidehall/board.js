@@ -1,3 +1,4 @@
+import { ready, mine, associate, editFace, custom } from './faces.js'
 import { card, mat, line, fitHand } from './mat.js'
 import { loaded, face, statline, info, findFacts, referenceLink } from './paper.js'
 let aim = '',
@@ -22,7 +23,7 @@ import {
   safe,
   avatar,
 } from './ui.js'
-import { areas, isRace, player, active, signals, lanes } from './engine.js'
+import { shared, areas, isRace, player, active, signals, lanes } from './engine.js'
 
 let room,
   s,
@@ -89,6 +90,38 @@ function race() {
       })
       .join('')}</div>`
 }
+const redraw = () => {
+  if ($('.reef') && room && !room.dead && state?.match) renderBoard(room, state)
+}
+document.addEventListener('tidehall-faces', redraw)
+ready.then(redraw)
+function positions() {
+  return new Map(
+    Array.from(main.querySelectorAll('.fields .unit,.rail-hand .unit'), (el) => [
+      el.dataset.card,
+      { box: el.getBoundingClientRect(), tap: el.classList.contains('turned') },
+    ]),
+  )
+}
+function animateMoves(previous) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  for (const el of main.querySelectorAll('.fields .unit,.rail-hand .unit')) {
+    const old = previous.get(el.dataset.card)
+    if (!old) continue
+    const next = el.getBoundingClientRect()
+    const dx = old.box.x + old.box.width / 2 - next.x - next.width / 2
+    const dy = old.box.y + old.box.height / 2 - next.y - next.height / 2
+    const turn = Number(old.tap) - Number(el.classList.contains('turned'))
+    if (Math.abs(dx) + Math.abs(dy) < 4 && !turn) continue
+    el.animate(
+      [
+        { translate: dx + 'px ' + dy + 'px', rotate: turn * 90 + 'deg' },
+        { translate: '0 0', rotate: '0deg' },
+      ],
+      { duration: 195, easing: 'cubic-bezier(.15,.7,.28,1)' },
+    )
+  }
+}
 export function renderBoard(r, v) {
   if (room !== r) {
     aim = ''
@@ -116,10 +149,27 @@ export function renderBoard(r, v) {
   if (!raceMode) {
     clearTimeout(lensTimer)
     if (aim && ![...me.board, ...me.row].some((c) => c.id === aim)) aim = ''
+    r.refreshFaces = (id) => {
+      if (r !== room) return
+      redraw()
+      if (modal.open && $('#currentFacts') && cardState?.card === id) {
+        const p = s.players.find((p) => p[cardState.from]?.some((c) => c.id === id))
+        if (p) inspect(p.id + ':' + cardState.from + ':' + id)
+      }
+    }
+    for (const p of s.players)
+      if (p !== me)
+        for (const z of shared)
+          for (const c of p[z]) {
+            const m = r.faces.get(c.id)
+            associate(c, m?.id === p.id ? m.data : undefined)
+          }
+    const old = positions()
     main.innerHTML = mat(r, v, unread, logLine, aim)
     fitHand()
     for (const el of main.querySelectorAll('[data-track]')) el.scrollLeft = y.get(el.dataset.track) || 0
     line()
+    animateMoves(old)
   } else
     main.innerHTML = `<div class="turnbar"><div><span class="kicker">Turn ${s.number}</span><strong>${s.winner ? 'Match complete' : next === me ? 'Your turn' : esc(next.name) + '’s turn'}</strong></div>
       <div class="buttons">${btn('history', 'Log' + (unread ? ' (' + unread + ')' : ''), 'message-square')}
@@ -184,10 +234,13 @@ function inspect(k) {
   dialog(
     c.name,
     `<div class="lookRow"><div class="bigFace">${face(c, true)}</div><div><div id="currentFacts">${statline(c)}</div>
+      ${owner && !c.down ? btn('editFace', 'Customize', 'pencil', 'compact', k) : ''}
+      ${owner && field && !c.down && room.kind === 'online' && mine(c.name) ? btn('sendFace', 'Show face to table', 'eye', 'compact', k) : ''}
       ${['board', 'row'].includes(z) ? btn('point', 'Point here', 'circle-dot', 'compact', k) : ''}
       ${owner && ['board', 'row'].includes(z) ? btn('aim', 'Choose target', 'arrow-right', 'compact', c.id) : ''}
       </div></div>
-     <div class="stripe thin">${badge(p.name + ' · ' + areas[z])}${ownSource ? external(ownSource, 'Moxfield deck') : ''}${!c.token && (!c.down || p === me) ? external(referenceLink(c), 'Full card & rulings') : ''}</div>
+     <div class="stripe thin">${badge(p.name + ' · ' + areas[z])}</div>
+     ${!c.token && !c.down ? `<details class="sources"><summary>External references</summary>${ownSource ? external(ownSource, 'Moxfield deck') : ''}${!c.token && (!c.down || p === me) ? external(referenceLink(c), 'Full card & rulings') : ''}</details>` : ''}
     ${c.note ? '<p>' + esc(c.note) + '</p>' : ''}${c.marks ? '<p>Counters · ' + c.marks + '</p>' : ''}
     ${
       owner
@@ -222,6 +275,29 @@ function inspect(k) {
     ${['pile', 'out', 'discard', 'side', 'queue', 'leaders'].includes(z) ? btn('zone', 'Back to ' + areas[z], 'arrow-left', 'link', id + ':' + z) : ''}`,
   )
   const panel = $('#currentFacts')
+  const scan = panel.closest('.lookRow').querySelector('.fullScan')
+  if (scan) {
+    const zoom = () => {
+      dialog(c.name, '<div id="zoomImage"></div><button id="zoomBack">Back to card</button>', true)
+      const image = scan.querySelector('img').cloneNode()
+      image.className = 'fullZoom'
+      $('#zoomImage').append(image)
+      $('#zoomBack').onclick = () => {
+        close()
+        inspect(k)
+      }
+    }
+    scan.tabIndex = 0
+    scan.setAttribute('role', 'button')
+    scan.setAttribute('aria-label', 'Enlarge image')
+    scan.onclick = zoom
+    scan.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        zoom()
+      }
+    }
+  }
   const refresh = async () => {
     await loaded
     if (!modal.open || !panel?.isConnected || c.token || c.down) return
@@ -240,7 +316,7 @@ function inspect(k) {
       }
     }
   }
-  if (!info(c).type) refresh()
+  if (!info(c).type && !custom(c)) refresh()
 }
 function options() {
   const gone = state.seats.filter((p) => p.away && !player(s, p.id)?.folded)
@@ -261,7 +337,7 @@ export function help(raceMode) {
       ? `<p>Play one signal each turn. Choose a card, then a lane. Each player has a separate progress bar in each lane.</p>
     <p>Reach 8 to light a beacon and reset everyone in that lane. Collect three beacons to win. A diamond marks a protected lane. When you play a card, you automatically draw another.</p>
     ${signals.map((a) => `<p class="legend" style="color:${a.color}">${icon(a.icon)} <b>${a.name}</b> ${a.desc}</p>`).join('')}<p class="hint">This original game uses its own cards and rules. Bots play only Beacon Run.</p>`
-      : `<p>Hover to enlarge. Select a card for actions and the full online card reference. Drag between rows, piles or slots. Shift + click plays a card or turns it sideways. On a touchscreen, hold a card briefly to drag it.</p>
+      : `<p>Hover to enlarge. Select a card for details and actions. Drop cards anywhere on your half or overlap them in piles. Use Table tools to browse stacked cards or tidy them into rows. Shift + click plays a card or turns it sideways. On a touchscreen, hold a card briefly to drag it.</p>
     <p>Choose a target on a battlefield card, then select a player or another card to draw a shared arrow. Select the current turn marker to show where you are.</p>
     <p><b>D</b> draws. <b>U</b> untaps your rows. Over a card, <b>T</b> plays or turns it, <b>G</b> moves it to the graveyard, <b>H</b> returns it to hand and <b>E</b> exiles it. Use <b>+</b> or <b>−</b> to mark counters.</p>
     <p>Use <b>Library</b> to peek at the top, find a card or shuffle. <b>Tools</b> includes redraw and dice. Select your life total for extra counters. Move cards to the stack and resolve them manually. Every player may move their cards during any turn.</p>
@@ -296,6 +372,30 @@ Object.assign(handlers, {
   },
   how: () => help(isRace(s)),
   options,
+  editFace: (k) => {
+    const { p, c } = locate(k)
+    if (p === me && c && !c.down)
+      return editFace(c.name, () => {
+        if ($('.reef') && locate(k).c) inspect(k)
+      })
+  },
+  sendFace: (k) => {
+    const { c, p, z } = locate(k)
+    if (!c || c.down || !shared.includes(z) || p !== me) return
+    const data = mine(c.name),
+      r = room
+    if (!data) return
+    ask(
+      'Share this face?',
+      'Send the custom text and image for ' + c.name + ' to everyone in this room. They may keep a copy.',
+      'Share face',
+      () => {
+        if (r !== room || !locate(k).c || locate(k).c.down) return toast('Card no longer visible.')
+        room.showFace(c.id, data)
+        toast('Sent this card face to the table.')
+      },
+    )
+  },
   zone: inventory,
   inspect,
   counters,
@@ -332,10 +432,21 @@ Object.assign(handlers, {
     )
     form('#tokenform', (v) => announce('token', { name: v.get('name') }))
   },
+  spread: () =>
+    dialog(
+      'Browse piles',
+      s.players
+        .map(
+          (p) =>
+            `<h3>${esc(p.name)}</h3><div class="buttons">${['board', 'row'].map((z) => btn('zone', areas[z] + ' · ' + p[z].length, 'layers', '', p.id + ':' + z)).join('')}</div>`,
+        )
+        .join(''),
+    ),
+  tidy: () => announce('tidy'),
   moreBoard: () =>
     dialog(
       'Table tools',
-      `<h3>Hand & library</h3><div class="buttons">${[2, 3, 5, 7].map((n) => btn('draw', 'Draw ' + n, '', '', n)).join('')}${btn('redoHand', 'Redraw hand', 'rotate-ccw')}${btn('shuffle', 'Shuffle', 'shuffle')}${[1, 3].map((n) => btn('mill', 'Mill ' + n, '', '', n)).join('')}</div><h3>Roll</h3><div class="buttons">${[2, 6, 20].map((n) => btn('roll', 'D' + n, 'dice-5', '', n)).join('')}${btn('counters', 'Track counters', 'plus', '', me.id)}</div>`,
+      `<h3>Playmat</h3><div class="buttons">${btn('tidy', 'Tidy into rows', 'layers')}${btn('spread', 'Browse piles', 'layers')}${btn('myCards', 'Card faces', 'pencil')}</div><h3>Hand & library</h3><div class="buttons">${[2, 3, 5, 7].map((n) => btn('draw', 'Draw ' + n, '', '', n)).join('')}${btn('redoHand', 'Redraw hand', 'rotate-ccw')}${btn('shuffle', 'Shuffle', 'shuffle')}${[1, 3].map((n) => btn('mill', 'Mill ' + n, '', '', n)).join('')}</div><h3>Roll</h3><div class="buttons">${[2, 6, 20].map((n) => btn('roll', 'D' + n, 'dice-5', '', n)).join('')}${btn('counters', 'Track counters', 'plus', '', me.id)}</div>`,
     ),
   roll: (n) => announce('die', { sides: Number(n) }),
   redoHand: () =>
@@ -494,10 +605,18 @@ document.addEventListener('keydown', (e) => {
   if (to && to !== z && (!c.token || ['discard', 'board'].includes(to)))
     safe(() => call('move', { ...action, to }))
 })
-function drop(el, key) {
+function drop(el, key, x, y) {
   const target = el?.closest('[data-drop]')
   if (!target || !me || !key) return
   const [id, from, card] = key.split(':')
+  if (id !== selfId()) return
+  const field = target.closest('.mytable .fields')
+  if (field) {
+    const r = field.getBoundingClientRect()
+    const ratio = (n) => Math.min(1000, Math.max(0, Math.round(n * 1000)))
+    const spot = [ratio((x - r.left) / r.width), ratio((y - r.top) / r.height)]
+    return safe(() => call('move', { from, card, to: spot[1] < 500 ? 'board' : 'row', spot }))
+  }
   const to = target.dataset.drop
   const before = el?.closest('.unit')?.dataset.card
   if (id !== selfId() || card === before || (from === to && !['row', 'board', 'hand'].includes(from))) return
@@ -525,7 +644,7 @@ main.addEventListener('dragover', (e) => {
 })
 main.addEventListener('drop', (e) => {
   e.preventDefault()
-  drop(e.target, dragged)
+  drop(e.target, dragged, e.clientX, e.clientY)
   dragged = null
   highlight(null)
 })
@@ -586,7 +705,7 @@ document.addEventListener(
 document.addEventListener('touchend', (e) => {
   if (ghost) {
     const { clientX: x, clientY: y } = e.changedTouches[0]
-    drop(document.elementFromPoint(x, y), dragged)
+    drop(document.elementFromPoint(x, y), dragged, x, y)
   }
   cancelTouch()
 })

@@ -1,6 +1,7 @@
 // Tidehall's own card labels. Factual fields from a selected list override the
 // optional local index. Only a small subset of factual fields is used.
 import { esc, icon } from './ui.js'
+import { custom } from './faces.js'
 const catalog = new Map()
 export const loaded = fetch('traits.bin')
   .then(async (response) => {
@@ -75,9 +76,31 @@ export function info(c) {
     ] || [1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     art = pool[h % pool.length]
   }
+  // Additional independent paintings with a stable theme for each card.
+  const tone = 'GURBW'.indexOf(color[0])
+  const shade = tone < 0 ? h % 5 : tone
+  if (/land/i.test(type)) art += h % 2 ? 16 : 0
+  else if (/ship|fleet|galleon|sailboat/.test(n)) art = h % 2 ? 37 : 12
+  else if (/merfolk|siren|merrow|triton/.test(n)) art = [22, 5, 22, 14][h % 4]
+  else if (/kraken|octopus|squid|whale/.test(n)) art = h % 2 ? 27 : 9
+  else if (/dragon|wyrm/.test(n)) art = h % 2 ? 28 : 8
+  else if (/pirate|corsair/.test(n)) art = h % 2 ? 23 : 6
+  else if (/ring|relic|amulet|treasure|signet/.test(n)) art = [13, 36, 40][h % 3]
+  else if (/artifact/i.test(type)) art = [13, 36, 37, 38, 39, 40][h % 6]
+  else if (/instant|sorcery|enchantment/i.test(type)) art = h % 4 ? 31 + shade : art
+  else if (/creature|planeswalker/i.test(type) && h % 3 !== 0) art = (h % 2 ? 21 : 26) + shade
   return { type, cost, stats, color, detail, print, source, art, tags }
 }
 export function picture(i) {
+  if (i >= 16) {
+    const axis = (x) => (((x + 0.025) / 4.05) * 100).toFixed(3) + '%'
+    return (
+      'background-image:url(isles.webp);background-size:526.316% 526.316%;background-position:' +
+      axis((i - 16) % 5) +
+      ' ' +
+      axis(Math.floor((i - 16) / 5))
+    )
+  }
   const axis = (x) => (((x + 0.025) / 3.05) * 100).toFixed(3) + '%'
   return 'background-position:' + axis(i % 4) + ' ' + axis(Math.floor(i / 4))
 }
@@ -94,21 +117,33 @@ export function face(c, large = false) {
     ? f.color
     : f.color
       ? 'M'
-      : ['G', 'U', 'R', 'B', 'W', 'U', 'R', 'W', 'G', 'U', 'B', 'R', 'M', 'M', 'U', 'B'][f.art]
+      : ['G', 'U', 'R', 'B', 'W', 'U', 'R', 'W', 'G', 'U', 'B', 'R', 'M', 'M', 'U', 'B'][f.art] ||
+        'GURBW'[(f.art - 16) % 5]
   if (c.down) return `<span class="paper covered">${back()}<b>Face down</b></span>`
+  const supplied = custom(c)
+  if (supplied?.whole && supplied.image)
+    return `<span class="paper fullScan"><img draggable="false" alt="${esc(c.name)}" src="${esc(supplied.image)}"></span>`
+  const art = supplied?.image
+    ? `<img draggable="false" class="scene" alt="" src="${esc(supplied.image)}">`
+    : `<span class="scene" style="${picture(f.art)}"></span>`
+  const words = supplied?.text || f.tags
   return `<span class="paper ink${hue} ${large ? 'magnified' : ''}">
- <span class="scene" style="${picture(f.art)}"></span>
+ ${art}
  <span class="cost">${pips(f.cost)}</span>
  <span class="caption"><b>${esc(c.name)}</b>
+ ${words ? `<span class="faceWords">${esc(words.slice(0, 120))}</span>` : ''}
  <span class="foot"><em>${esc(f.type || (c.token ? 'Token' : 'Card'))}</em>${f.stats ? `<strong>${esc(f.stats)}</strong>` : ''}</span></span>
  </span>`
 }
 export function statline(c) {
+  const supplied = custom(c)
   const f = info(c)
   return `<div class="facts"><strong>${esc([f.type, f.detail].filter(Boolean).join(' · ') || 'Card reference')}</strong>
+ ${supplied?.text ? '<p class="faceProse">' + esc(supplied.text) + '</p>' : ''}
+ ${f.cost ? '<span>Cost · ' + esc(f.cost) + '</span>' : ''}
  ${f.tags ? '<span class="keywords">' + esc(f.tags) + '</span>' : ''}
  ${f.stats ? '<span>Base stats · ' + esc(f.stats) + '</span>' : ''}
- <small>${esc([f.source, f.print].filter(Boolean).join(' · ') || (c.token ? 'Custom token' : c.down ? 'Hidden' : 'Details unavailable'))} · Tidehall illustration</small></div>`
+ <small>${esc([f.source, f.print].filter(Boolean).join(' · ') || (c.token ? 'Custom token' : c.down ? 'Hidden' : 'Details unavailable'))} · ${supplied?.image ? 'Player image' : 'Tidehall illustration'}</small></div>`
 }
 
 // A single missing entry can be resolved on inspection. No requests for a
@@ -116,7 +151,7 @@ export function statline(c) {
 const searched = new Set()
 let nextLookup = 0
 export async function findFacts(c) {
-  if (!c || c.down || c.token || info(c).type || !navigator.onLine) return false
+  if (!c || c.down || c.token || custom(c) || info(c).type || !navigator.onLine) return false
   const name = c.name.toLowerCase()
   if (searched.has(name) || Date.now() < nextLookup) return false
   searched.add(name)

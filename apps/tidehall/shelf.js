@@ -1,4 +1,5 @@
-import { info, referenceLink } from './paper.js'
+import { editFace } from './faces.js'
+import { info, face, statline, findFacts } from './paper.js'
 import {
   $,
   main,
@@ -220,11 +221,11 @@ function preview(d, id = '') {
 
   dialog(
     d.title,
-    `<div class="stripe thin"><span>${badge(count(d) + ' cards')} ${d.side.length ? badge(d.side.length + ' side') : ''}</span>${d.url ? external(d.url, 'Moxfield') : ''}</div>
+    `<div class="stripe thin"><span>${badge(count(d) + ' cards')} ${d.side.length ? badge(d.side.length + ' side') : ''}</span>${d.url ? btn('updateMox', 'Refresh from Moxfield', 'refresh-cw', 'link') : ''}</div>
     <div class="buttons">${btn('use', d.main.length ? 'Use deck' : 'Reference only', 'check', 'gold', '', d.main.length ? '' : 'disabled')}${btn('saveList', mine ? 'Saved' : 'Save', 'bookmark')}${btn('edit', 'Edit', 'pencil')}${small('export', 'Download as text', 'download')}${mine ? small('delete', 'Delete saved deck', 'trash-2') : ''}${getRow(id) ? small('reloadList', 'Request latest list from MTGJSON', 'refresh-cw') : ''}</div>
     ${warnings ? '<p class="warn">' + warnings + '</p>' : ''}
     ${stats}
-    <p class="hint">${moxCount ? moxCount + ' names with Moxfield data · ' : ''}${indexed}/${names.length} names with card details. Select a name for the full reference. ${mode === 'commander' ? 'Use the crown to assign a leader. ' : ''}${external('https://magic.wizards.com/en/banned-restricted-list', 'Check restrictions')}</p>
+    <p class="hint">${moxCount ? moxCount + ' names with Moxfield data · ' : ''}${indexed}/${names.length} names with card details. Select a name to inspect it here. ${mode === 'commander' ? 'Use the crown to assign a leader. ' : ''}${external('https://magic.wizards.com/en/banned-restricted-list', 'Check restrictions')}</p>
     <div class="entries">${zones
       .filter((z) => d[z].length)
       .map(
@@ -234,7 +235,7 @@ function preview(d, id = '') {
               ([
                 name,
                 n,
-              ]) => `<div><b>${n}</b>${external(referenceLink({ name, facts: d.facts?.[name] }), name)}
+              ]) => `<div><b>${n}</b>${btn('deckCard', esc(name), '', 'entryName', z + ':' + d[z].indexOf(name))}
       ${mode === 'commander' && ['main', 'leaders'].includes(z) ? small('chief', z === 'main' ? 'Set as commander' : 'Return to mainboard', 'crown', z + ':' + d[z].indexOf(name), z === 'leaders' ? 'lit' : '') : ''}</div>`,
             )
             .join('')}`,
@@ -246,13 +247,11 @@ function preview(d, id = '') {
 function edit(deck = null) {
   if (!deck) sourceId = ''
   const initial = deck?.url || ''
-  const liveLink = (url) =>
-    external('./live.html#format=' + mode + '&deck=' + moxUrl(url).id, 'Play with Moxfield')
   dialog(
     deck ? 'Edit deck' : 'Import a deck',
     `<div class="form">
     <label>Public Moxfield URL<div class="pair"><input type="url" autocomplete="off" id="url" placeholder="https://moxfield.com/decks/…" value="${esc(initial)}"><button id="fetch">Load URL</button></div></label>
-    <div id="livePick" hidden></div><div id="message" class="hint" role="status">Load URL imports a list when Moxfield allows access. To play directly with a friend, use Play with Moxfield.</div>
+    <div id="cached" hidden></div><div id="message" class="hint" role="status">Load a public deck or paste its export. Review cards and play here in Tidehall.</div>
     <label>Deck name<input id="title" maxlength="75" value="${esc(deck?.title)}" placeholder="My deck"></label>
     <label>Deck list<textarea spellcheck="false" rows="8" id="list" placeholder="Commander&#10;1 Leader name&#10;&#10;Deck&#10;12 Island&#10;1 Card name">${esc(deck ? plain(deck) : '')}</textarea></label>
     <p class="hint">Use quantity and name, one per line. Separate Commander, Deck and Sideboard with headings. Set codes and collector numbers are optional.</p>
@@ -265,12 +264,23 @@ function edit(deck = null) {
     name = $('#title'),
     file = $('#file')
   const load = $('#fetch')
+  url.onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      load.click()
+    }
+  }
   url.oninput = () => {
-    const container = $('#livePick')
+    const container = $('#cached')
     container.hidden = true
     try {
-      container.innerHTML = liveLink(url.value)
+      const link = moxUrl(url.value).url
+      const copy = [deck, read('chosen-' + mode), ...saved.map((x) => x.d)].find((d) => d?.url === link)
+      if (!copy) return
+      container.innerHTML =
+        '<button type="button" class="link">Use saved copy · ' + esc(copy.title) + '</button>'
       container.hidden = false
+      container.firstElementChild.onclick = () => preview(clean(copy))
     } catch {}
   }
   url.oninput()
@@ -284,10 +294,14 @@ function edit(deck = null) {
     })
   load.onclick = async () => {
     load.disabled = true
+    const requestUrl = url.value
     msg.textContent = 'Requesting public deck…'
     try {
       const d = await importLink(url.value)
-      if (!load.isConnected || !$('#modal').open) return
+      if (!load.isConnected || !$('#modal').open || url.value !== requestUrl) {
+        load.disabled = false
+        return
+      }
       preview(d)
     } catch (e) {
       msg.textContent = e.message + ' '
@@ -328,6 +342,39 @@ export function quickImport(m, onChoose) {
   edit()
 }
 Object.assign(handlers, {
+  deckCard: async (key) => {
+    const [z, i] = key.split(':')
+    const name = current[z][Number(i)],
+      c = { name, facts: current.facts?.[name] }
+    const scroll = $('#modal').scrollTop
+    const content = () => '<div class="bigFace">' + face(c, true) + '</div><div>' + statline(c) + '</div>'
+    dialog(
+      name,
+      '<div id="deckView" class="lookRow">' +
+        content() +
+        '</div><div class="buttons"><button id="backDeck">Back to deck</button><button id="customDeckFace">Customize</button></div>',
+      true,
+    )
+    $('#backDeck').onclick = () => {
+      preview(current, sourceId)
+      $('#modal').scrollTop = scroll
+    }
+    $('#customDeckFace').onclick = () => editFace(name, () => handlers.deckCard(key))
+    const view = $('#deckView')
+    if ((await findFacts(c)) && view.isConnected) view.innerHTML = content()
+  },
+  updateMox: async (_, el) => {
+    const prior = current
+    el.disabled = true
+    try {
+      const d = await importLink(prior.url)
+      if (el.isConnected && $('#modal').open && current === prior) preview(d, sourceId)
+    } catch (e) {
+      if (el.isConnected) toast(e.message.split('. ')[0] + '. Kept the current deck.')
+    } finally {
+      el.disabled = false
+    }
+  },
   more: () => {
     limit += 36
     display()

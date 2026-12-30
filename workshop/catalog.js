@@ -11,7 +11,7 @@ const catalog = [
       'tidehall',
       'Tidehall',
       6,
-      'Choose MTG precons, challenge a friend or play a bot on Moxgate. Includes manual Commander and Standard tables.',
+      'Host a Commander or Standard table. Choose a precon or import a deck, then play together right here.',
       'layers',
       'tidehall',
     ],

@@ -1,3 +1,4 @@
+import './reference.js'
 import {
   $,
   main,
@@ -118,8 +119,8 @@ function home() {
     <section class="hero">
       <div class="kicker">${icon('waves')} ${formats[mode]} · ${race() ? 'The card room' : 'Online play'}</div>
       <h1>${race() ? 'Gather your table' : 'Across the table'}</h1>
-      <p>${race() ? 'Play across the room or across the world.' : 'Share a live playmat with friends. No camera needed.'}</p>
-      <div class="buttons">${!race() ? btn('livePair', 'Play with Moxfield', 'monitor-smartphone', 'gold') : ''}${btn('host', 'Host online', 'globe', race() ? 'gold' : 'glass')}${btn('join', 'Join a table', 'link-2', 'glass')}</div>
+      <p>${race() ? 'Play across the room or across the world.' : 'Deal a hand, drag cards into place and play together right here.'}</p>
+      <div class="buttons">${btn('host', 'Host online', 'globe', 'gold')}${btn('join', 'Join a table', 'link-2', 'glass')}${race() ? '' : btn('local', 'Play locally', 'users', 'glass')}</div>
     </section>
     ${
       last && !race()
@@ -151,13 +152,13 @@ function home() {
       <div class="buttons">${btn('guide', 'How to play', 'book-open')}${btn('bot', 'Play a bot', 'bot', 'gold')}${btn('local', 'Local lobby', 'users')}</div>`
           : `<div class="row"><div class="cover tone${mode === 'commander' ? 2 : 3}">${icon(presets[mode][0], 24)}</div>
         <div><div class="kicker">Your deck</div><h3>${esc(active?.title || 'Choose a deck')}</h3><p class="hint">${deckStamp(active, mode)}</p></div></div>
-        <div class="buttons">${btn('decks', 'Browse decks', 'layers')}${btn('quick', 'Import', 'upload')}${btn('reviewChosen', 'Review', 'pencil', 'link', '', active ? '' : 'disabled')}${btn('local', 'Play locally', 'users')}</div>`
+        <div class="buttons">${btn('decks', 'Browse decks', 'layers')}${btn('quick', 'Import deck', 'upload')}${btn('reviewChosen', 'Review', 'pencil', 'link', '', active ? '' : 'disabled')}${btn('myCards', 'Card faces', 'layers', 'link')}</div>`
       }
     </section>
     ${
       race()
         ? `<div class="stripe thin note"><span>For online play, host a room and add friends or bots.</span>${btn('guide', 'Learn Beacon Run', 'arrow-right', 'link')}</div>`
-        : `<section class="stripe panel manual"><div><h3>Automated play on Moxgate</h3><p class="hint">Open an assisted match in another tab. On Tidehall’s own table, you resolve effects together.</p></div><div class="buttons">${btn('duel', 'Play a friend', 'swords')}${btn('practice', 'Play a bot', 'bot')}</div></section>`
+        : `<details class="extras"><summary>Optional external tools</summary><p class="hint">Host online and Play locally keep your match in Tidehall. These alternatives use other sites.</p><div class="buttons">${btn('livePair', 'Share a Moxfield tab', 'monitor-smartphone')}${btn('duel', 'Moxgate invite', 'swords')}${btn('practice', 'Moxgate bot', 'bot')}</div></details>`
     }`
 }
 function setChoice(m, id) {
@@ -185,7 +186,7 @@ function library(id = '') {
 }
 function reference() {
   const version = rulesData
-  return `<div class="refs"><h3>Official references</h3><p class="hint">The official pages cover current rules, rotation and legality. For manual tables, players resolve card effects together.</p>
+  return `<div class="refs"><div class="buttons">${btn('searchBook', 'Search my rules file', 'search', 'gold')}</div><h3>Official references</h3><p class="hint">The official pages cover current rules, rotation and legality. For manual tables, players resolve card effects together.</p>
    ${[
      ['rules', 'Latest comprehensive rules'],
      ['formats/commander', 'Commander guide'],
@@ -250,11 +251,10 @@ function rules() {
   position('rules')
   main.innerHTML = `<div class="stripe title"><h1>Rules & guides</h1>${btn('home', 'Back to play', 'arrow-left')}</div>
     <div class="split"><section class="panel" id="official">${reference()}</section><div class="panel"><h3>Playing in Tidehall</h3>
-    <p><b>Play with Moxfield</b> opens a two-player live table. Enter your own deck URL, send the invite and open the playtester in a separate window. Each player can share just the public part of a browser tab. Review the highlighted area carefully and pause before private actions.</p>
-    <p>For two players, choose <b>Play a friend</b>, send the invite and enter on both devices. For solo practice, choose <b>Play a bot</b>. These open Moxgate with your selected lists. Check the lobby for Rules Enforced.</p>
+    <p>Select <b>Host online</b>, open the lobby, then copy the invite. Your friend joins from that link and chooses a deck. Once both players are ready, the host starts the game. Keep the host tab open.</p>
     <p>Choose a Commander or Standard preset for a shared manual table. Turn cards, move them between zones and track totals together. Your group resolves each action.</p>
     <div class="buttons">${btn('manualHelp', 'Table controls', 'settings-2')}${btn('beaconHelp', 'Beacon Run rules', 'sailboat')}</div>
-    <h3>Deck sources</h3><p>Search MTGJSON products or add a public Moxfield URL. If access is limited, paste a text export. Select a card for its online reference. Card illustrations on the playmat are original to Tidehall.</p>
+    <h3>Deck sources</h3><p>Search MTGJSON products or add a public Moxfield URL. If access is limited, paste a text export. Select any card to inspect it here. Card faces can include your own art and text. Use Optional external tools only if you want a separate service for tab sharing or automated play.</p>
     <p class="hint">${esc(collection.status)} · ${esc(collection.date)} · ${collection.rows.length.toLocaleString()} products. Historical decks may be outside current formats.</p>
     ${btn('decks', 'Open deck library', 'layers', 'link')}</div></div>`
 }
@@ -330,7 +330,7 @@ function table() {
                 ? esc(p.title) + ' · ' + p.size + ' cards'
                 : 'Choosing deck…'
         return `<div class="seat">${avatar(p.name, i)}<div class="trunc"><strong>${esc(p.name)}${i === 0 ? ' · Host' : p.id === room.self ? ' · You' : ''}</strong><p class="hint">${status}</p></div>
-        <div class="right">${canPick && !r ? btn('pickSeat', p.title ? 'Change' : 'Choose deck', 'layers', 'compact', p.id) : ''}${host && i ? small('kick', 'Remove player', 'x', p.id) : ''}</div></div>`
+        <div class="right">${!p.title && !r && p.id === room.self && decks[m]?.main?.length ? btn('useSelected', 'Use ' + esc(decks[m].title), 'check', 'compact gold') : ''}${canPick && !r ? btn('pickSeat', p.title ? 'Change' : 'Choose deck', 'layers', 'compact', p.id) : ''}${host && i ? small('kick', 'Remove player', 'x', p.id) : ''}</div></div>`
       })
       .join('')}
     ${host && canAdd ? `<div class="buttons">${!online ? btn('addSeat', 'Add local player', 'user-round-plus') : ''}${r ? btn('addBot', 'Add bot', 'bot') : ''}${online ? btn('invite', 'Invite a friend', 'copy') : ''}</div>` : ''}
@@ -441,6 +441,7 @@ Object.assign(handlers, {
   },
   decks: () => library(),
   quick: () => quickImport(mode, setChoice(mode)),
+  useSelected: () => room.setDeck(room.self, decks[room.mode]),
   pickSeat: (id) => library(id),
   join: () => setup(true, true),
   host: () => setup(true),
