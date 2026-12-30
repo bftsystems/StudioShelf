@@ -1,6 +1,9 @@
 Tidehall is an unofficial tabletop companion. Magic: The Gathering, Commander
 and related marks belong to Wizards of the Coast. This project is independent
-of Wizards, Moxfield and MTGJSON. No official card art or card text is included.
+of Wizards, Moxfield, MTGJSON, Moxgate and MainTable. No official card art or card text is included.
+
+Online matches open an independent service using its documented Challenge Links.
+https://www.moxgate.com/developer/challenge-link/  |  https://www.moxgate.com/privacy
 
 The product directory, card names and quantities are derived from MTGJSON.
 https://mtgjson.com/license/  |  https://mtgjson.com/api/v5/DeckList.json

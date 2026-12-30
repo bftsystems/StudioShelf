@@ -83,3 +83,64 @@ for (let i = 0; i < 90; i++) {
   turns.push(m.number)
 }
 console.log('PASS 90 complete 2-4 seat games, min/max turns', Math.min(...turns), Math.max(...turns))
+
+// Verify the public Challenge Link contract without opening any third-party rooms.
+import { inflateSync } from 'node:zlib'
+import { matchHash, route, destination, deckText, directCode } from './challenge.js'
+import { validCode } from './room.js'
+const ticket = crypto.randomUUID()
+const invite = matchHash('commander', ticket)
+assert.deepEqual(route(invite), { mode: 'commander', solo: false, ticket })
+assert.equal(route('#deck'), null)
+assert.throws(() => route('#duel=standard.' + ticket + '&target=foreign'))
+assert.throws(() => route('#practice=standard.' + ticket))
+assert.throws(() => route('#duel=unknown'))
+assert(validCode(directCode(ticket)))
+assert.equal(directCode(route(invite).ticket), directCode(ticket))
+const userDeck = parseList(
+  'About\nName Private Title\nCommander\n1 First\n1 Second\nDeck\n97 Mist\n1 Écho // Dusk\nSideboard\n2 Star\nTokens\n3 Extra',
+)
+const guestDeck = parseList('Commander\n1 Fourth\nDeck\n99 River')
+const pairSeat = async (deck) => new URL(await destination({ mode: 'commander', deck, ticket }))
+const [host, guest] = await Promise.all([pairSeat(userDeck), pairSeat(guestDeck)])
+const unpack = (url, k = 'd') => inflateSync(Buffer.from(url.searchParams.get(k), 'base64url')).toString()
+for (const seat of [host, guest]) {
+  assert.equal(seat.origin + seat.pathname, 'https://www.moxgate.com/play')
+  assert.equal(seat.searchParams.get('m'), 'strict')
+  assert.equal(seat.searchParams.get('t'), ticket)
+  assert(!seat.searchParams.has('od'))
+  assert(!seat.searchParams.has('n'))
+}
+assert.notEqual(unpack(host), unpack(guest))
+assert.equal(
+  unpack(host),
+  'Commander\n1 First\n1 Second\n\nDeck\n97 Mist\n1 Écho // Dusk\n\nSideboard\n2 Star',
+)
+assert.equal(unpack(guest), deckText(guestDeck))
+const duel = {
+  mode: 'standard',
+  style: 'aggressive',
+  deck: parseList('60 First'),
+  opponent: parseList('60 Second'),
+}
+const launch = new URL(await destination(duel))
+assert.equal(launch.searchParams.get('op'), 'aggressive')
+assert(!launch.searchParams.has('t'))
+assert.equal(unpack(launch), 'Deck\n60 First')
+assert.equal(unpack(launch, 'od'), 'Deck\n60 Second')
+await assert.rejects(() => destination({ ...duel, ticket }))
+await assert.rejects(() => destination({ ...duel, style: 'invalid' }))
+await assert.rejects(() => destination({ mode: 'commander', deck: userDeck, ticket: 'bad' }))
+assert.throws(() => deckText({ ...userDeck, main: ['New\nCommander'] }))
+const compress = globalThis.CompressionStream
+try {
+  globalThis.CompressionStream = undefined
+  const text = new URL(await destination(duel))
+  assert.equal(text.searchParams.get('dt'), unpack(launch))
+  assert.equal(text.searchParams.get('odt'), unpack(launch, 'od'))
+  const huge = { ...userDeck, main: Array.from({ length: 130 }, (_, i) => 'x'.repeat(200) + i) }
+  await assert.rejects(() => pairSeat(huge))
+} finally {
+  globalThis.CompressionStream = compress
+}
+console.log('PASS invitations, private links, deck sections, two seats, bots, compatibility and size limits')

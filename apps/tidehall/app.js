@@ -21,15 +21,19 @@ import {
 } from './ui.js'
 import { formats, trim } from './engine.js'
 import { Room, maxSeats, validCode } from './room.js'
-import { shelf, defaultDeck, quickImport, init, deckStamp } from './shelf.js'
+import { shelf, defaultDeck, quickImport, init, deckStamp, reviewDeck } from './shelf.js'
 import { renderBoard, help } from './board.js'
+import { Pairing, recent } from './pairing.js'
+import { route } from './challenge.js'
 import { collection } from './decks.js'
 
 let name = read('name', 'Player'),
   mode = read('mode', 'commander'),
   section = 'home',
   room = null,
-  snap = null
+  snap = null,
+  pairing = null,
+  direct = null
 if (Object.hasOwn(formats, location.hash.slice(1))) mode = location.hash.slice(1)
 if (!Object.hasOwn(formats, mode)) mode = 'commander'
 const decks = {},
@@ -38,10 +42,15 @@ const presets = {
   commander: [
     'crown',
     '1–4 seats',
-    'Manual play',
+    'Online & local',
     'Bring a commander and a deck. Set the pace with friends.',
   ],
-  standard: ['swords', '1–2 seats', 'Manual play', 'Set up a two-player table or test a hand on your own.'],
+  standard: [
+    'swords',
+    '1–2 seats',
+    'Online & local',
+    'Set up a two-player table or test a hand on your own.',
+  ],
   beacon: [
     'sailboat',
     '2–4 seats',
@@ -58,8 +67,8 @@ const seat = () => ({ id: 'host', name, deck: decks[mode] })
 const race = () => mode === 'beacon'
 const header = () =>
   ($('#nav').innerHTML = `
-  <button class="brand" data-do="${room ? 'table' : 'home'}"><img src="compass.svg" width="35" alt=""> Tidehall</button>
-  <nav>${btn(room ? 'table' : 'home', room ? 'Table' : 'Play', '', section === 'home' || section === 'room' ? 'current' : '')}
+  <button class="brand" data-do="${room ? 'table' : pairing ? 'endPair' : 'home'}"><img src="compass.svg" width="35" alt=""> Tidehall</button>
+  <nav>${btn(room ? 'table' : pairing ? 'pairScreen' : 'home', room ? 'Table' : pairing ? 'Match' : 'Play', '', section === 'home' || section === 'room' || section === 'pair' ? 'current' : '')}
     ${!room || (!snap?.match && room.mode && room.mode !== 'beacon') ? btn('decks', 'Decks', '', section === 'decks' ? 'current' : '') : ''}
     ${btn('rules', 'Rules', '', section === 'rules' ? 'current' : '')}</nav>
   <div class="profile">${room ? `${room.kind === 'online' ? btn('invite', esc(room.code), 'link-2', 'code') : ''}${small('leave', 'Leave table', 'log-out')}` : `<button data-do="profile" aria-label="Edit player name">${avatar(name)}<span>${esc(name)}</span>${icon('chevron-down', 14)}</button>`}</div>`)
@@ -74,18 +83,54 @@ function switchMode(m) {
   save('mode', mode)
   home()
 }
+function paired(params) {
+  if (room) return
+  close()
+  mode = params.mode
+  const p = new Pairing(params, {
+    initial: params.ticket && !read('chosen-' + mode) ? null : decks[mode],
+    active: () => p === pairing,
+    page: position,
+    save: (d) => {
+      decks[mode] = d
+      save('chosen-' + mode, d)
+    },
+    direct: (role, code, deck) => {
+      if (!deck) throw Error('Choose a deck first.')
+      decks[mode] = deck
+      setup(true, role === 'join', code, { code, deck, hash: p.hash })
+    },
+  })
+  pairing = p
+  safe(() => p.start())
+}
+function finishPair() {
+  pairing = null
+  switchMode(mode)
+}
 function home() {
   if (room) return table()
   position('home')
   const active = decks[mode]
   const resume = read('session')
+  const last = recent()
   main.innerHTML = `
     <section class="hero">
-      <div class="kicker">${icon('waves')} The card room</div>
-      <h1>Gather your table</h1>
-      <p>Play across the room or across the world.</p>
-      <div class="buttons">${btn('host', 'Host online', 'globe', 'gold')}${btn('join', 'Join a table', 'link-2', 'glass')}</div>
+      <div class="kicker">${icon('waves')} ${formats[mode]} · ${race() ? 'The card room' : 'Online play'}</div>
+      <h1>${race() ? 'Gather your table' : 'Across the table'}</h1>
+      <p>${race() ? 'Play across the room or across the world.' : 'Bring a deck. Play a friend or practice on Moxgate.'}</p>
+      <div class="buttons">${race() ? btn('host', 'Host online', 'globe', 'gold') + btn('join', 'Join a table', 'link-2', 'glass') : btn('duel', 'Play a friend', 'swords', 'gold') + btn('practice', 'Play a bot', 'bot', 'glass')}</div>
     </section>
+    ${
+      last && !race()
+        ? `<section class="stripe restore"><span>${icon('link-2')} Recent invite · ${esc(
+            last
+              .slice(last.indexOf('.') + 1)
+              .slice(0, 8)
+              .toUpperCase(),
+          )}</span>${btn('recentPair', 'Return to match', 'arrow-right', 'link')}</section>`
+        : ''
+    }
     ${resume?.match && !resume.match.winner ? `<section class="stripe restore"><span>${icon('history')} ${esc(formats[resume.mode])} · Turn ${resume.match.number}</span><div class="buttons">${btn('resume', 'Resume local game', 'play', 'link')}${small('forget', 'Forget local game', 'x')}</div></section>` : ''}
     <div class="stripe title"><h2>Choose a format</h2>${btn('rules', 'Rules & guides', 'book-open', 'link')}</div>
     <div class="formatGrid">${Object.entries(presets)
@@ -106,11 +151,14 @@ function home() {
       <div class="buttons">${btn('guide', 'How to play', 'book-open')}${btn('bot', 'Play a bot', 'bot', 'gold')}${btn('local', 'Local lobby', 'users')}</div>`
           : `<div class="row"><div class="cover tone${mode === 'commander' ? 2 : 3}">${icon(presets[mode][0], 24)}</div>
         <div><div class="kicker">Your deck</div><h3>${esc(active?.title || 'Choose a deck')}</h3><p class="hint">${deckStamp(active, mode)}</p></div></div>
-        <div class="buttons">${btn('decks', 'Browse decks', 'layers')}${btn('quick', 'Import', 'upload')}${btn('local', 'Play locally', 'users', 'gold')}</div>`
+        <div class="buttons">${btn('decks', 'Browse decks', 'layers')}${btn('quick', 'Import', 'upload')}${btn('reviewChosen', 'Review', 'pencil', 'link', '', active ? '' : 'disabled')}</div>`
       }
     </section>
-    <div class="stripe thin note">${race() ? '<span>For online play, host a room and add friends or bots.</span>' : '<span>Manual table · Players handle card effects, legality and scoring.</span>'}
-    ${race() ? btn('guide', 'Learn Beacon Run', 'arrow-right', 'link') : btn('format', 'Try bots in Beacon Run', 'bot', 'link', 'beacon')}</div>`
+    ${
+      race()
+        ? `<div class="stripe thin note"><span>For online play, host a room and add friends or bots.</span>${btn('guide', 'Learn Beacon Run', 'arrow-right', 'link')}</div>`
+        : `<section class="stripe panel manual"><div><h3>Manual table</h3><p class="hint">Play here in Tidehall and handle effects yourselves.</p></div><div class="buttons">${btn('host', 'Host online', 'globe')}${btn('join', 'Join a table', 'link-2')}${btn('local', 'Play locally', 'users')}</div></section>`
+    }`
 }
 function setChoice(m, id) {
   return (d) => {
@@ -129,6 +177,7 @@ function setChoice(m, id) {
   }
 }
 function library(id = '') {
+  if (pairing) return pairing.pick()
   const m = (room?.mode || mode) === 'beacon' ? 'commander' : room?.mode || mode
   close()
   position('decks')
@@ -136,7 +185,7 @@ function library(id = '') {
 }
 function reference() {
   const version = rulesData
-  return `<div class="refs"><h3>Official references</h3><p class="hint">The official pages cover current rules, rotation and legality. Players resolve card effects manually.</p>
+  return `<div class="refs"><h3>Official references</h3><p class="hint">The official pages cover current rules, rotation and legality. For manual tables, players resolve card effects together.</p>
    ${[
      ['rules', 'Latest comprehensive rules'],
      ['formats/commander', 'Commander guide'],
@@ -192,14 +241,16 @@ async function checkRules() {
 }
 function rules() {
   checkRules()
-  if (room)
+  if (room || pairing)
     return dialog(
       'Rules & references',
-      reference() + btn('guide', room.mode === 'beacon' ? 'Beacon Run rules' : 'Table controls', 'book-open'),
+      reference() +
+        btn('guide', room?.mode === 'beacon' ? 'Beacon Run rules' : 'Table controls', 'book-open'),
     )
   position('rules')
   main.innerHTML = `<div class="stripe title"><h1>Rules & guides</h1>${btn('home', 'Back to play', 'arrow-left')}</div>
     <div class="split"><section class="panel" id="official">${reference()}</section><div class="panel"><h3>Playing in Tidehall</h3>
+    <p>For two players, choose <b>Play a friend</b>, send the invite and enter on both devices. For solo practice, choose <b>Play a bot</b>. These open Moxgate with your selected lists. Check the lobby for Rules Enforced.</p>
     <p>Choose a Commander or Standard preset for a shared manual table. Turn cards, move them between zones and track totals together. Your group resolves each action.</p>
     <div class="buttons">${btn('manualHelp', 'Table controls', 'settings-2')}${btn('beaconHelp', 'Beacon Run rules', 'sailboat')}</div>
     <h3>Deck sources</h3><p>Search MTGJSON products or add a public Moxfield URL. If access is limited, paste a text export. Use cards you own for reference.</p>
@@ -225,6 +276,17 @@ function newRoom() {
       )
     }
     if (section !== 'decks') table()
+    if (
+      direct &&
+      !room.host &&
+      !v.match &&
+      v.mode === mode &&
+      v.seats?.some((p) => p.id === v.self && !p.title) &&
+      direct.sentTo !== room.link
+    ) {
+      direct.sentTo = room.link
+      room.setDeck(room.self, direct.deck)
+    }
   }, toast)
 }
 let opts
@@ -233,7 +295,7 @@ function create(kind) {
   position('room')
   newRoom()
   opts = { life: mode === 'commander' ? 40 : 20, hand: 7 }
-  room.create(mode, kind, seat())
+  room.create(mode, kind, seat(), direct?.code)
 }
 function table() {
   if (!room) return home()
@@ -286,25 +348,28 @@ function table() {
   for (const key of ['hand', 'life'])
     if ($('#' + key)) $('#' + key).oninput = (e) => (opts[key] = e.target.valueAsNumber)
 }
-function setup(online = false, joining = false, code = '') {
+function setup(online = false, joining = false, code = '', match = null) {
   dialog(
     joining ? 'Join a table' : online ? 'Host online' : 'Play locally',
     `<form id="seatForm">
     ${joining ? '' : badge(formats[mode])}
     <label>Display name<input required maxlength="22" name="name" value="${esc(name)}"></label>
-    ${joining ? `<label>Room code<input required name="code" autocomplete="off" autofocus autocapitalize="characters" placeholder="8-character code" value="${esc(code)}"></label>` : ''}
+    ${match ? '<p>Tidehall manual table · ' + esc(formats[mode]) + ' · ' + esc(code) + '</p>' : joining ? `<label>Room code<input required name="code" autocomplete="off" autofocus autocapitalize="characters" placeholder="8-character code" value="${esc(code)}"></label>` : ''}
+    ${match && joining ? '<p class="hint">Joining shares your selected list with this host.</p>' : ''}
     <p class="hint">${online ? 'Online play uses PeerJS signaling and WebRTC. The host handles all hands. Only join people you trust, since connections can expose network addresses.' : 'Set up seats and decks before you start. Local play works on one device.'}</p>
     <button class="gold">${joining ? 'Join table' : 'Open lobby'}</button>
   </form>`,
   )
   form('#seatForm', (v) => {
-    const c = String(v.get('code') || '')
+    const c = String(match?.code || v.get('code') || '')
       .trim()
       .toUpperCase()
       .replace(/[\s-]/g, '')
     if (joining && !validCode(c)) throw Error('Check the eight-character room code.')
     name = trim(v.get('name'), 22) || 'Player'
     save('name', name)
+    direct = match
+    pairing = null
     if (joining) {
       close()
       position('room')
@@ -332,10 +397,22 @@ function leave() {
   room = null
   snap = null
   close()
+  if (direct) {
+    const last = direct.hash
+    direct = null
+    paired(route(last))
+    return
+  }
   history.replaceState(null, '', location.pathname)
   home()
 }
 Object.assign(handlers, {
+  duel: () => paired({ mode, solo: false }),
+  practice: () => paired({ mode, solo: true }),
+  recentPair: () => paired(route(recent())),
+  endPair: finishPair,
+  pairScreen: () => pairing.render(),
+  reviewChosen: () => reviewDeck(mode, decks[mode], setChoice(mode)),
   home,
   table,
   format: switchMode,
@@ -452,7 +529,10 @@ home()
 init
   .then(async () => {
     for (const m of ['commander', 'standard']) {
-      if (!decks[m]) decks[m] = await defaultDeck(m)
+      if (!decks[m]) {
+        const initial = await defaultDeck(m)
+        decks[m] ??= initial
+      }
       if (
         room?.host &&
         !room.match &&
@@ -478,6 +558,16 @@ fetch('rules.json', { cache: 'no-cache' })
 function openLink() {
   if (room) return
   const key = location.hash.slice(1)
+  try {
+    const match = route(location.hash)
+    if (match) return paired(match)
+  } catch (e) {
+    toast(e.message)
+  }
+  if (pairing) {
+    pairing = null
+    home()
+  }
   const invite = new URLSearchParams(key).get('join')?.toUpperCase()
   if (invite && validCode(invite)) setup(true, true, invite)
   else if (key === 'decks') library()

@@ -1601,3 +1601,223 @@ summary {
 details p {
   margin-top: 8px;
 }
+
+/* Shared invitation and practice */
+.manual {
+  margin-top: 14px;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-block: 18px;
+}
+.manual h3 {
+  margin-bottom: 3px;
+}
+.pairing {
+  max-width: 940px;
+  margin: auto;
+}
+.pairing .stripe.thin:first-child {
+  margin: 0 0 12px;
+}
+.duelHead {
+  border: 1px solid #344761;
+  border-radius: 19px;
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, #081125ed 0%, #0a142c77 54%, #0a122008 92%),
+    url(harbor.webp) center 33% / cover;
+  padding: 32px 36px;
+  margin-bottom: 18px;
+}
+.duelHead h1 {
+  margin: 10px 0;
+  font-size: clamp(38px, 4vw, 54px);
+}
+.duelHead p {
+  color: #e0eafa;
+  text-shadow: 0 2px 6px #000;
+}
+.pairBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.pairBody .panel {
+  padding: 26px;
+}
+.loadout + .loadout {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+  margin-top: 22px;
+}
+.loadout .row {
+  gap: 19px;
+  overflow-wrap: anywhere;
+}
+.loadout .row > div {
+  min-width: 0;
+}
+.loadout .row .kicker {
+  color: var(--muted);
+}
+.loadout h3 {
+  margin: 4px 0;
+  font-size: 21px;
+}
+.handoff h3 {
+  margin: 6px 0;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+.handoff p:not(.hint),
+.enter p:not(.hint) {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.loadout .buttons,
+.routes .buttons {
+  margin-top: 14px;
+}
+.notice,
+.handoff .hint {
+  margin-top: 10px;
+}
+.notice {
+  color: #f8c78a;
+}
+.enter {
+  background: linear-gradient(147deg, #172d40, #0f1b2c 80%);
+  border-color: #344b60;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.enter .kicker,
+.handoff .kicker {
+  color: var(--jade);
+}
+.enter h2 {
+  font-size: 34px;
+}
+.enter .hint {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: auto;
+}
+.enter label {
+  flex: 0;
+}
+#launch {
+  min-height: 50px;
+  font-size: 16px;
+}
+#launchHelp {
+  font-size: 13px;
+  color: var(--pale);
+}
+.routes {
+  margin: 16px 0 0;
+  padding: 16px 24px;
+}
+.routes p {
+  max-width: 740px;
+}
+.routes h3 {
+  margin: 19px 0 4px;
+}
+.routes .buttons {
+  gap: 16px;
+}
+@media (max-width: 800px) {
+  .pairBody {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .pairBody .panel,
+  .routes {
+    padding: 18px;
+  }
+  .duelHead {
+    padding: 24px;
+    margin-bottom: 12px;
+    background-position: 65% 35%;
+  }
+  .duelHead h1 {
+    margin: 6px 0;
+  }
+  .loadout + .loadout {
+    padding-top: 16px;
+    margin-top: 16px;
+  }
+  .enter {
+    gap: 11px;
+  }
+  .enter h2 {
+    font-size: 28px;
+  }
+  .duelHead p {
+    font-size: 14px;
+  }
+  .loadout .cover {
+    width: 43px;
+  }
+  .loadout .buttons,
+  .manual .buttons {
+    gap: 8px;
+  }
+  .manual .buttons button {
+    flex: 1 1 auto;
+  }
+  .loadout h3 {
+    font-size: 18px;
+  }
+  .manual .buttons {
+    width: 100%;
+  }
+  .restore {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 500px) {
+  .pairing .stripe.thin:first-child {
+    margin-bottom: 7px;
+  }
+  .duelHead {
+    padding: 18px 16px;
+    background-position: 64% 45%;
+  }
+  .duelHead h1 {
+    font-size: 34px;
+  }
+  .duelHead p {
+    font-size: 13px;
+  }
+  .duelHead .kicker {
+    font-size: 10px;
+  }
+  .loadout .buttons button {
+    font-size: 12px;
+  }
+  .loadout .buttons button svg,
+  .chosenDeck .link svg {
+    display: none;
+  }
+  .chosenDeck .buttons {
+    grid-template-columns: auto auto auto;
+  }
+  .hero .buttons button {
+    padding: 12px;
+  }
+}
+@media (max-width: 365px) {
+  .hero button svg,
+  .loadout .cover {
+    display: none;
+  }
+  .pairBody .panel {
+    padding: 14px;
+  }
+  .chosenDeck .buttons button {
+    padding: 9px 6px;
+  }
+}

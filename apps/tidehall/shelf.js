@@ -296,6 +296,11 @@ function edit(deck = null) {
       preview(out, sourceId)
     })
 }
+export function reviewDeck(m, deck, onChoose) {
+  mode = m
+  choose = onChoose
+  preview(clean(deck))
+}
 export function quickImport(m, onChoose) {
   mode = m
   choose = onChoose

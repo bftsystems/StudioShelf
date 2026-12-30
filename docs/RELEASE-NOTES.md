@@ -2,7 +2,11 @@
 
 [Open the site](https://bftsystems.github.io/StudioShelf/) · [Get Formcast AI](https://bftsystems.github.io/StudioShelf/downloads/) · [Return to the README](../README.md)
 
-## What changed
+## Tidehall update · December 2026
+
+The Games category brings Studio Shelf to 42 tools. [Tidehall](../apps/tidehall/README.md) prepares a shared invitation with separate decks for two players, or a bot duel. Moxgate opens in a new tab for rules enforcement. The same invitation also supports a direct manual table in Tidehall.
+
+## What changed in the original v3 release
 
 The catalog grew from 24 to 41 tools. Figure Studio connects a character brief, a reference board and the Formcast mesh editor. The optional Windows companion runs SDXL and Hunyuan3D-2mv locally. The web edition accepts images from other sources and can run a smaller relative-depth estimator on the device.
 

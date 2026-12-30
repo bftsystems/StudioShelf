@@ -83,14 +83,14 @@ export class Room {
     if (this.host) for (const c of this.peers.values()) send(c, { type: 'closed' })
     this.peer?.destroy()
   }
-  create(mode, kind, owner) {
+  create(mode, kind, owner, fixedCode = '') {
     this.mode = mode
     this.kind = kind
     this.host = true
     this.self = owner.id
     this.members = [owner]
     if (kind === 'online') {
-      this.code = code(8)
+      this.code = validCode(fixedCode) ? fixedCode : code(8)
       this.connect()
     }
     this.update()

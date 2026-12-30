@@ -2,15 +2,35 @@
 
 [Open Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/) · [Browse decks](https://bftsystems.github.io/StudioShelf/apps/tidehall/#decks) · [Try Beacon Run](https://bftsystems.github.io/StudioShelf/apps/tidehall/#beacon)
 
-Tidehall offers a manual card table for friends and a separate original strategy game with computer opponents. It runs in a recent browser from Studio Shelf. No account or local AI installation is required.
+Tidehall prepares two-player invitations and bot duels for [Moxgate](https://www.moxgate.com/developer/). It also has a built-in manual table for friends and a separate original strategy game. Play from a recent browser. No local AI installation, port forwarding or shared Wi-Fi is needed.
+
+## Play from different homes
+
+1. Open [Commander](https://bftsystems.github.io/StudioShelf/apps/tidehall/#duel=commander) or [Standard](https://bftsystems.github.io/StudioShelf/apps/tidehall/#duel=standard). From the home screen choose a format and **Play a friend**.
+2. One person selects **Copy invite** and sends that link privately. The other opens it. Check the same eight characters appear after **Table**. Starting two new invites creates separate tables.
+3. Pick a deck on each device. **Browse decks** shows precons and saved lists. **Import** accepts a public Moxfield URL, a pasted list or a file. **Review** lets you check the deck and assign commanders.
+4. Both select **Enter table**. Each opens Moxgate in a new tab with the same table ID and only that player's list. If prompted, select **Confirm Deck**. Look for **Rules Enforced**. The guest selects **Ready**, then the host selects **Start game**. The first player to enter may become host.
+5. If the room service times out, use **Reopen my seat** from the same browser and invite. Use **New invite** and send the replacement to both players for a fresh match. Anyone with the invite may take an open seat.
+
+To play here instead, both players expand **More ways to play** on that same invite. One selects **Host here** and waits for Online. The other selects **Join here**. Both decks carry over to a fresh manual session. Game progress stays on the service where the game began.
+
+## Practice and multiplayer options
+
+- [Commander practice](https://bftsystems.github.io/StudioShelf/apps/tidehall/#practice=commander) and [Standard practice](https://bftsystems.github.io/StudioShelf/apps/tidehall/#practice=standard) let you choose both lists and request a defensive, balanced or aggressive opponent. Select **Start bot duel**. If Moxgate shows an open seat, select **Choose** there and pick an opponent. Use **Copy bot list** in Tidehall to paste your choice as a custom deck. Automatic seating and support for individual cards depend on the service.
+- When Moxgate offers more chairs, the host can add bots. Check its [table options](https://www.moxgate.com/faq/) for Co-op vs AI. For a second way to play with two people and two bots, use **More ways to play → Copy my list**. Both players can import their lists into [MainTable](https://www.maintable.app/en/guides/decks/import-deck/). Use member accounts, create an automated four-seat Commander table, invite the second player by username, then [add bots to both open seats](https://www.maintable.app/en/mtg/pages/play/with-friends/).
+- Moxgate runs the match and maintains its own rules engine. Tidehall requests strict mode. An unsupported list may cause a switch to Casual or stop a duel from launching. Check the lobby before starting. External services require internet access and may change independently.
+
+### What gets shared
+
+A Tidehall invite contains a format and a random match ID. Your device builds the [Challenge Link](https://www.moxgate.com/developer/challenge-link/) locally. Entering Moxgate sends the selected card names and quantities in its URL, including commanders and sideboards. Practice sends both lists. Tidehall omits profile names, deck titles, source links and token or auxiliary lists. Share the Tidehall invite, since the outbound URL contains deck data and may appear in browser history. See [Moxgate privacy](https://www.moxgate.com/privacy) for game recording and AI training details. A recent invitation can be reopened in the same tab.
+
+## Play directly in Tidehall
 
 | Mode | Seats | Gameplay |
-| --- | --- | --- |
-| Commander preset | 1–4 | Shared table with a leader area, extra counters and per-opponent tracking |
-| Standard preset | 1–2 | Shared table with a sideboard and a 60-card list filter |
+|---|---|---|
+| Commander preset | 1–4 | Shared manual table with a leader area and per-opponent tracking |
+| Standard preset | 1–2 | Shared manual table with a sideboard and a 60-card list filter |
 | Beacon Run | 2–4 | An original race with humans, bots or a mix of both |
-
-## Start a table
 
 1. Select a format. Choose **Browse decks** to change the sample deck or **Import** to add your own.
 2. For one device, choose **Play locally**. Open the lobby, add any additional players and assign decks. You can also start a solo playtest. Select **Pass turn** and hand the device to the next person before revealing their hand.
@@ -18,7 +38,7 @@ Tidehall offers a manual card table for friends and a separate original strategy
 4. Select a card to move it, turn it, mark it, place it face down or open its external reference. On desktop, drag it into another row or pile. **Library** offers a private peek, a searchable list and shuffle. **Tools** includes dice, redraws and additional draw controls. Select a life total for counters.
 5. Agree on moves and resolve effects manually. Each player can move their cards at any time. **Log** includes chat. Use **Match options** to concede, declare a winner or return to the lobby.
 
-Only names, quantities and user notes appear on the manual table. It does not simulate Magic rules, adjudicate effects, validate a complete deck or play Magic against bots. Have your cards or an appropriate reference available. The app is independent of Wizards of the Coast and Moxfield.
+Only names, quantities and user notes appear on the manual table. Players manage rules, legality and outcomes here. Automated play opens on Moxgate. Have your cards or an appropriate reference available. The app is independent of Wizards of the Coast and Moxfield.
 
 ## Decks and references
 
@@ -27,7 +47,7 @@ Only names, quantities and user notes appear on the manual table. It does not si
 - **Moxfield** accepts a public deck URL and requests the public list directly when the service allows it. If the request fails, open the link in your browser, export the deck as text and paste it under **Deck list** or open the exported file. Keep the URL in the URL box to retain the source. Use one name and quantity per line, with Deck, Commander and Sideboard headings. You can mark a leader with the crown button, then edit, save or export the list.
 - **Rules** checks the published effective date through [Academy Ruins](https://api.academyruins.com/docs) and links to the current official document. The separately dated PDF is a snapshot. The publisher’s [rules page](https://magic.wizards.com/en/rules), [Commander guide](https://magic.wizards.com/en/formats/commander), [Standard guide](https://magic.wizards.com/en/formats/standard) and [restrictions](https://magic.wizards.com/en/banned-restricted-list) are the authority. Neither the full rules nor official card art is bundled.
 
-## Play against bots
+## Play Beacon Run against bots
 
 Select **Beacon Run → Play a bot** for a quick game. Choose the local or online lobby to combine players and bots. A bot uses its own hand and the public lanes. Easy chooses a random legal move. Normal compares immediate progress and scoring. Hard gives more weight to opposing threats.
 
@@ -44,4 +64,4 @@ Each turn, choose one signal and one of three lanes. Advance your marker accordi
 
 Serve the repository root over HTTP and open `/apps/tidehall/`. No build step is required. The rules and deck previews run in the browser. `room.js` sends authoritative snapshots from the host, while `engine.js` owns validation, player views and bot decisions.
 
-Run `node apps/tidehall/checks.mjs` from the repository root using Node 22 or newer. The checks read the bundled data and use synthetic deck fixtures. To rebuild the directory, download the matching MTGJSON DeckList.json and AllDeckFiles.zip to a separate directory, then run `python apps/tidehall/pack.py /path/to/directory`. Only names, counts, product metadata and format flags enter the compressed snapshot. Keep the raw archive outside the published site and change the cache version in `sw.js` after updating assets.
+Run `node apps/tidehall/checks.mjs` from the repository root using Node 22 or newer. The checks read the bundled data and use synthetic deck fixtures. They test the invitation and deck encoding offline without creating rooms. `challenge.js` encodes names and counts. `pairing.js` manages the invitation and outgoing link. To rebuild the directory, download the matching MTGJSON DeckList.json and AllDeckFiles.zip to a separate directory, then run `python apps/tidehall/pack.py /path/to/directory`. Only names, counts, product metadata and format flags enter the compressed snapshot. Keep the raw archive outside the published site and change the cache version in `sw.js` after updating assets.

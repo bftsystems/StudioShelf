@@ -121,8 +121,9 @@ export function parseList(str, title = '') {
       current = part
       continue
     }
-    if (/^name\s+/i.test(line) && !total(d) && !title) {
-      d.title = line.slice(5)
+    if (/^about$/i.test(line) && !total(d)) continue
+    if (/^name\s+/i.test(line) && !total(d)) {
+      if (!title) d.title = line.slice(5)
       continue
     }
     if (/^(?:\/\/|#)/.test(line)) continue
