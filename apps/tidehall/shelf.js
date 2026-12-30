@@ -1,3 +1,4 @@
+import { info, referenceLink } from './paper.js'
 import {
   $,
   main,
@@ -207,6 +208,8 @@ function preview(d, id = '') {
   const mine = id.startsWith('mine-')
   const warnings = checks(d)
   const names = [...new Set([...d.main, ...d.leaders, ...d.side])]
+  const indexed = names.filter((name) => info({ name, facts: d.facts?.[name] }).type).length
+  const moxCount = names.filter((name) => d.facts?.[name]?.[6] === 'Moxfield').length
   const check = names.filter((n) => status(n, mode) !== 'listed')
   const stats =
     db.localDate && names.length
@@ -221,7 +224,7 @@ function preview(d, id = '') {
     <div class="buttons">${btn('use', d.main.length ? 'Use deck' : 'Reference only', 'check', 'gold', '', d.main.length ? '' : 'disabled')}${btn('saveList', mine ? 'Saved' : 'Save', 'bookmark')}${btn('edit', 'Edit', 'pencil')}${small('export', 'Download as text', 'download')}${mine ? small('delete', 'Delete saved deck', 'trash-2') : ''}${getRow(id) ? small('reloadList', 'Request latest list from MTGJSON', 'refresh-cw') : ''}</div>
     ${warnings ? '<p class="warn">' + warnings + '</p>' : ''}
     ${stats}
-    <p class="hint">Manual labels only. Select a name to look it up. ${mode === 'commander' ? 'Use the crown to assign a leader. ' : ''}${external('https://magic.wizards.com/en/banned-restricted-list', 'Check restrictions')}</p>
+    <p class="hint">${moxCount ? moxCount + ' names with Moxfield data · ' : ''}${indexed}/${names.length} names with card details. Select a name for the full reference. ${mode === 'commander' ? 'Use the crown to assign a leader. ' : ''}${external('https://magic.wizards.com/en/banned-restricted-list', 'Check restrictions')}</p>
     <div class="entries">${zones
       .filter((z) => d[z].length)
       .map(
@@ -231,7 +234,7 @@ function preview(d, id = '') {
               ([
                 name,
                 n,
-              ]) => `<div><b>${n}</b>${external('https://scryfall.com/search?q=' + encodeURIComponent('!"' + name + '"'), name)}
+              ]) => `<div><b>${n}</b>${external(referenceLink({ name, facts: d.facts?.[name] }), name)}
       ${mode === 'commander' && ['main', 'leaders'].includes(z) ? small('chief', z === 'main' ? 'Set as commander' : 'Return to mainboard', 'crown', z + ':' + d[z].indexOf(name), z === 'leaders' ? 'lit' : '') : ''}</div>`,
             )
             .join('')}`,
@@ -247,7 +250,7 @@ function edit(deck = null) {
     deck ? 'Edit deck' : 'Import a deck',
     `<div class="form">
     <label>Public Moxfield URL<div class="pair"><input type="url" autocomplete="off" id="url" placeholder="https://moxfield.com/decks/…" value="${esc(initial)}"><button id="fetch">Load URL</button></div></label>
-    <div id="message" class="hint" role="status">Access depends on Moxfield. You can also paste an export below.</div>
+    <div id="message" class="hint" role="status">Tidehall requests the list and card details from Moxfield. If access is blocked, paste a text export below.</div>
     <label>Deck name<input id="title" maxlength="75" value="${esc(deck?.title)}" placeholder="My deck"></label>
     <label>Deck list<textarea spellcheck="false" rows="8" id="list" placeholder="Commander&#10;1 Leader name&#10;&#10;Deck&#10;12 Island&#10;1 Card name">${esc(deck ? plain(deck) : '')}</textarea></label>
     <p class="hint">Use quantity and name, one per line. Separate Commander, Deck and Sideboard with headings. Set codes and collector numbers are optional.</p>
@@ -293,6 +296,13 @@ function edit(deck = null) {
         throw Error('Choose the plain-text export instead of XML.')
       const out = parseList(list.value, name.value.trim())
       if (url.value.trim()) out.url = moxUrl(url.value).url
+      if (deck?.facts && deck.url === out.url) {
+        out.facts ||= Object.create(null)
+        for (const name of new Set([...out.main, ...out.leaders, ...out.side])) {
+          const prior = deck.facts[name]
+          if (prior && prior[5] === (out.facts[name]?.[5] || '')) out.facts[name] = prior
+        }
+      }
       preview(out, sourceId)
     })
 }

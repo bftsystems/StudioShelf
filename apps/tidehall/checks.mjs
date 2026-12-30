@@ -144,3 +144,81 @@ try {
   globalThis.CompressionStream = compress
 }
 console.log('PASS invitations, private links, deck sections, two seats, bots, compatibility and size limits')
+
+// Use made-up labels to check that only expected fields survive deck import.
+const direct = fromJson(
+  {
+    name: 'Harbor',
+    boards: {
+      mainboard: {
+        cards: {
+          one: {
+            quantity: 60,
+            card: {
+              name: 'Windwatch',
+              mana_cost: '{2}{U}',
+              colors: ['U'],
+              type_line: 'Creature — Sailor',
+              power: 2,
+              toughness: 3,
+              set: 'tde',
+              cn: '41',
+              keywords: ['Test tag'],
+              oracle_text: 'unrelated text',
+              art: 'unrelated image',
+            },
+          },
+        },
+      },
+    },
+  },
+  '',
+  'https://moxfield.com/decks/test-ID',
+)
+assert.deepEqual(direct.facts.Windwatch, [
+  'Creature',
+  '{2}{U}',
+  '2/3',
+  'U',
+  'Sailor',
+  'TDE 41',
+  'Moxfield',
+  'Test tag',
+])
+assert(!JSON.stringify(direct).includes('unrelated'))
+assert.equal(parseList(plain(direct)).facts.Windwatch[5], 'TDE 41')
+const match = begin('standard', [
+  { id: 'a', name: 'A', deck: direct },
+  { id: 'b', name: 'B', deck: loaded },
+])
+const [mine, theirs] = match.players
+assert(!JSON.stringify(view(match, 'b')).includes('test-ID'))
+const [first, second, third] = mine.hand
+act(match, 'a', { type: 'move', from: 'hand', card: first.id, to: 'board', hide: true })
+const concealed = view(match, 'b').players[0].board[0]
+assert(!concealed.facts)
+assert.equal(concealed.name, 'Face down')
+assert.throws(() =>
+  act(match, 'a', { type: 'point', target: 'b', source: first.id, card: theirs.hand[0].id }),
+)
+act(match, 'a', { type: 'point', target: 'b', source: first.id })
+assert(!JSON.stringify(view(match, 'b')).includes('Windwatch'))
+act(match, 'a', { type: 'flip', from: 'board', card: first.id })
+assert.deepEqual(view(match, 'b').players[0].board[0].facts, direct.facts.Windwatch)
+act(match, 'a', { type: 'turn', from: 'board', card: first.id })
+act(match, 'a', { type: 'move', from: 'hand', card: second.id, to: 'board', before: first.id })
+act(match, 'a', { type: 'move', from: 'board', card: first.id, to: 'board', before: second.id })
+assert.equal(mine.board[0].id, first.id)
+assert(mine.board[0].turned)
+assert(!match.focus)
+act(match, 'a', { type: 'move', from: 'hand', card: third.id, to: 'row' })
+act(match, 'b', { type: 'point', target: 'a', card: third.id })
+assert.equal(view(match, 'b').focus.card, third.id)
+assert.throws(() => act(match, 'b', { type: 'phase', index: 3 }))
+assert.throws(() => act(match, 'a', { type: 'phase', index: -1 }))
+act(match, 'a', { type: 'phase', index: 2 })
+assert.equal(view(match, 'b').phase, 2)
+act(match, 'a', { type: 'next' })
+assert(!match.focus)
+assert.equal(match.phase, 0)
+console.log('PASS factual imports, printing, private views, targeting, card ordering and turn markers')

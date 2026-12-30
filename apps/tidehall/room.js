@@ -33,6 +33,15 @@ function validSnapshot(m) {
   if (!m.seats.every((p) => seat(p) && number(p.size)) || !m.seats.some((p) => p.id === m.self)) return false
   const s = m.match
   if (!s) return true
+  if (s.phase !== undefined && (!number(s.phase) || s.phase < 0 || s.phase > 4)) return false
+  if (
+    s.focus &&
+    (!ident(s.focus.by) ||
+      !ident(s.focus.target) ||
+      (s.focus.card && !ident(s.focus.card)) ||
+      (s.focus.source && !ident(s.focus.source)))
+  )
+    return false
   if (
     !Array.isArray(s.players) ||
     s.players.length !== m.seats.length ||
@@ -61,7 +70,17 @@ function validSnapshot(m) {
       (k) =>
         !p[k] ||
         (Array.isArray(p[k]) &&
-          p[k].every((c) => ident(c.id) && typeof c.name === 'string' && (!c.marks || number(c.marks)))),
+          p[k].every(
+            (c) =>
+              ident(c.id) &&
+              typeof c.name === 'string' &&
+              c.name.length <= 240 &&
+              (!c.facts ||
+                (Array.isArray(c.facts) &&
+                  c.facts.length <= 8 &&
+                  c.facts.every((v) => typeof v === 'string' && v.length <= 96))) &&
+              (!c.marks || number(c.marks)),
+          )),
     )
   })
 }
@@ -106,6 +125,7 @@ export class Room {
     this.connect()
   }
   connect() {
+    this.reason = ''
     this.connection = 'Connecting'
     const peer = (this.peer = new Peer(this.host ? roomId(this.code) : undefined, { secure: true, debug: 0 }))
     this.connectTimer = setTimeout(() => {
@@ -117,11 +137,25 @@ export class Room {
         this.fail(errorMap[e.type] || 'Cannot connect. Check that the room is still open.')
     })
     peer.on('disconnected', () => {
-      if (!this.dead && !peer.destroyed && this.peer === peer && this.host) {
+      if (this.dead || this.peer !== peer || !this.host || this.connection === 'Offline') return
+      if (this.connection === 'Connecting')
+        return this.fail('Cannot reach the room service. Check the connection and try again.')
+      if (!peer.destroyed && this.connection === 'Online') {
         this.connection = 'Signaling offline'
+        this.connectTimer = setTimeout(() => {
+          if (!this.dead && this.peer === peer && this.connection === 'Signaling offline')
+            this.fail('The room service could not reconnect.')
+        }, 15000)
         this.update()
         setTimeout(() => {
-          if (peer.disconnected && !peer.destroyed) peer.reconnect()
+          if (
+            this.peer === peer &&
+            !this.dead &&
+            this.connection === 'Signaling offline' &&
+            peer.disconnected &&
+            !peer.destroyed
+          )
+            peer.reconnect()
         }, 2200)
       }
     })
@@ -168,6 +202,7 @@ export class Room {
     clearTimeout(this.connectTimer)
     old?.destroy()
     this.connect()
+    if (this.host) this.update()
   }
   fail(message) {
     clearTimeout(this.connectTimer)

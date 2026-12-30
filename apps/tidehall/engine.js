@@ -3,8 +3,8 @@ import { clean } from './decks.js'
 export const formats = { commander: 'Commander', standard: 'Standard', beacon: 'Beacon Run' }
 export const areas = {
   hand: 'Hand',
-  board: 'Table',
-  row: 'Second row',
+  board: 'Battlefield',
+  row: 'Lands',
   pile: 'Library',
   discard: 'Graveyard',
   out: 'Exile',
@@ -109,6 +109,7 @@ export function begin(mode, people, opts = {}) {
       )
       Object.assign(p, {
         deck: deck.title,
+        source: deck.url,
         tokens: [...new Set(deck.tokens)],
         life,
         poison: 0,
@@ -123,6 +124,10 @@ export function begin(mode, people, opts = {}) {
         side: deal(s, [...deck.side, ...deck.planes, ...deck.schemes]),
         pile: shuffle(deal(s, deck.main)),
       })
+      if (deck.facts)
+        for (const c of [...p.pile, ...p.side, ...p.leaders]) {
+          if (deck.facts[c.name]) c.facts = deck.facts[c.name]
+        }
       take(p, size)
     }
     s.players.push(p)
@@ -143,6 +148,7 @@ export function view(s, id) {
       delete p.side
       delete p.pile
       delete p.tokens
+      delete p.source
       if (!isRace(s))
         for (const zone of shared)
           p[zone] = p[zone].map((c) =>
@@ -158,6 +164,8 @@ function rotate(s) {
     s.turn = (s.turn + 1) % s.players.length
   } while (active(s).folded)
   s.number++
+  s.phase = 0
+  delete s.focus
   if (isRace(s)) active(s).shield = -1
   else note(s, active(s).name, 'begins turn ' + s.number)
 }
@@ -254,6 +262,27 @@ function manual(s, p, a) {
   const tell = (m) => note(s, p.name, m)
   const delta = a.by
   switch (a.type) {
+    case 'phase':
+      requireOk(active(s) === p && Number.isInteger(a.index) && a.index >= 0 && a.index <= 4)
+      s.phase = a.index
+      tell('marks ' + ['Opening', 'Main', 'Combat', 'Second main', 'End'][a.index])
+      return
+    case 'point': {
+      const target = player(s, a.target)
+      requireOk(target)
+      const visible = ['board', 'row']
+      const card = visible.flatMap((k) => target[k]).find((c) => c.id === a.card)
+      requireOk(!a.card || card)
+      const source = visible.flatMap((k) => p[k]).find((c) => c.id === a.source)
+      requireOk(!a.source || source)
+      s.focus = { by: p.id, target: target.id, card: card?.id || '', source: source?.id || '' }
+      const show = (x) => (x.down ? 'hidden card' : x.name)
+      tell((source ? show(source) + ' → ' : 'points to ') + (card ? show(card) : target.name))
+      return
+    }
+    case 'clearPoint':
+      delete s.focus
+      return
     case 'next':
       requireOk(p === active(s), 'Only the active player can pass.')
       rotate(s)
@@ -341,6 +370,7 @@ function manual(s, p, a) {
     const wasVisible = publicCard && !c.down
     if (a.from === 'pile' && p.peek) p.peek = p.peek.filter((v) => v !== c.id)
     if (a.to === 'pile') delete p.peek
+    if (s.focus && [s.focus.source, s.focus.card].includes(c.id)) delete s.focus
     p[a.from].splice(idx, 1)
     if (c.token && !['board', 'row', 'queue'].includes(to)) {
       tell('removes ' + shown)
@@ -353,7 +383,10 @@ function manual(s, p, a) {
       delete c.note
     }
     if (hide) c.down = true
-    if (a.to === 'pile') p.pile.unshift(c)
+    const slot =
+      ['hand', 'board', 'row'].includes(to) && a.before ? p[to].findIndex((x) => x.id === a.before) : -1
+    if (slot >= 0) p[to].splice(slot, 0, c)
+    else if (a.to === 'pile') p.pile.unshift(c)
     else p[to].push(c)
     const name = wasVisible || (shared.includes(to) && !c.down) ? c.name : 'a card'
     tell(`${name} · ${areas[a.from]} → ${a.to === 'bottom' ? 'Bottom' : areas[to]}`)

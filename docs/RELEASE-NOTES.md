@@ -6,6 +6,8 @@
 
 The Games category brings Studio Shelf to 42 tools. [Tidehall](../apps/tidehall/README.md) prepares a shared invitation with separate decks for two players, or a bot duel. Moxgate opens in a new tab for rules enforcement. The same invitation also supports a direct manual table in Tidehall.
 
+Tidehall now opens with **Host online** and **Join a table**. Its shared playmat supports touch and mouse dragging, private hands, a turn marker, target arrows and enlarged card details. Moxfield imports use the public deck response when accessible. The playmat uses original illustrations and links to external card references. Read the [table controls](../apps/tidehall/README.md#on-the-playmat).
+
 ## What changed in the original v3 release
 
 The catalog grew from 24 to 41 tools. Figure Studio connects a character brief, a reference board and the Formcast mesh editor. The optional Windows companion runs SDXL and Hunyuan3D-2mv locally. The web edition accepts images from other sources and can run a smaller relative-depth estimator on the device.

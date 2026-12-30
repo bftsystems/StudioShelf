@@ -1,4 +1,5 @@
-// No card art or rules data. Only names, sections and quantities enter the tabletop.
+// Only the fields needed for tabletop labels and card references survive import.
+// Fact order is type, cost, stats, colors, subtypes, printing, source and keyword tags.
 export const zones = ['main', 'leaders', 'side', 'planes', 'schemes', 'tokens']
 export const label = {
   main: 'Mainboard',
@@ -35,7 +36,10 @@ export function plain(d) {
         label[k] +
         '\n' +
         group(d[k])
-          .map(([s, n]) => n + ' ' + s)
+          .map(([s, n]) => {
+            const print = d.facts?.[s]?.[5]?.match(/^([A-Z0-9_-]{2,10}) ([\w.★†/-]+)$/)
+            return n + ' ' + s + (print ? ' (' + print[1] + ') ' + print[2] : '')
+          })
           .join('\n'),
     )
     .join('\n\n')
@@ -62,6 +66,17 @@ export function clean(d) {
     for (const s of d[k]) add(out, k, 1, s)
   }
   if (!total(out)) throw Error('This list has no playable cards.')
+  if (d.facts && typeof d.facts === 'object') {
+    out.facts = Object.create(null)
+    for (const name of new Set([...out.main, ...out.side, ...out.leaders])) {
+      const a = d.facts[name]
+      if (Array.isArray(a))
+        out.facts[name] = Array.from({ length: 8 }, (_, i) =>
+          typeof a[i] === 'string' ? a[i].slice(0, 96) : '',
+        )
+    }
+  }
+  if (out.facts && !Object.keys(out.facts).length) delete out.facts
   if (d.url) out.url = moxUrl(d.url).url
   return out
 }
@@ -85,6 +100,7 @@ export function fromJson(x, title, url = '') {
   if (x.main && x.leaders) return clean(x)
   const d = empty(title || x.name || x.data?.name || 'Imported deck')
   d.url = url
+  d.facts = Object.create(null)
   const src = x.boards || x.data || x
   for (const [prop, key] of [
     ['mainboard', 'main'],
@@ -101,6 +117,26 @@ export function fromJson(x, title, url = '') {
       if (['b', 'c', 'd', 'e'].includes(row?.side)) continue
       const name = row?.card?.name || row?.name
       if (prop === 'companions' && d.side.includes(name)) continue
+      const c = row.card || row
+      const [kind, sub] = String(c.type_line || c.typeLine || c.type || '').split(/\s+[—–-]\s+/)
+      const stats =
+        c.power != null && c.toughness != null ? c.power + '/' + c.toughness : String(c.loyalty ?? '')
+      const print = [String(c.set || c.setCode || '').toUpperCase(), c.cn || c.collector_number || c.number]
+        .filter(Boolean)
+        .join(' ')
+      const raw = [
+        kind,
+        c.mana_cost || c.manaCost || '',
+        stats,
+        Array.isArray(c.colors) ? c.colors.join('') : c.colors || '',
+        sub || '',
+        print,
+      ]
+      const keywords = Array.isArray(c.keywords)
+        ? c.keywords.filter((x) => typeof x === 'string' && x.length <= 32).join(' · ')
+        : ''
+      if (raw.some(Boolean) || keywords)
+        d.facts[name] = [...raw, url || x.boards ? 'Moxfield' : 'Import', keywords]
       add(d, key, Number(row?.quantity ?? row?.count ?? 1), name)
     }
   }
@@ -112,6 +148,7 @@ export function parseList(str, title = '') {
   if (!str) throw Error('Paste a deck list or choose a text file.')
   if (str.startsWith('{')) return fromJson(JSON.parse(str), title)
   const d = empty(title || 'My deck')
+  d.facts = Object.create(null)
   let current = 'main'
   for (let line of str.split(/\r?\n/)) {
     line = line.trim()
@@ -144,6 +181,9 @@ export function parseList(str, title = '') {
       .trim()
     if (!match && (/^\d+\s*[xX]?$/.test(name) || /^\d+x\S+/.test(name)))
       throw Error('Use one card per line, such as “2 Island”.')
+    const printing = line.match(/\s+\(([a-z\d_-]{2,10})\)\s+([\w.★†/-]+)/i)
+    if (printing)
+      d.facts[name] = ['', '', '', '', '', printing[1].toUpperCase() + ' ' + printing[2], 'Import']
     add(d, key, Number(match?.[1] || 1), name)
   }
   return clean(d)

@@ -118,8 +118,8 @@ function home() {
     <section class="hero">
       <div class="kicker">${icon('waves')} ${formats[mode]} · ${race() ? 'The card room' : 'Online play'}</div>
       <h1>${race() ? 'Gather your table' : 'Across the table'}</h1>
-      <p>${race() ? 'Play across the room or across the world.' : 'Bring a deck. Play a friend or practice on Moxgate.'}</p>
-      <div class="buttons">${race() ? btn('host', 'Host online', 'globe', 'gold') + btn('join', 'Join a table', 'link-2', 'glass') : btn('duel', 'Play a friend', 'swords', 'gold') + btn('practice', 'Play a bot', 'bot', 'glass')}</div>
+      <p>${race() ? 'Play across the room or across the world.' : 'Share a live playmat with friends. No camera needed.'}</p>
+      <div class="buttons">${btn('host', 'Host online', 'globe', 'gold') + btn('join', 'Join a table', 'link-2', 'glass')}</div>
     </section>
     ${
       last && !race()
@@ -151,13 +151,13 @@ function home() {
       <div class="buttons">${btn('guide', 'How to play', 'book-open')}${btn('bot', 'Play a bot', 'bot', 'gold')}${btn('local', 'Local lobby', 'users')}</div>`
           : `<div class="row"><div class="cover tone${mode === 'commander' ? 2 : 3}">${icon(presets[mode][0], 24)}</div>
         <div><div class="kicker">Your deck</div><h3>${esc(active?.title || 'Choose a deck')}</h3><p class="hint">${deckStamp(active, mode)}</p></div></div>
-        <div class="buttons">${btn('decks', 'Browse decks', 'layers')}${btn('quick', 'Import', 'upload')}${btn('reviewChosen', 'Review', 'pencil', 'link', '', active ? '' : 'disabled')}</div>`
+        <div class="buttons">${btn('decks', 'Browse decks', 'layers')}${btn('quick', 'Import', 'upload')}${btn('reviewChosen', 'Review', 'pencil', 'link', '', active ? '' : 'disabled')}${btn('local', 'Play locally', 'users')}</div>`
       }
     </section>
     ${
       race()
         ? `<div class="stripe thin note"><span>For online play, host a room and add friends or bots.</span>${btn('guide', 'Learn Beacon Run', 'arrow-right', 'link')}</div>`
-        : `<section class="stripe panel manual"><div><h3>Manual table</h3><p class="hint">Play here in Tidehall and handle effects yourselves.</p></div><div class="buttons">${btn('host', 'Host online', 'globe')}${btn('join', 'Join a table', 'link-2')}${btn('local', 'Play locally', 'users')}</div></section>`
+        : `<section class="stripe panel manual"><div><h3>Automated play on Moxgate</h3><p class="hint">Open an assisted match in another tab. On Tidehall’s own table, you resolve effects together.</p></div><div class="buttons">${btn('duel', 'Play a friend', 'swords')}${btn('practice', 'Play a bot', 'bot')}</div></section>`
     }`
 }
 function setChoice(m, id) {
@@ -253,7 +253,7 @@ function rules() {
     <p>For two players, choose <b>Play a friend</b>, send the invite and enter on both devices. For solo practice, choose <b>Play a bot</b>. These open Moxgate with your selected lists. Check the lobby for Rules Enforced.</p>
     <p>Choose a Commander or Standard preset for a shared manual table. Turn cards, move them between zones and track totals together. Your group resolves each action.</p>
     <div class="buttons">${btn('manualHelp', 'Table controls', 'settings-2')}${btn('beaconHelp', 'Beacon Run rules', 'sailboat')}</div>
-    <h3>Deck sources</h3><p>Search MTGJSON products or add a public Moxfield URL. If access is limited, paste a text export. Use cards you own for reference.</p>
+    <h3>Deck sources</h3><p>Search MTGJSON products or add a public Moxfield URL. If access is limited, paste a text export. Select a card for its online reference. Card illustrations on the playmat are original to Tidehall.</p>
     <p class="hint">${esc(collection.status)} · ${esc(collection.date)} · ${collection.rows.length.toLocaleString()} products. Historical decks may be outside current formats.</p>
     ${btn('decks', 'Open deck library', 'layers', 'link')}</div></div>`
 }
@@ -338,7 +338,7 @@ function table() {
       online
         ? `<div class="kicker">Room code · ${esc(room.connection)}</div><div class="stripe thin"><strong class="roomcode">${esc(room.code)}</strong>${btn('invite', 'Copy link', 'copy')}</div>
      <p class="hint">Play with trusted friends. The host runs the game and can inspect the full table. Keep this tab open.</p>
-     ${room.connection === 'Offline' ? btn('retry', 'Reconnect', 'refresh-cw') : ''}`
+     ${room.connection === 'Offline' ? '<p class="warn">' + esc(room.reason) + '</p>' + btn('retry', 'Reconnect', 'refresh-cw') + (!r ? '<p class="hint">If the room service is blocked, open a separate two-player invitation and send the new link to your friend.</p>' + external(direct?.hash || '#duel=' + m, 'Open Moxgate invite setup') : '') : ''}`
         : ''
     }
      ${!online ? `<h3>${r ? 'Race to three' : 'One device'}</h3><p>${r ? 'Select a signal, then choose one of three lanes. Light three beacons to win.' : 'Start alone to test a deck, or add local players and pass the device between turns. Hands are covered before the next player takes over.'}</p>` : ''}
