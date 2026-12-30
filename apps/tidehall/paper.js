@@ -9,11 +9,16 @@ export const loaded = fetch('traits.bin')
     const records = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json()
     for (const [name, facts] of Object.entries(records)) {
       catalog.set(name.toLowerCase(), facts)
-      if (name.includes(' // ')) catalog.set(name.split(' // ')[0].toLowerCase(), facts)
+      if (name.includes(' // ') && !catalog.has(name.split(' // ')[0].toLowerCase()))
+        catalog.set(name.split(' // ')[0].toLowerCase(), facts)
     }
     return true
   })
   .catch(() => false)
+export function formatStatus(name, mode) {
+  const flag = catalog.get(name.toLowerCase())?.[10]?.[mode === 'standard' ? 0 : 1]
+  return { L: 'Legal', B: 'Banned', N: 'Not legal', R: 'Restricted' }[flag] || ''
+}
 export function info(c) {
   const hidden = c.down || c.name === 'Face down'
   if (hidden)
@@ -138,12 +143,28 @@ export function face(c, large = false) {
 export function statline(c) {
   const supplied = custom(c)
   const f = info(c)
-  return `<div class="facts"><strong>${esc([f.type, f.detail].filter(Boolean).join(' · ') || 'Card reference')}</strong>
+  const index = !c.down && !c.token && c.name !== 'Face down' ? catalog.get(c.name.toLowerCase()) : null
+  const extra = index?.[6] === 'Scryfall' && index.length >= 13 ? index : null
+  const colors = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' }
+  const metadata = extra
+    ? `<div class="cardMeta">
+    <span>${esc([extra[8] != null ? 'Mana value ' + extra[8] : '', extra[11]].filter(Boolean).join(' · '))}</span>
+    <span>Identity · ${esc(
+      [...extra[9]]
+        .map((x) => colors[x])
+        .filter(Boolean)
+        .join(', ') || 'Colorless',
+    )}</span>
+    <span>Commander · ${esc(formatStatus(c.name, 'commander') || 'Unknown')} &nbsp; Standard · ${esc(formatStatus(c.name, 'standard') || 'Unknown')}</span>
+    ${extra[12].map(([name, type, cost, stats, color, sub]) => `<span><b>${esc(name)}</b> · ${esc([type, sub, cost, stats].filter(Boolean).join(' · '))}</span>`).join('')}
+    <small>Scryfall · Dec 30, 2026</small></div>`
+    : ''
+  return `<div class="facts" ><strong>${esc([f.type, f.detail].filter(Boolean).join(' · ') || 'Card reference')}</strong>
  ${supplied?.text ? '<p class="faceProse">' + esc(supplied.text) + '</p>' : ''}
  ${f.cost ? '<span>Cost · ' + esc(f.cost) + '</span>' : ''}
  ${f.tags ? '<span class="keywords">' + esc(f.tags) + '</span>' : ''}
  ${f.stats ? '<span>Base stats · ' + esc(f.stats) + '</span>' : ''}
- <small>${esc([f.source, f.print].filter(Boolean).join(' · ') || (c.token ? 'Custom token' : c.down ? 'Hidden' : 'Details unavailable'))} · ${supplied?.image ? 'Player image' : 'Tidehall illustration'}</small></div>`
+ ${metadata}<small>${esc([f.source, f.print].filter(Boolean).join(' · ') || (c.token ? 'Custom token' : c.down ? 'Hidden' : 'Details unavailable'))} · ${supplied?.image ? 'Player image' : 'Tidehall illustration'}</small></div>`
 }
 
 // A single missing entry can be resolved on inspection. No requests for a
@@ -151,7 +172,9 @@ export function statline(c) {
 const searched = new Set()
 let nextLookup = 0
 export async function findFacts(c) {
-  if (!c || c.down || c.token || custom(c) || info(c).type || !navigator.onLine) return false
+  if (!c || c.down || c.token || custom(c) || !navigator.onLine) return false
+  await loaded
+  if (info(c).type) return false
   const name = c.name.toLowerCase()
   if (searched.has(name) || Date.now() < nextLookup) return false
   searched.add(name)

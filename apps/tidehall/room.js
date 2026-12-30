@@ -45,6 +45,7 @@ function validSnapshot(m) {
   if (!m.seats.every((p) => seat(p) && number(p.size)) || !m.seats.some((p) => p.id === m.self)) return false
   const s = m.match
   if (!s) return true
+  if (s.assist !== undefined && typeof s.assist !== 'boolean') return false
   if (s.phase !== undefined && (!number(s.phase) || s.phase < 0 || s.phase > 4)) return false
   if (
     s.focus &&
@@ -374,6 +375,12 @@ export class Room {
     this.history = []
     this.self = this.members[0].id
     clearTimeout(this.botTimer)
+    this.update()
+  }
+  setAssistance(enabled) {
+    if (this.kind !== 'local' || !this.host || !this.match || isRace(this.match) || this.match.winner) return
+    this.match.assist = !!enabled
+    for (const prior of this.history) prior.assist = !!enabled
     this.update()
   }
   undo() {

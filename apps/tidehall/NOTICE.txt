@@ -8,7 +8,10 @@ https://www.moxgate.com/developer/challenge-link/  |  https://www.moxgate.com/pr
 The offline product directory, card names, quantities, types, costs, colors,
 stats, subtypes and keyword tags are derived from MTGJSON. Tidehall uses
 original illustrations. Public deck imports may provide metadata from Moxfield.
-Scryfall provides online references and missing card attributes on inspection.
+Scryfall supplies offline factual card attributes and format flags through its
+December 30, 2026 Oracle Cards bulk feed, along with online references and
+missing attributes on inspection. No official images are bundled.
+https://scryfall.com/docs/api/bulk-data
 https://scryfall.com/docs/api
 https://mtgjson.com/license/  |  https://mtgjson.com/api/v5/DeckList.json
 

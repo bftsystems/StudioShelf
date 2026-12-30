@@ -324,3 +324,33 @@ assert.equal(hidden.facts, undefined)
 act(match, 'a', { type: 'tidy' })
 assert(!first.spot && first.turned && first.down)
 console.log('PASS nested deck data, placement bounds, tidy, face ownership and concealment')
+
+// Passing prepares exactly the incoming seat. Re-rendering and moving a turn
+// marker must not draw twice, and a pass with pending cards is explicit.
+const pair = [
+  { id: 'one', name: 'One', deck: loaded },
+  { id: 'two', name: 'Two', deck: loaded },
+]
+const assisted = begin('standard', pair, { assist: true, hand: 5 })
+const [one, two] = assisted.players
+const toTable = two.hand[0].id
+act(assisted, 'two', { type: 'move', from: 'hand', to: 'board', card: toTable })
+act(assisted, 'two', { type: 'turn', from: 'board', card: toTable })
+act(assisted, 'two', { type: 'peek', n: 3 })
+act(assisted, 'one', { type: 'move', from: 'hand', to: 'queue', card: one.hand[0].id })
+assert.throws(() => act(assisted, 'one', { type: 'next' }))
+assert.equal(assisted.number, 1)
+assert.equal(two.hand.length, 4)
+act(assisted, 'one', { type: 'next', confirmPending: true })
+assert.equal(two.hand.length, 5)
+assert.equal(two.board[0].turned, false)
+assert.equal(two.peek, undefined)
+act(assisted, 'two', { type: 'phase', index: 1 })
+assert.equal(view(assisted, 'one').players[1].held, 5)
+assert.equal(view(assisted, 'one').players[1].hand, undefined)
+const solo = begin('standard', pair.slice(0, 1), { assist: true, hand: 0 })
+solo.players[0].pile.length = 0
+act(solo, 'one', { type: 'next' })
+assert.equal(solo.players[0].hand.length, 0)
+assert.match(solo.log.at(-1).what, /empty library/)
+console.log('PASS assisted turns, hidden draws, pending stack, and empty library')

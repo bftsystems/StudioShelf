@@ -1,5 +1,5 @@
 import { editFace } from './faces.js'
-import { info, face, statline, findFacts } from './paper.js'
+import { loaded, formatStatus, info, face, statline, findFacts } from './paper.js'
 import {
   $,
   main,
@@ -211,12 +211,15 @@ function preview(d, id = '') {
   const names = [...new Set([...d.main, ...d.leaders, ...d.side])]
   const indexed = names.filter((name) => info({ name, facts: d.facts?.[name] }).type).length
   const moxCount = names.filter((name) => d.facts?.[name]?.[6] === 'Moxfield').length
-  const check = names.filter((n) => status(n, mode) !== 'listed')
+  const check = names.filter((n) => {
+    const listed = formatStatus(n, mode)
+    return listed ? listed !== 'Legal' : status(n, mode) !== 'listed'
+  })
   const stats =
     db.localDate && names.length
       ? `<details><summary>${mode === 'standard' ? 'Standard' : 'Commander'} pool · ${names.length - check.length}/${names.length} names listed</summary>
-    <p class="hint">MTGJSON snapshot ${esc(db.localDate)}. This compares card names from the product catalog, including sideboards. Full deck legality is not checked.</p>
-    ${check.length ? '<p class="hint">Verify these names individually · ' + check.map(esc).join(', ') + '</p>' : ''}</details>`
+    <p class="hint">Scryfall · Dec 30, 2026. Uses the MTGJSON product list for unknown names. Checks individual cards, including sideboards. Deck construction and interactions are separate.</p>
+    ${check.length ? '<p class="hint">Verify these names individually · ' + check.map((n) => esc(n) + ' (' + esc(formatStatus(n, mode) || 'Check') + ')').join(', ') + '</p>' : ''}</details>`
       : ''
 
   dialog(
@@ -361,7 +364,10 @@ Object.assign(handlers, {
     }
     $('#customDeckFace').onclick = () => editFace(name, () => handlers.deckCard(key))
     const view = $('#deckView')
-    if ((await findFacts(c)) && view.isConnected) view.innerHTML = content()
+    await loaded
+    if (!view.isConnected) return
+    await findFacts(c)
+    if (view.isConnected) view.innerHTML = content()
   },
   updateMox: async (_, el) => {
     const prior = current

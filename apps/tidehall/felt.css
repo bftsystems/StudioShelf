@@ -187,3 +187,29 @@
 .lookRow .bigFace:has(.fullScan) {
   cursor: zoom-in;
 }
+.cardMeta {
+  display: grid;
+  gap: 4px;
+  border-block: 1px solid #a9c5d627;
+  padding: 8px 0;
+  margin: 5px 0;
+}
+.cardMeta span:first-child {
+  color: #f6cb8e;
+}
+#lens .cardMeta,
+.intro .cardMeta {
+  display: none;
+}
+@media (max-width: 650px) {
+  .who span {
+    letter-spacing: 0;
+    font-size: 10px;
+  }
+  .lookRow:has(.cardMeta) {
+    align-items: flex-start;
+  }
+  .cardMeta span {
+    font-size: 11px;
+  }
+}

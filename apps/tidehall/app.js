@@ -252,9 +252,9 @@ function rules() {
   main.innerHTML = `<div class="stripe title"><h1>Rules & guides</h1>${btn('home', 'Back to play', 'arrow-left')}</div>
     <div class="split"><section class="panel" id="official">${reference()}</section><div class="panel"><h3>Playing in Tidehall</h3>
     <p>Select <b>Host online</b>, open the lobby, then copy the invite. Your friend joins from that link and chooses a deck. Once both players are ready, the host starts the game. Keep the host tab open.</p>
-    <p>Choose a Commander or Standard preset for a shared manual table. Turn cards, move them between zones and track totals together. Your group resolves each action.</p>
+    <p>Choose Assisted in the lobby to untap and draw on each turn change. Manual leaves both actions to you. The rules file is a searchable reference. Players handle individual card effects in both modes.</p>
     <div class="buttons">${btn('manualHelp', 'Table controls', 'settings-2')}${btn('beaconHelp', 'Beacon Run rules', 'sailboat')}</div>
-    <h3>Deck sources</h3><p>Search MTGJSON products or add a public Moxfield URL. If access is limited, paste a text export. Select any card to inspect it here. Card faces can include your own art and text. Use Optional external tools only if you want a separate service for tab sharing or automated play.</p>
+    <h3>Deck sources</h3><p>Search MTGJSON products or add a public Moxfield URL. If access is limited, paste a text export. Select any card to inspect it here. Scryfall supplies offline card details. Illustrations are original to Tidehall or provided by players. Use Optional external tools only if you want a separate service for tab sharing or automated play.</p>
     <p class="hint">${esc(collection.status)} · ${esc(collection.date)} · ${collection.rows.length.toLocaleString()} products. Historical decks may be outside current formats.</p>
     ${btn('decks', 'Open deck library', 'layers', 'link')}</div></div>`
 }
@@ -295,7 +295,7 @@ function create(kind) {
   close()
   position('room')
   newRoom()
-  opts = { life: mode === 'commander' ? 40 : 20, hand: 7 }
+  opts = { life: mode === 'commander' ? 40 : 20, hand: 7, assist: kind === 'local' }
   room.create(mode, kind, seat(), direct?.code)
 }
 function table() {
@@ -344,8 +344,26 @@ function table() {
     }
      ${!online ? `<h3>${r ? 'Race to three' : 'One device'}</h3><p>${r ? 'Select a signal, then choose one of three lanes. Light three beacons to win.' : 'Start alone to test a deck, or add local players and pass the device between turns. Hands are covered before the next player takes over.'}</p>` : ''}
      ${host && !r ? `<div class="pair"><label>Starting life<input id="life" type="number" min="1" max="999" value="${opts.life}"></label><label>Opening hand<input id="hand" type="number" min="0" max="20" value="${opts.hand}"></label></div>` : ''}
+     ${
+       host && !r
+         ? `<label>Turn handling<select id="turnMode">
+       <option value="assist" ${opts.assist ? 'selected' : ''}>Assisted · untap and draw</option>
+       <option value="manual" ${!opts.assist ? 'selected' : ''}>Manual · players handle all actions</option>
+     </select></label><p class="hint" id="turnDescription"></p>`
+         : ''
+     }
      ${host ? `<div class="buttons">${btn('start', 'Start game', 'play', 'gold', '', all ? '' : 'disabled')}</div>${!all ? '<p class="hint">' + (!enough ? 'Add another seat first.' : 'All players need a deck and an active connection.') + '</p>' : ''}` : ''}
     </section></div>`
+  if ($('#turnMode')) {
+    const update = () => {
+      opts.assist = $('#turnMode').value === 'assist'
+      $('#turnDescription').textContent = opts.assist
+        ? 'Each pass untaps the next player’s cards and draws one. The opening deal is unchanged. Players handle effects, combat and exceptions.'
+        : 'Turn markers only. Draw, untap and resolve effects by hand.'
+    }
+    $('#turnMode').onchange = update
+    update()
+  }
   for (const key of ['hand', 'life'])
     if ($('#' + key)) $('#' + key).oninput = (e) => (opts[key] = e.target.valueAsNumber)
 }
@@ -480,7 +498,7 @@ Object.assign(handlers, {
     const prior = read('session')
     if (prior?.version !== 1 || !prior.match) return toast('No saved game.')
     mode = prior.mode
-    opts = { life: mode === 'commander' ? 40 : 20, hand: 7 }
+    opts = { life: mode === 'commander' ? 40 : 20, hand: 7, assist: !!prior.match.assist }
     newRoom()
     Object.assign(room, {
       host: true,

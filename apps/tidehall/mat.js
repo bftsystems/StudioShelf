@@ -105,7 +105,7 @@ export function mat(r, v, unread, logLine, aim) {
   return `<section class="reef ${others.length === 0 ? 'soloMat' : ''} ${others.length > 1 ? 'pod' : ''} ${aim ? 'aiming' : ''}">
  <div class="matNav">
  <div class="matbrand"><img src="compass.svg" alt=""> <span>Tidehall</span><i>${formats[game.mode]}</i></div>
- <div class="who"><span>Turn ${game.number}</span><strong>${turn ? 'Your turn' : esc(next.name) + '’s turn'}</strong></div>
+ <div class="who"><span>Turn ${game.number}${game.assist ? ' · Assisted' : ''}</span><strong>${turn ? 'Your turn' : esc(next.name) + '’s turn'}</strong></div>
  <div class="navTools">${r.kind === 'online' ? btn('invite', r.code, 'link-2', 'shareCode') : ''}${r.kind === 'local' && r.history.length ? small('undo', 'Undo move', 'undo-2') : ''}${small('rules', 'Rules and guides', 'book-open')}${small('wideMat', 'Toggle full screen', 'monitor-smartphone')}${small('how', 'Controls and shortcuts', 'circle-help')}${small('options', 'Match options', 'settings-2')}</div>
  </div>
  <div class="ocean">

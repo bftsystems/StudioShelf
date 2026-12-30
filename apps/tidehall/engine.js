@@ -80,6 +80,7 @@ export function begin(mode, people, opts = {}) {
   const race = mode === 'beacon'
   requireOk(!race || people.length >= 2)
   const s = { mode, uid: 0, number: 1, seq: 0, step: 0, log: [], turn: 0, winner: '', players: [], goal: 3 }
+  if (!race) s.assist = opts.assist === true
   for (const person of people) {
     const { id, bot, level } = person
     const p = {
@@ -178,7 +179,14 @@ function rotate(s) {
   s.phase = 0
   delete s.focus
   if (isRace(s)) active(s).shield = -1
-  else note(s, active(s).name, 'begins turn ' + s.number)
+  else if (s.assist) {
+    const p = active(s)
+    for (const c of [...p.board, ...p.row]) c.turned = false
+    const draw = p.pile.length > 0
+    delete p.peek
+    if (draw) take(p, 1)
+    note(s, p.name, 'begins turn ' + s.number + ' · untapped · ' + (draw ? 'drew 1' : 'empty library'))
+  } else note(s, active(s).name, 'begins turn ' + s.number)
 }
 function finish(s, p) {
   s.winner = p.id
@@ -300,6 +308,8 @@ function manual(s, p, a) {
       return
     case 'next':
       requireOk(p === active(s), 'Only the active player can pass.')
+      if (s.assist && s.players.some((x) => !x.folded && x.queue.length))
+        requireOk(a.confirmPending === true, 'Cards are still on the stack. Confirm the pass first.')
       rotate(s)
       return
     case 'win':

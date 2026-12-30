@@ -323,6 +323,8 @@ function options() {
   dialog(
     'Match options',
     `<div class="form">${btn('how', 'How to play', 'circle-help')}
+    ${!isRace(s) ? '<p class="hint">' + (s.assist ? 'Assisted turns · Each pass untaps and draws one for the next player.' : 'Manual turns · Draw and untap by hand.') + ' Players resolve card effects.</p>' : ''}
+    ${room.kind === 'local' && !isRace(s) && !s.winner ? btn('changeHandling', s.assist ? 'Switch to manual turns' : 'Enable assisted turns', 'settings-2') : ''}
     ${room.kind === 'online' ? btn('invite', 'Room · ' + esc(room.code), 'copy') : ''}
     ${!s.winner && !me.folded && !isRace(s) ? btn('claim', 'Declare victory', 'flag') : ''}
     ${!s.winner && !me.folded && s.players.length > 1 ? btn('concede', 'Concede', 'flag') : ''}
@@ -341,7 +343,7 @@ export function help(raceMode) {
     <p>Choose a target on a battlefield card, then select a player or another card to draw a shared arrow. Select the current turn marker to show where you are.</p>
     <p><b>D</b> draws. <b>U</b> untaps your rows. Over a card, <b>T</b> plays or turns it, <b>G</b> moves it to the graveyard, <b>H</b> returns it to hand and <b>E</b> exiles it. Use <b>+</b> or <b>−</b> to mark counters.</p>
     <p>Use <b>Library</b> to peek at the top, find a card or shuffle. <b>Tools</b> includes redraw and dice. Select your life total for extra counters. Move cards to the stack and resolve them manually. Every player may move their cards during any turn.</p>
-    <p>Use <b>Pass turn</b> when everyone is ready. Decide the result together, then declare victory under Match options. The table does not enforce card effects, turns or format legality.</p>${btn('rules', 'Rules & references', 'book-open', 'link')}`,
+    <p>Use <b>Pass turn</b> when everyone is ready. Assisted turns untap and draw one for the incoming player after the opening deal. Manual turns leave both actions to you. Claims, card effects, combat and format legality are up to the group.</p>${btn('rules', 'Rules & references', 'book-open', 'link')}`,
   )
 }
 Object.assign(handlers, {
@@ -404,8 +406,26 @@ Object.assign(handlers, {
     call(type, { by: Number(n), source })
   },
   life: (n) => call('life', { by: Number(n) }),
+  changeHandling: () => {
+    if (room.kind !== 'local' || isRace(s)) return
+    room.setAssistance(!s.assist)
+    close()
+    toast(room.match.assist ? 'Assisted turns enabled from the next pass.' : 'Manual turns enabled.')
+  },
   ready: () => call('ready'),
-  pass: () => call('next'),
+  pass: () => {
+    const pending = s.players.filter((p) => !p.folded).reduce((n, p) => n + p.queue.length, 0)
+    if (!s.assist || !pending) return call('next')
+    const turn = s.number
+    ask(
+      'Pass with cards on the stack?',
+      pending + ' pending. You can finish resolving them now or leave them in place and pass.',
+      'Pass anyway',
+      () => {
+        if (turn === s.number && me === active(s)) call('next', { confirmPending: true })
+      },
+    )
+  },
   draw: (n) => announce('draw', { n: Number(n) }),
   mill: (n) => announce('mill', { n: Number(n) }),
   peek: (n) => announce('peek', { n: Number(n) }),
