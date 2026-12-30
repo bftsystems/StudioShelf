@@ -1,6 +1,6 @@
 # Studio Shelf · GitHub Pages edition
 
-This distribution opens with a searchable collection of 41 tools. The three original applications keep their own controls and export formats. The new work runs on the client. No account, server code, environment variables or API keys are required for the website.
+This distribution opens with a searchable collection of 42 tools. The three original applications keep their own controls and export formats. The new work runs on the client. No account, server code, environment variables or API keys are required for the website.
 
 ## Version 3 · start here
 
@@ -48,6 +48,7 @@ python -m http.server 8123 --bind 127.0.0.1
 
 | Tool | What to do |
 | --- | --- |
+| [Tidehall](apps/tidehall/README.md) | Host a manual Commander or Standard table, import a list or play Beacon Run against friends or bots. |
 | Figure Studio | Describe a figure or import a render. Split and label views before passing them to Formcast. |
 | Studio Shelf Assistant | Describe a drawer and its contents. Confirm the dimensions before generating an organizer. |
 | PartClone | Trace a flat part, mirror a broken side and check the replacement against a known length. |

@@ -1,13 +1,14 @@
 # Studio Shelf
 
-[Open Studio Shelf](https://bftsystems.github.io/StudioShelf/) · [Windows AI download](https://bftsystems.github.io/StudioShelf/downloads/) · [All 41 tools](STUDIO-SHELF.md#tool-reference) · [Release notes](docs/RELEASE-NOTES.md)
+[Open Studio Shelf](https://bftsystems.github.io/StudioShelf/) · [Windows AI download](https://bftsystems.github.io/StudioShelf/downloads/) · [All 42 tools](STUDIO-SHELF.md#tool-reference) · [Release notes](docs/RELEASE-NOTES.md)
 
-Studio Shelf is a collection of 41 browser tools for making things. Draw a part from measurements, plan a room, turn an image into a 3D print or work with a recording. The website runs on GitHub Pages. No account or API key is required.
+Studio Shelf is a collection of 42 browser tools for making things. Draw a part from measurements, plan a room, turn an image into a 3D print or work with a recording. The website runs on GitHub Pages. No account or API key is required.
 
 ## Pick a project
 
 | I want to… | Start here | Next step |
 | --- | --- | --- |
+| Play cards with friends | [Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/) | Open a shared manual card table, browse deck lists or try Beacon Run against bots. [Guide](apps/tidehall/README.md) |
 | Design a figurine | [Figure Studio](https://bftsystems.github.io/StudioShelf/apps/formcast/figures.html) | Import a render or generate one locally. Review the views and choose **Build in Formcast**. |
 | Turn photos into a print | [Formcast](https://bftsystems.github.io/StudioShelf/apps/formcast/) | Check cutouts, set a physical dimension and export STL, 3MF or OBJ. |
 | Make a fitted part | [Forge Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#forge) | Enter measurements and print a small fit test before making the full part. |

@@ -11,6 +11,8 @@ $('#library').insertAdjacentHTML('afterbegin', ic('folder-open'))
 function art(id, idx) {
   if (id === 'figure')
     return '<img alt="" src="./apps/formcast/archivist.png" style="width:100%;height:100%;object-fit:contain;background:white;padding:5px">'
+  if (id === 'tidehall')
+    return '<img alt="" src="./apps/tidehall/harbor.webp" style="width:100%;height:100%;object-fit:cover;object-position:75% 35%">'
   let palettes = [
     ['e4e7d8', '406149', '99b491'],
     ['efdfc9', '945328', 'e4a564'],

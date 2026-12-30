@@ -8,6 +8,14 @@ const catalog = [
       'figure',
     ],
     [
+      'tidehall',
+      'Tidehall',
+      6,
+      'Share a manual MTG table for Commander or Standard, browse precons and play Beacon Run against bots.',
+      'layers',
+      'tidehall',
+    ],
+    [
       'assistant',
       'Studio Shelf Assistant',
       1,
@@ -154,7 +162,7 @@ const catalog = [
       'disc-3',
     ],
   ],
-  groups = ['All tools', '3D printing', 'Home & DIY', 'Electronics', 'Art & light', 'Music']
+  groups = ['All tools', '3D printing', 'Home & DIY', 'Electronics', 'Art & light', 'Music', 'Games']
 const mark =
   '<svg viewBox="0 0 32 32" width="33" height="33"><rect width="32" height="32" rx="8" fill="#27493e"/><path d="M9 23V11m6 12V7m6 16V13" stroke="#fff7de" stroke-width="4"/></svg>'
 const ic = (n, k = 18) =>

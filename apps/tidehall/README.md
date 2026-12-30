@@ -1,0 +1,47 @@
+# Tidehall
+
+[Open Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/) · [Browse decks](https://bftsystems.github.io/StudioShelf/apps/tidehall/#decks) · [Try Beacon Run](https://bftsystems.github.io/StudioShelf/apps/tidehall/#beacon)
+
+Tidehall offers a manual card table for friends and a separate original strategy game with computer opponents. It runs in a recent browser from Studio Shelf. No account or local AI installation is required.
+
+| Mode | Seats | Gameplay |
+| --- | --- | --- |
+| Commander preset | 1–4 | Shared table with a leader area, extra counters and per-opponent tracking |
+| Standard preset | 1–2 | Shared table with a sideboard and a 60-card list filter |
+| Beacon Run | 2–4 | An original race with humans, bots or a mix of both |
+
+## Start a table
+
+1. Select a format. Choose **Browse decks** to change the sample deck or **Import** to add your own.
+2. For one device, choose **Play locally**. Open the lobby, add any additional players and assign decks. You can also start a solo playtest. Select **Pass turn** and hand the device to the next person before revealing their hand.
+3. For multiple devices, choose **Host online**. Leave the host tab open. Use **Copy link**, or send the eight-character code to friends who can choose **Join a table**. Each guest picks a deck. The host sets the opening totals and starts the match.
+4. Select a card to move it, turn it, mark it, place it face down or open its external reference. On desktop, drag it into another row or pile. **Library** offers a private peek, a searchable list and shuffle. **Tools** includes dice, redraws and additional draw controls. Select a life total for counters.
+5. Agree on moves and resolve effects manually. Each player can move their cards at any time. **Log** includes chat. Use **Match options** to concede, declare a winner or return to the lobby.
+
+Only names, quantities and user notes appear on the manual table. It does not simulate Magic rules, adjudicate effects, validate a complete deck or play Magic against bots. Have your cards or an appropriate reference available. The app is independent of Wizards of the Coast and Moxfield.
+
+## Decks and references
+
+- **Deck library** searches the [MTGJSON directory](https://mtgjson.com/downloads/all-decks/) by product, set code, category or leader. Select **All products** to include non-deck products such as packs, token-only collections and special releases. The December 29, 2026 snapshot contains 3,175 products, including 206 labeled Commander Deck. These counts include variants.
+- Tidehall refreshes the directory when online. New entries fetch their lists on demand. Use the refresh icon in a deck preview to request the current individual list. The bundled snapshot stays available offline. The Standard filter compares names in 60-card main decks and their associated lists against the bundled format data. It cannot certify legality. Check current bans and rotation separately.
+- **Moxfield** accepts a public deck URL and requests the public list directly when the service allows it. If the request fails, open the link in your browser, export the deck as text and paste it under **Deck list** or open the exported file. Keep the URL in the URL box to retain the source. Use one name and quantity per line, with Deck, Commander and Sideboard headings. You can mark a leader with the crown button, then edit, save or export the list.
+- **Rules** checks the published effective date through [Academy Ruins](https://api.academyruins.com/docs) and links to the current official document. The separately dated PDF is a snapshot. The publisher’s [rules page](https://magic.wizards.com/en/rules), [Commander guide](https://magic.wizards.com/en/formats/commander), [Standard guide](https://magic.wizards.com/en/formats/standard) and [restrictions](https://magic.wizards.com/en/banned-restricted-list) are the authority. Neither the full rules nor official card art is bundled.
+
+## Play against bots
+
+Select **Beacon Run → Play a bot** for a quick game. Choose the local or online lobby to combine players and bots. A bot uses its own hand and the public lanes. Easy chooses a random legal move. Normal compares immediate progress and scoring. Hard gives more weight to opposing threats.
+
+Each turn, choose one signal and one of three lanes. Advance your marker according to the signal. Reaching eight lights a beacon, resets that lane for everyone and earns a star. Collect three stars to win.
+
+## Storage and connections
+
+- A named deck and your most recent unfinished local match are stored in this browser. Starting another local match replaces that save. Export decks before clearing site data. A cover screen provides casual pass-and-play privacy on shared devices.
+- Online play uses PeerJS cloud signaling and WebRTC data channels. Participants can learn network addresses. The host holds the full game state, including hands, and sends views that omit other players’ hidden cards. Play with trusted friends. It is unsuitable for competitive enforcement.
+- If a guest loses connection, use **Reconnect** or open the same invite in the same tab while the host is still online. A disconnected player can be removed by the host. Closing or refreshing the host tab ends the online game. Some networks prevent WebRTC connections.
+- The bundled site works offline after a successful Studio Shelf service worker installation. Live catalogs, Moxfield, rules checks, external card lookups and multiplayer require a connection. See [credits and licenses](NOTICE.txt).
+
+## Development
+
+Serve the repository root over HTTP and open `/apps/tidehall/`. No build step is required. The rules and deck previews run in the browser. `room.js` sends authoritative snapshots from the host, while `engine.js` owns validation, player views and bot decisions.
+
+Run `node apps/tidehall/checks.mjs` from the repository root using Node 22 or newer. The checks read the bundled data and use synthetic deck fixtures. To rebuild the directory, download the matching MTGJSON DeckList.json and AllDeckFiles.zip to a separate directory, then run `python apps/tidehall/pack.py /path/to/directory`. Only names, counts, product metadata and format flags enter the compressed snapshot. Keep the raw archive outside the published site and change the cache version in `sw.js` after updating assets.
