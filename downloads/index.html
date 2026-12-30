@@ -39,6 +39,10 @@
     <p id="status" role="status">Includes the launcher, source and local tools. ComfyUI and the AI models download separately.</p>
     <a id="save" hidden download="Formcast-AI-Windows-v3.zip">Save verified ZIP again</a>
     <noscript>Enable JavaScript to prepare and verify the ZIP.</noscript>
+    <details>
+      <summary>Already installed and seeing <code>No module named 'start'</code>?</summary>
+      <p><a href="Formcast-Installer-Fix.zip" download>Download the one-file fix</a>, extract it and replace only <code>install_figure.py</code> inside your existing <b>Formcast-AI</b> folder. Run <b>Install-Figure-Model.cmd</b> again. The full ZIP above includes this fix.</p>
+    </details>
     <section class="box">
       <h2>First launch</h2>
       <ol>
@@ -55,7 +59,7 @@
       <p>Expected SHA-256</p><code id="hash"></code>
     </details>
   </main>
-  <script src="package.js"></script>
+  <script src="package.js?v=5163233c64"></script>
   <script src="download.js"></script>
 </body>
 </html>
