@@ -2,6 +2,16 @@
 
 [Open the site](https://bftsystems.github.io/StudioShelf/) · [Get Formcast AI](https://bftsystems.github.io/StudioShelf/downloads/) · [Return to the README](../README.md)
 
+## Photo boxes, lanterns and lamps · December 2026
+
+[Lithophane Studio](../apps/cylindrical-lithophane/README.md), until now Cylindrical Lithophane Studio, prints more than cylinders.
+
+- **Boxes** with one to four glowing sides. The other sides can be solid or left open. There are lanterns with 3, 5, 6 or 8 sides and flat panels too.
+- **A photo per side, or one around.** Drag and zoom each photo into place and set its brightness and contrast. A cylinder can show up to six photos.
+- **A lamp to go with it.** A base with a pocket or hole for an LED light and a slot for its cable, a lid with or without vents, and a stand for panels.
+- **Your work stays.** Photos and settings are still there after a refresh, on this device only.
+- The top rim now slopes at 45 degrees, so it prints without drooping. The relief can also go on the inside for a smooth outside.
+
 ## Tidehall plays by the rules · December 2026
 
 [Tidehall](../apps/tidehall/README.md) is now a table where the rules are played for you. Pick a deck, pick an opponent and deal. It shows the real cards with their current wording, taps your lands, stops when you can answer, and plays the computer's turns.

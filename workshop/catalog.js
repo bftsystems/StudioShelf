@@ -80,10 +80,10 @@ const catalog = [
     ],
     [
       'litho',
-      'Cylindrical Lithophane Studio',
+      'Lithophane Studio',
       4,
-      'Wrap an image around a cylinder and export a backlit shade.',
-      'cylinder',
+      'Turn photos into glowing boxes, lanterns, cylinders and panels, with a base for the light.',
+      'lamp',
       'cylindrical-lithophane',
     ],
     [
