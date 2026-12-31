@@ -1,19 +1,27 @@
+import { checkDeck, reasonFor } from './compat.js'
 // Playing with friends. One browser hosts the table and runs the engine; the
 // others only see what their seat may see. PeerJS introduces the browsers to
 // each other, then the game travels directly between them.
 import { clean } from '../decks.js'
 import { newSeed } from './host.js'
 
-const prefix = 'tidehall-2-'
+const prefix = 'tidehall-3-'
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const random = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (v) => alphabet[v % 32]).join('')
 export const validCode = (c) => /^[A-HJ-NP-Z2-9]{6}$/.test(c)
-export const tidyCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+export const tidyCode = (c) =>
+  String(c || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
 export const inviteLink = (code) => location.href.split(/[?#]/)[0] + '#table=' + code
-const trim = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, n)
+const trim = (v, n) =>
+  String(v ?? '')
+    .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '')
+    .trim()
+    .slice(0, n)
 
 let library = null
-const loadPeer = () =>
+export const loadPeer = () =>
   (library ||= new Promise((resolve, reject) => {
     if (window.Peer) return resolve(window.Peer)
     const s = document.createElement('script')
@@ -74,23 +82,27 @@ class Wire {
     tell()
   }
   send(m) {
-    this.out = this.out.then(async () => {
-      if (this.closed || !this.conn.open) return
-      const bytes = new Uint8Array(await new Response(new Blob([JSON.stringify(m)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())
-      if (!this.closed && this.conn.open) this.conn.send(bytes)
-    }).catch(() => {})
+    this.out = this.out
+      .then(async () => {
+        if (this.closed || !this.conn.open) return
+        const bytes = new Uint8Array(await new Response(new Blob([JSON.stringify(m)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())
+        if (!this.closed && this.conn.open) this.conn.send(bytes)
+      })
+      .catch(() => {})
     return this.out
   }
   /** Hangs up once everything already said has gone out. */
   close() {
-    this.out = this.out.then(() => new Promise((r) => setTimeout(r, 150))).finally(() => {
-      this.closed = true
-      try {
-        this.conn.close()
-      } catch {
-        /* already closed */
-      }
-    })
+    this.out = this.out
+      .then(() => new Promise((r) => setTimeout(r, 150)))
+      .finally(() => {
+        this.closed = true
+        try {
+          this.conn.close()
+        } catch {
+          /* already closed */
+        }
+      })
   }
 }
 
@@ -116,7 +128,7 @@ export class RoomHost {
     this.#connect()
   }
   get max() {
-    return this.mode === 'sixty' ? 2 : 4
+    return this.mode === 'commander' ? 4 : 2
   }
   async #connect(tries = 0) {
     let Peer
@@ -127,7 +139,10 @@ export class RoomHost {
     }
     if (this.dead) return
     const peer = (this.peer = new Peer(prefix + this.code, { secure: true, debug: 0 }))
-    const slow = setTimeout(() => this.peer === peer && this.state !== 'open' && this.#fail('The meeting service is taking too long. Check your connection and try again.'), 20000)
+    const slow = setTimeout(
+      () => this.peer === peer && this.state !== 'open' && this.#fail('The meeting service is taking too long. Check your connection and try again.'),
+      20000,
+    )
     peer.on('open', () => {
       clearTimeout(slow)
       this.state = 'open'
@@ -200,6 +215,10 @@ export class RoomHost {
           old?.close()
           seat.here = true
           seat.faint = false
+          if (!this.session) {
+            seat.deck = null
+            seat.check = null
+          }
           if (this.session) this.#rejoin(seat)
           else this.#lobby()
           this.on.change?.()
@@ -211,6 +230,7 @@ export class RoomHost {
         clearTimeout(quiet)
         if (!seat || this.wires.get(seat.id) !== wire || this.dead) return
         this.wires.delete(seat.id)
+        if (this.voices?.has(seat.id)) this.voice(seat.id, '')
         seat.here = seat.faint = false
         this.#silent(seat)
         if (this.session) this.#presence()
@@ -230,17 +250,42 @@ export class RoomHost {
     )
     const quiet = setTimeout(() => !seat && wire.close(), 15000)
   }
+  voice(id, peer) {
+    this.voices ||= new Map()
+    if (/^th-talk-[a-f0-9-]{36}$/.test(peer)) this.voices.set(id, peer)
+    else this.voices.delete(id)
+    const list = this.seats.filter((s) => this.voices.has(s.id)).map((s) => ({ name: s.name, id: this.voices.get(s.id) }))
+    this.hearVoice?.(list)
+    this.broadcast({ t: 'roster', list })
+  }
   #hear(seat, m) {
+    if (m.t === 'voice' && this.session) return this.voice(seat.id, m.id)
     if (m.t === 'hi') this.wires.get(seat.id)?.send({ t: 'hi' })
-    else if (m.t === 'deck' && !this.session) {
-      try {
-        seat.deck = { ...clean(m.deck), prints: cleanPrints(m.deck.prints) }
-        seat.missing = Array.isArray(m.missing) ? m.missing.length : 0
-      } catch {
-        return
+    else if ((m.t === 'deck' || m.t === 'unready') && !this.session) {
+      const request = (seat.check = {})
+      seat.deck = null
+      seat.problem = ''
+      this.update()
+      if (m.t === 'unready') return
+      const fail = (why) => {
+        if (seat.check !== request || this.session) return
+        seat.problem = why
+        this.wires.get(seat.id)?.send({ t: 'rejected', why })
+        this.update()
       }
-      this.#lobby()
-      this.on.change?.()
+      try {
+        const deck = { ...clean(m.deck), prints: cleanPrints(m.deck.prints) }
+        checkDeck(deck, this.mode)
+          .then((report) => {
+            if (this.session || seat.check !== request || !seat.here) return
+            if (!report.ok) return fail(reasonFor(report))
+            seat.deck = deck
+            this.update()
+          })
+          .catch(() => fail('Host could not verify the rules. Please check again.'))
+      } catch {
+        fail('The host could not read that deck.')
+      }
     } else if (m.t === 'name' && !this.session) {
       seat.name = trim(m.name, 22) || seat.name
       this.#lobby()
@@ -274,13 +319,22 @@ export class RoomHost {
     return this.session.seats.findIndex((s) => s.id === seat.id)
   }
   #seatList() {
-    return this.seats.map((s) => ({ id: s.id, name: s.name, kind: s.kind, here: s.kind === 'friend' ? !!s.here : true, title: s.deck?.title || '', leaders: (s.deck?.leaders || []).slice(0, 2), size: s.deck ? s.deck.main.length + s.deck.leaders.length : 0 }))
+    return this.seats.map((s) => ({
+      id: s.id,
+      name: s.name,
+      kind: s.kind,
+      here: s.kind === 'friend' ? !!s.here : true,
+      title: s.deck?.title || '',
+      leaders: (s.deck?.leaders || []).slice(0, 2),
+      size: s.deck ? s.deck.main.length + s.deck.leaders.length : 0,
+    }))
   }
   #lobby() {
     for (const s of this.seats) if (s.kind === 'friend') this.wires.get(s.id)?.send({ t: 'lobby', you: s.id, mode: this.mode, seats: this.#seatList() })
   }
   /** Something about my own seat or the computer players changed. */
   update() {
+    this.rev = (this.rev || 0) + 1
     this.#lobby()
     this.on.change?.()
   }
@@ -299,7 +353,7 @@ export class RoomHost {
     this.update()
   }
   get ready() {
-    return this.seats.length > 1 && this.seats.every((s) => s.deck?.main.length && (s.kind !== 'friend' || s.here))
+    return this.seats.length > 1 && this.seats.every((s) => s.deck?.main.length && (s.kind !== 'friend' || (s.here && !s.faint)))
   }
   /** The seats in the shape the engine host wants. */
   tableSeats() {
@@ -391,7 +445,13 @@ export class RoomHost {
   again() {
     this.session = null
     this.seats = this.seats.filter((s) => s.here || !s.left)
-    for (const s of this.seats) s.left = false
+    for (const s of this.seats) {
+      s.left = false
+      if (s.kind === 'friend') {
+        s.deck = null
+        s.check = null
+      }
+    }
     this.broadcast({ t: 'again' })
     this.#lobby()
   }
@@ -409,7 +469,8 @@ export class RoomHost {
 }
 const cleanPrints = (p) => {
   const out = {}
-  for (const [name, v] of Object.entries(p || {}).slice(0, 400)) if (Array.isArray(v) && /^[a-z0-9_-]{2,8}$/i.test(v[0]) && /^[\w.★†/-]{1,10}$/.test(v[1])) out[name.slice(0, 200)] = [v[0], v[1]]
+  for (const [name, v] of Object.entries(p || {}).slice(0, 400))
+    if (Array.isArray(v) && /^[a-z0-9_-]{2,8}$/i.test(v[0]) && /^[\w.★†/-]{1,10}$/.test(v[1])) out[name.slice(0, 200)] = [v[0], v[1]]
   return out
 }
 
@@ -466,7 +527,8 @@ export class Guest {
     this.peer?.destroy()
     const peer = (this.peer = new Peer({ secure: true, debug: 0 }))
     let met = false
-    const blocked = 'The table is there, but your networks would not connect to each other. Work, school and hotel networks often block this. A phone hotspot usually works.'
+    const blocked =
+      'The table is there, but your networks would not connect to each other. Work, school and hotel networks often block this. A phone hotspot usually works.'
     const slow = setTimeout(() => this.peer === peer && !this.linked && this.#again(met ? blocked : reasons.network), 18000)
     peer.on('error', (e) => {
       if (this.dead || this.peer !== peer || (this.linked && e.type !== 'peer-unavailable')) return
@@ -506,7 +568,7 @@ export class Guest {
       this.wire = wire
       conn.on('open', () => {
         wire.send({ t: 'hello', ticket: this.ticket, name: this.name })
-        if (this.deck && !this.started) this.setDeck(this.deck, this.missing)
+        if (!this.started) this.deck = null
       })
     })
   }
@@ -526,16 +588,32 @@ export class Guest {
     }
     this.#status(this.seen ? 'Connection lost. Reconnecting…' : 'Looking for the table…')
     clearTimeout(this.timer)
-    this.timer = setTimeout(() => {
-      this.timer = 0
-      if (!this.dead) this.#connect()
-    }, Math.min(this.tries > 40 ? 10000 : 6000, 700 * this.tries))
+    this.timer = setTimeout(
+      () => {
+        this.timer = 0
+        if (!this.dead) this.#connect()
+      },
+      Math.min(this.tries > 40 ? 10000 : 6000, 700 * this.tries),
+    )
   }
   #status(text) {
     this.on.status?.(text)
     this.session?.on?.status(text)
   }
   #hear(m) {
+    if (m.t === 'roster' && Array.isArray(m.list)) {
+      const list = m.list
+        .slice(0, 4)
+        .filter((v) => /^th-talk-[a-f0-9-]{36}$/.test(v?.id))
+        .map((x) => ({ id: x.id, name: trim(x.name, 22) }))
+      this.hearVoice?.(list)
+      return
+    }
+    if (m.t === 'rejected') {
+      this.deck = null
+      this.on.status(trim(m.why, 240))
+      return
+    }
     if (m.t === 'lobby') {
       this.seen = true
       this.on.lobby(m)
@@ -553,9 +631,15 @@ export class Guest {
       this.on.ended('The host closed the table.')
     } else if (m.t === 'again') {
       this.started = false
+      this.deck = null
       this.session = null
       this.on.again()
     } else this.session?.hear(m)
+  }
+  unready() {
+    this.preparing = null
+    this.deck = null
+    this.wire?.send({ t: 'unready' })
   }
   setDeck(deck, missing = []) {
     this.deck = deck
@@ -580,7 +664,9 @@ class GuestSession {
   constructor(guest, { seat, seats }) {
     this.guest = guest
     seat = Number.isInteger(seat) && seat >= 0 && seat < 8 ? seat : 0
-    this.seats = (Array.isArray(seats) ? seats : []).slice(0, 8).map((s, i) => ({ name: trim(s.name, 26) || 'Player', kind: i === seat ? 'local' : s.kind === 'bot' ? 'bot' : 'remote', deck: { title: trim(s.title, 80) } }))
+    this.seats = (Array.isArray(seats) ? seats : [])
+      .slice(0, 8)
+      .map((s, i) => ({ name: trim(s.name, 26) || 'Player', kind: i === seat ? 'local' : s.kind === 'bot' ? 'bot' : 'remote', deck: { title: trim(s.title, 80) } }))
     if (this.seats[seat] && (guest.deck || guest.own)) this.seats[seat].deck = guest.deck || guest.own
     this.locals = [seat]
     this.online = true

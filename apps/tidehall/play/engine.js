@@ -59,7 +59,14 @@ export function blocker() {
 
 const unzip = (bytes) => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')))
 const sizes = { wasm: 12.2e6, cards: 6.1e6, common: 0.07e6 }
-let pack = null
+let pack = null,
+  raw
+export function cardPack(progress) {
+  return (raw ||= platform.read(files.cards, progress).catch((e) => {
+    raw = null
+    throw e
+  }))
+}
 const listeners = new Set()
 const got = { wasm: 0, cards: 0, common: 0 }
 const share = () => {
@@ -79,7 +86,13 @@ export function prepare(progress) {
         got[k] = n
         for (const f of listeners) f(share())
       })
-    const [wasm, cards, common] = await Promise.all([read('wasm'), read('cards'), read('common')])
+    const [wasm, cards, common] = await Promise.all([
+      read('wasm'),
+      cardPack((n) => {
+        got.cards = n
+      }),
+      read('common'),
+    ])
     const module = await WebAssembly.compile(await unzip(wasm).arrayBuffer())
     const head = new DataView(cards.buffer, cards.byteOffset, cards.byteLength)
     if (String.fromCharCode(...cards.subarray(0, 4)) !== 'TDH1') throw Error('The card data did not download correctly.')
@@ -122,7 +135,14 @@ export async function findCards(names) {
         const key = row.slice(0, row.indexOf('\x01'))
         if (!want.has(key)) continue
         const [, file, set, line, script, others] = row.split('\x01')
-        found.set(key, { file, set: set === '' ? -1 : Number(set), line, script, name: script.match(/^Name:(.*)$/m)[1].trim(), others: others ? others.split('\x03') : [] })
+        found.set(key, {
+          file,
+          set: set === '' ? -1 : Number(set),
+          line,
+          script,
+          name: script.match(/^Name:(.*)$/m)[1].trim(),
+          others: others ? others.split('\x03') : [],
+        })
       }
     }),
   )
@@ -173,11 +193,7 @@ async function gather(names) {
     parts.push(file, '\0', head + (cards ? '\n[cards]\n' + cards.join('\n') + '\n' : ''), '\0')
   })
   if (lines.has(-1))
-    parts.push(
-      'res/editions/Tidehall.txt\0[metadata]\nCode=TDH\nDate=1993-08-05\nName=Tidehall\nType=Other\n\n[cards]\n' +
-        lines.get(-1).join('\n') +
-        '\n\0',
-    )
+    parts.push('res/editions/Tidehall.txt\0[metadata]\nCode=TDH\nDate=1993-08-05\nName=Tidehall\nType=Other\n\n[cards]\n' + lines.get(-1).join('\n') + '\n\0')
   return { text: parts.join(''), found }
 }
 
@@ -216,8 +232,7 @@ export class Game {
           request: { ...request, players },
           people,
         })
-      else if (data.type === 'seats')
-        this.seats = data.buffers.map((b) => ({ signal: new Int32Array(b, 0, 2), data: new Uint8Array(b, 8) }))
+      else if (data.type === 'seats') this.seats = data.buffers.map((b) => ({ signal: new Int32Array(b, 0, 2), data: new Uint8Array(b, 8) }))
       else if (data.type === 'message') this.onMessage(data.seat, JSON.parse(data.json), data.looks)
       else if (data.type === 'pulse') this.onPulse?.(data.looks)
       else if (data.type === 'log') this.onLog?.(data.level, data.text)

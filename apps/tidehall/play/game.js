@@ -1,3 +1,5 @@
+import { Voice } from './voice.js'
+import { damageRows, highlights, personalize, stackView, spectatorLink } from './atmosphere.js'
 // The table screen: takes what the engine says, lets it play out at a pace a
 // person can follow, and asks the player only what matters.
 import { el, btn, iconBtn, pip, symbols, plural, num, whose, roughly, read, save } from './text.js'
@@ -60,7 +62,24 @@ export class GameScreen {
     this.table.prints = this.prints
     this.table.seatAt(this.me)
     this.over = new Over(root)
-    this.ask = new Ask({ node: this.askNode, table: this.table, over: this.over, get: () => ({ view: this.view, me: this.me, settings: this.settings, prints: this.prints, mem: this.mem[this.seat], kinds: () => this.kinds(), shared: session.locals.length > 1 }) })
+    if (session.online) this.voice = new Voice(session, this.over)
+    this.stackButton = btn('Stack', () => stackView(this), { hidden: true })
+    this.stackButton.classList.add('stack-count')
+    this.tools.prepend(this.stackButton)
+    this.ask = new Ask({
+      node: this.askNode,
+      table: this.table,
+      over: this.over,
+      get: () => ({
+        view: this.view,
+        me: this.me,
+        settings: this.settings,
+        prints: this.prints,
+        mem: this.mem[this.seat],
+        kinds: () => this.kinds(),
+        shared: session.locals.length > 1,
+      }),
+    })
     this.resize = new ResizeObserver(() => this.#fit())
     this.resize.observe(root)
     this.onKey = (e) => this.#key(e)
@@ -87,6 +106,8 @@ export class GameScreen {
   }
   destroy() {
     this.dead = true
+    this.voice?.destroy()
+    this.broadcast?.stop()
     removeEventListener('keydown', this.onKey)
     clearTimeout(this.thinking)
     clearTimeout(this.wayTimer)
@@ -156,6 +177,8 @@ export class GameScreen {
     const story = m.jump ? { lines: [], sounds: [], beat: 0 } : tell(before, view, this.me)
     for (const l of story.lines) this.#write(l)
     this.table.update(view, { jump: m.jump || !before })
+    highlights(this, m.jump ? null : before, view)
+    this.broadcast?.send(view)
     this.#fit()
     for (const s of story.sounds) sfx.play(s)
     const pace = speeds[this.settings.speed] * (this.session.online && this.session.seats.filter((s) => s.kind !== 'bot').length > 1 ? 0.55 : 1)
@@ -196,7 +219,8 @@ export class GameScreen {
       }
     }
     // Searching a library shows all of it first; the choice that follows is enough.
-    if (type === 'revealCards' && p.input.zone === 'library' && p.input.cards.length > 12) return this.session.answer(seat, p.promptId, { type: 'revealCardsAcknowledged' }, true)
+    if (type === 'revealCards' && p.input.zone === 'library' && p.input.cards.length > 12)
+      return this.session.answer(seat, p.promptId, { type: 'revealCardsAcknowledged' }, true)
     if (type === 'revealCards' && p.input.cards.length && p.input.cards.length <= 3 && ownerOf(p.input) !== 'player-' + seat) {
       await this.#spotlight(p.input)
       if (!this.dead) this.session.answer(seat, p.promptId, { type: 'revealCardsAcknowledged' }, true)
@@ -235,7 +259,16 @@ export class GameScreen {
         node.remove()
         resolve()
       }
-      const node = el('div.spot', { onclick: done }, el('b', {}, `${who} shows ${i.cards.length > 1 ? 'these cards' : 'this card'}`), el('div.row', {}, i.cards.map((c) => still(c, { prints: this.prints[c.ownerId] }))))
+      const node = el(
+        'div.spot',
+        { onclick: done },
+        el('b', {}, `${who} shows ${i.cards.length > 1 ? 'these cards' : 'this card'}`),
+        el(
+          'div.row',
+          {},
+          i.cards.map((c) => still(c, { prints: this.prints[c.ownerId] })),
+        ),
+      )
       const timer = setTimeout(done, 700 + 1100 * speeds[this.settings.speed] * Math.min(2, i.cards.length))
       this.root.append(node)
     })
@@ -246,7 +279,16 @@ export class GameScreen {
       if (this.dead || this.ask.current || this.ended || this.isOut === 'silent') return
       const bots = this.session.seats.map((s, i) => [s, i]).filter(([s]) => s.kind === 'bot')
       const active = this.session.seats[+this.view?.activePlayerId?.slice(7)]
-      const who = this.waitFor && this.waitFor !== this.me ? this.session.seats[+this.waitFor.slice(7)]?.name : bots.length === 1 ? bots[0][0].name : active?.kind === 'bot' ? active.name : bots.length ? 'The others' : ''
+      const who =
+        this.waitFor && this.waitFor !== this.me
+          ? this.session.seats[+this.waitFor.slice(7)]?.name
+          : bots.length === 1
+            ? bots[0][0].name
+            : active?.kind === 'bot'
+              ? active.name
+              : bots.length
+                ? 'The others'
+                : ''
       this.ask.calm(who ? (who === 'The others' ? 'The others are thinking…' : who + ' is thinking…') : 'Waiting…')
     }, 650)
   }
@@ -282,7 +324,13 @@ export class GameScreen {
     const belongs = owner === this.me ? 'Your' : whose(this.name(owner))
     if (zone === 'library') return this.over.toast(`${belongs} library has ${plural(z?.count || 0, 'card')}.`)
     const can = new Set((z?.cards || []).filter((c) => this.ask.current?.actionsFor?.(c.id).length).map((c) => c.id))
-    this.over.browse({ title: `${belongs} ${zoneNames[zone].toLowerCase()}`, list: (z?.cards || []).slice().reverse(), prints: this.prints, can, onCard: (c) => this.inspect(c.id) })
+    this.over.browse({
+      title: `${belongs} ${zoneNames[zone].toLowerCase()}`,
+      list: (z?.cards || []).slice().reverse(),
+      prints: this.prints,
+      can,
+      onCard: (c) => this.inspect(c.id),
+    })
   }
   /** Creature types in my deck, most common first. */
   kinds() {
@@ -291,7 +339,9 @@ export class GameScreen {
     for (const name of [...(deck?.main || []), ...(deck?.leaders || [])]) {
       const type = this.types?.get(name) || cards.faceOf(cards.find(name), name)?.type || ''
       if (!/Creature|Kindred/.test(type)) continue
-      for (const t of type.split(' ')) if (t && !/^(?:Legendary|Snow|Basic|World|Artifact|Creature|Land|Enchantment|Kindred|Instant|Sorcery|Planeswalker|Battle|—)$/.test(t)) map.set(t.toLowerCase(), (map.get(t.toLowerCase()) || 0) + 1)
+      for (const t of type.split(' '))
+        if (t && !/^(?:Legendary|Snow|Basic|World|Artifact|Creature|Land|Enchantment|Kindred|Instant|Sorcery|Planeswalker|Battle|—)$/.test(t))
+          map.set(t.toLowerCase(), (map.get(t.toLowerCase()) || 0) + 1)
     }
     return map
   }
@@ -330,7 +380,10 @@ export class GameScreen {
   async undo(sure) {
     if (!this.session.canUndo(this.seat) || this.rewinding) return
     const wait = this.session.undoTime?.(this.seat) || 0
-    if (wait > 8 && sure !== true && !this.session.online) return this.confirm('Take your last move back?', `The game has to be played out again up to that point. That takes about ${roughly(wait)}.`, 'Take it back', () => this.undo(true))
+    if (wait > 8 && sure !== true && !this.session.online)
+      return this.confirm('Take your last move back?', `The game has to be played out again up to that point. That takes about ${roughly(wait)}.`, 'Take it back', () =>
+        this.undo(true),
+      )
     this.rewinding = true
     try {
       const ok = await this.session.undo(this.seat)
@@ -365,11 +418,24 @@ export class GameScreen {
   #line(line) {
     if (line.turn) return el('li.newturn', {}, `Turn ${line.turn}. ${line.who}`)
     if (line.from) return el('li.said', {}, el('b', {}, line.from + ': '), line.text)
-    return el('li', {}, line.map((x) => (x?.card ? this.#cardWord(x.card) : typeof x === 'string' ? symbols(x) : null)))
+    return el(
+      'li',
+      {},
+      line.map((x) => (x?.card ? this.#cardWord(x.card) : typeof x === 'string' ? symbols(x) : null)),
+    )
   }
   #cardWord(card) {
     const live = () => indexView(this.view).get(card.id)?.card || card
-    return el('button.word', { type: 'button', onclick: () => this.over.inspect(live(), { prints: this.prints[card.ownerId] }), onpointerenter: (e) => e.pointerType === 'mouse' && this.hover(live(), { x: 1e5 }), onpointerleave: () => this.over.hoverEnd() }, card.identity?.name || 'a card')
+    return el(
+      'button.word',
+      {
+        type: 'button',
+        onclick: () => this.over.inspect(live(), { prints: this.prints[card.ownerId] }),
+        onpointerenter: (e) => e.pointerType === 'mouse' && this.hover(live(), { x: 1e5 }),
+        onpointerleave: () => this.over.hoverEnd(),
+      },
+      card.identity?.name || 'a card',
+    )
   }
   said(from, text) {
     this.#write({ from, text })
@@ -402,7 +468,27 @@ export class GameScreen {
         el('input', { name: 'text', placeholder: 'Say something', 'aria-label': 'Message', maxLength: 240, autocomplete: 'off' }),
         el('button.quiet', {}, 'Send'),
       )
-    this.logNode = el('aside.log', { 'aria-label': 'What happened' }, el('header', {}, el('h2', {}, 'What happened'), iconBtn('close', 'Close', () => this.toggleLog())), this.logList, chat)
+    const filter = el('input', {
+      type: 'search',
+      placeholder: 'Search match history',
+      'aria-label': 'Search match history',
+      oninput: () => {
+        for (const r of this.logList.children) r.hidden = !r.textContent.toLowerCase().includes(filter.value.toLowerCase())
+      },
+    })
+    this.logNode = el(
+      'aside.log',
+      { 'aria-label': 'What happened' },
+      el(
+        'header',
+        {},
+        el('h2', {}, 'What happened'),
+        iconBtn('close', 'Close', () => this.toggleLog()),
+      ),
+      filter,
+      this.logList,
+      chat,
+    )
     this.root.append(this.logNode)
     this.logList.scrollTop = 1e9
   }
@@ -410,42 +496,145 @@ export class GameScreen {
     const p = this.view.players.find((x) => x.id === id)
     if (!p) return
     const index = indexView(this.view)
-    const rows = Object.entries(p.commanderDamage || {}).map(([card, n]) => el('li', {}, `${index.get(card)?.card.identity.name || 'A commander'}: ${n} of 21`))
+    const rows = damageRows(this.view, p, this.over)
     const c = Object.entries(p.counters || {}).map(([k, n]) => el('li', {}, `${n} ${k}`))
     const zones = ['hand', 'library', 'graveyard', 'exile'].map((z) => `${zoneNames[z]} ${zoneOf(this.view, id, z)?.count || 0}`)
     const deck = this.session.seats[+id.slice(7)]
     const shut = this.over.dialog(
       'chooser',
-      el('div.choose-in', {}, el('div', {}, el('h2', {}, p.name), deck?.deck?.title && el('p', {}, deck.deck.title), el('p', {}, `${num(p.life)} life. ${zones.join(', ')}.`), rows.length ? [el('h3', {}, 'Commander damage'), el('ul', {}, rows)] : null, c.length ? [el('h3', {}, 'Counters'), el('ul', {}, c)] : null, btn('Close', () => shut(), { kind: 'main' }))),
+      el(
+        'div.choose-in',
+        {},
+        el(
+          'div',
+          {},
+          el('h2', {}, p.name),
+          deck?.deck?.title && el('p', {}, deck.deck.title),
+          el('p', {}, `${num(p.life)} life. ${zones.join(', ')}.`),
+          rows.length ? [el('h3', {}, 'Commander damage'), el('ul', {}, rows)] : null,
+          c.length ? [el('h3', {}, 'Counters'), el('ul', {}, c)] : null,
+          btn('Close', () => shut(), { kind: 'main' }),
+        ),
+      ),
       { dismiss: () => shut(), label: p.name },
     )
   }
   menu() {
     const s = this.settings
     const keep = () => save('th2:settings', s)
-    const check = (label, get, set, hint) => el('label.switch', {}, el('input', { type: 'checkbox', checked: get(), onchange: (e) => (set(e.target.checked), keep()) }), el('span', {}, label, hint && el('small', {}, hint)))
-    const stop = (k, label) => check(label, () => s.stops[k], (v) => (s.stops[k] = v))
+    const check = (label, get, set, hint) =>
+      el(
+        'label.switch',
+        {},
+        el('input', { type: 'checkbox', checked: get(), onchange: (e) => (set(e.target.checked), keep()) }),
+        el('span', {}, label, hint && el('small', {}, hint)),
+      )
+    const stop = (k, label) =>
+      check(
+        label,
+        () => s.stops[k],
+        (v) => (s.stops[k] = v),
+      )
     const speed = el('div.segments', { role: 'group', 'aria-label': 'Pace' })
-    const drawSpeed = () => speed.replaceChildren(...[['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, t]) => el('button' + (s.speed === v ? '.on' : ''), { type: 'button', 'aria-pressed': s.speed === v, onclick: () => ((s.speed = v), keep(), drawSpeed()) }, t)))
+    const drawSpeed = () =>
+      speed.replaceChildren(
+        ...[
+          ['relaxed', 'Relaxed'],
+          ['normal', 'Normal'],
+          ['fast', 'Fast'],
+        ].map(([v, t]) =>
+          el('button' + (s.speed === v ? '.on' : ''), { type: 'button', 'aria-pressed': s.speed === v, onclick: () => ((s.speed = v), keep(), drawSpeed()) }, t),
+        ),
+      )
     drawSpeed()
     const shut = this.over.dialog(
       'drawer',
       el(
         'div',
         {},
-        el('header', {}, el('h2', {}, 'Table settings'), iconBtn('close', 'Close', () => shut())),
+        el(
+          'header',
+          {},
+          el('h2', {}, 'Table settings'),
+          iconBtn('close', 'Close', () => shut()),
+        ),
+        el(
+          'div.row',
+          {},
+          this.voice &&
+            btn(this.voice.stream ? 'Voice controls' : 'Voice chat', () => {
+              shut()
+              this.voice.show()
+            }),
+          this.session.host &&
+            btn(this.broadcast ? 'Spectator controls' : 'Invite spectators', () => {
+              shut()
+              spectatorLink(this)
+            }),
+        ),
+        personalize(this),
+        check(
+          'Mana and combat effects',
+          () => s.effects !== false,
+          (v) => (s.effects = v),
+        ),
         el('h3', {}, 'Pace of the other players'),
         speed,
-        check('Card sounds', () => sfx.sound.on, (v) => sfx.setSound(v)),
-        check('Tap my lands for me', () => s.autopay, (v) => (s.autopay = v), 'You can still tap lands yourself before casting.'),
-        check('Order my triggers for me', () => s.autoOrder, (v) => (s.autoOrder = v)),
-        check('Stop at every chance to act', () => s.control, (v) => (s.control = v), 'Full control. Slow, but nothing passes without you.'),
-        el('details', {}, el('summary', {}, 'Where to stop'), el('p', {}, 'Tidehall already stops when you can answer a spell or an attack. It can also stop here:'), el('h4', {}, 'On my turn'), stop('myUpkeep', 'Upkeep'), stop('myDraw', 'Draw step'), stop('myCombat', 'Beginning of combat'), stop('myEnd', 'End step'), el('h4', {}, 'On other turns, when I can act'), stop('theirUpkeep', 'Upkeep'), stop('theirDraw', 'Draw step'), stop('theirCombat', 'Beginning of combat'), stop('theirEnd', 'End step')),
+        check(
+          'Card sounds',
+          () => sfx.sound.on,
+          (v) => sfx.setSound(v),
+        ),
+        check(
+          'Tap my lands for me',
+          () => s.autopay,
+          (v) => (s.autopay = v),
+          'You can still tap lands yourself before casting.',
+        ),
+        check(
+          'Order my triggers for me',
+          () => s.autoOrder,
+          (v) => (s.autoOrder = v),
+        ),
+        check(
+          'Stop at every chance to act',
+          () => s.control,
+          (v) => (s.control = v),
+          'Full control. Slow, but nothing passes without you.',
+        ),
+        el(
+          'details',
+          {},
+          el('summary', {}, 'Where to stop'),
+          el('p', {}, 'Tidehall already stops when you can answer a spell or an attack. It can also stop here:'),
+          el('h4', {}, 'On my turn'),
+          stop('myUpkeep', 'Upkeep'),
+          stop('myDraw', 'Draw step'),
+          stop('myCombat', 'Beginning of combat'),
+          stop('myEnd', 'End step'),
+          el('h4', {}, 'On other turns, when I can act'),
+          stop('theirUpkeep', 'Upkeep'),
+          stop('theirDraw', 'Draw step'),
+          stop('theirCombat', 'Beginning of combat'),
+          stop('theirEnd', 'End step'),
+        ),
         el(
           'div.acts',
           {},
-          document.fullscreenEnabled && btn(document.fullscreenElement ? 'Leave full screen' : 'Full screen', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}), shut()), {}, 'expand'),
-          !this.ended && btn('Concede', () => (shut(), this.confirm('Concede this game?', 'The others play on without you.', 'Concede', () => this.session.concede(this.seat))), {}, 'flag'),
+          document.fullscreenEnabled &&
+            btn(
+              document.fullscreenElement ? 'Leave full screen' : 'Full screen',
+              () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}), shut()),
+              {},
+              'expand',
+            ),
+          !this.ended &&
+            btn(
+              'Concede',
+              () => (shut(), this.confirm('Concede this game?', 'The others play on without you.', 'Concede', () => this.session.concede(this.seat))),
+              {},
+              'flag',
+            ),
           btn('Leave the table', () => (shut(), this.leave()), {}, 'left'),
         ),
       ),
@@ -453,29 +642,64 @@ export class GameScreen {
     )
   }
   confirm(title, text, yes, run) {
-    const shut = this.over.dialog('chooser', el('div.choose-in', {}, el('div', {}, el('h2', {}, title), el('p', {}, text), el('div.acts', {}, btn('Cancel', () => shut()), btn(yes, () => (shut(), run()), { kind: 'main' })))), { dismiss: () => shut(), label: title })
+    const shut = this.over.dialog(
+      'chooser',
+      el(
+        'div.choose-in',
+        {},
+        el(
+          'div',
+          {},
+          el('h2', {}, title),
+          el('p', {}, text),
+          el(
+            'div.acts',
+            {},
+            btn('Cancel', () => shut()),
+            btn(yes, () => (shut(), run()), { kind: 'main' }),
+          ),
+        ),
+      ),
+      { dismiss: () => shut(), label: title },
+    )
   }
   leave() {
     if (this.ended) return this.onLeave()
     const saved = this.session.resumable
-    this.confirm('Leave the table?', saved ? 'You can pick this game up again from the first page.' : 'The others will play on without you.', 'Leave', () => this.onLeave())
+    this.confirm('Leave the table?', saved ? 'You can pick this game up again from the first page.' : 'The others will play on without you.', 'Leave', () =>
+      this.onLeave(),
+    )
   }
 
   // ---- special moments ---------------------------------------------------------
   handover(seat) {
     const name = this.session.seats[seat].name
     return new Promise((resolve) => {
-      const shut = this.over.dialog('cover', el('div', {}, el('h2', {}, `Pass the device to ${name}`), el('p', {}, 'Your hand is hidden until they are ready.'), btn(`I’m ${name}`, () => {
-        this.seat = seat
-        this.table.seatAt(this.me)
-        this.table.before = undefined
-        this.table.index = undefined
-        this.table.update(this.view, { jump: true })
-        this.#fit()
-        this.undoBtn.disabled = !this.session.canUndo(seat)
-        shut()
-        resolve()
-      }, { kind: 'main' })), { label: 'Pass the device' })
+      const shut = this.over.dialog(
+        'cover',
+        el(
+          'div',
+          {},
+          el('h2', {}, `Pass the device to ${name}`),
+          el('p', {}, 'Your hand is hidden until they are ready.'),
+          btn(
+            `I’m ${name}`,
+            () => {
+              this.seat = seat
+              this.table.seatAt(this.me)
+              this.table.before = undefined
+              this.table.index = undefined
+              this.table.update(this.view, { jump: true })
+              this.#fit()
+              this.undoBtn.disabled = !this.session.canUndo(seat)
+              shut()
+              resolve()
+            },
+            { kind: 'main' },
+          ),
+        ),
+        { label: 'Pass the device' },
+      )
       this.ask.calm(`${name} is next`)
     })
   }
@@ -502,7 +726,11 @@ export class GameScreen {
     if (!this.linkNode) return
     this.root.append(this.linkNode)
     const note = this.linkNode
-    if (way) this.wayTimer = setTimeout(() => note.append(btn(way.label, () => this.confirm(way.label + '?', 'They are out of this game then, even if they come back.', 'Play on', way.run))), 15000)
+    if (way)
+      this.wayTimer = setTimeout(
+        () => note.append(btn(way.label, () => this.confirm(way.label + '?', 'They are out of this game then, even if they come back.', 'Play on', way.run))),
+        15000,
+      )
   }
   /** Nobody has been asked anything for over a minute. */
   stalled() {
@@ -514,7 +742,17 @@ export class GameScreen {
     }
     this.stallShut = this.over.dialog(
       'chooser',
-      el('div.choose-in', {}, el('div', {}, el('h2', {}, 'Still thinking'), el('p', {}, 'The computer has been working on this for over a minute. You can keep waiting, or take your last move back and play on from there.'), el('div.acts', {}, back && btn('Take my last move back', () => (end(), this.undo())), btn('Keep waiting', end, { kind: 'main' })))),
+      el(
+        'div.choose-in',
+        {},
+        el(
+          'div',
+          {},
+          el('h2', {}, 'Still thinking'),
+          el('p', {}, 'The computer has been working on this for over a minute. You can keep waiting, or take your last move back and play on from there.'),
+          el('div.acts', {}, back && btn('Take my last move back', () => (end(), this.undo())), btn('Keep waiting', end, { kind: 'main' })),
+        ),
+      ),
       { label: 'Still thinking', dismiss: end },
     )
   }
@@ -527,7 +765,30 @@ export class GameScreen {
     const back = this.session.canUndo(this.seat) && !e?.start
     const shut = this.over.dialog(
       'chooser',
-      el('div.choose-in', {}, el('div', {}, el('h2', {}, e?.start ? 'The game could not start' : 'The rules engine got stuck'), el('p', {}, e?.start ? e.message : back ? 'That can happen with unusual combinations of cards. Taking your last move back usually gets the game going again.' : 'This game cannot go on.'), el('div.acts', {}, btn('Leave the table', () => (shut(), this.onLeave(true))), back && btn('Take my last move back', () => (shut(), this.undo()), { kind: 'main' })))),
+      el(
+        'div.choose-in',
+        {},
+        el(
+          'div',
+          {},
+          el('h2', {}, e?.start ? 'The game could not start' : 'The rules engine got stuck'),
+          el(
+            'p',
+            {},
+            e?.start
+              ? e.message
+              : back
+                ? 'That can happen with unusual combinations of cards. Taking your last move back usually gets the game going again.'
+                : 'This game cannot go on.',
+          ),
+          el(
+            'div.acts',
+            {},
+            btn('Leave the table', () => (shut(), this.onLeave(true))),
+            back && btn('Take my last move back', () => (shut(), this.undo()), { kind: 'main' }),
+          ),
+        ),
+      ),
       { label: 'The rules engine got stuck' },
     )
   }
@@ -598,20 +859,56 @@ export class GameScreen {
     this.#write([title])
     const shut = this.over.dialog(
       'ending' + (won ? '.won' : ''),
-      el('div', {}, el('h2', {}, title), el('p', {}, `${plural(v?.turn || 0, 'turn')}, ${plural(minutes, 'minute')}.`), el('div.scores', {}, (v?.players || []).map((p) => el('span' + (p.id === best ? '.best' : ''), {}, p.name, el('b', {}, num(p.life))))), el('div.acts', {}, btn('Look at the table', () => shut()), btn('Change decks', () => this.onLeave(true)), this.onAgain && btn('Play again', () => this.onAgain(), { kind: 'main' }))),
+      el(
+        'div',
+        {},
+        el('h2', {}, title),
+        el('p', {}, `${plural(v?.turn || 0, 'turn')}, ${plural(minutes, 'minute')}.`),
+        el(
+          'div.scores',
+          {},
+          (v?.players || []).map((p) => el('span' + (p.id === best ? '.best' : ''), {}, p.name, el('b', {}, num(p.life)))),
+        ),
+        el(
+          'div.acts',
+          {},
+          btn('Look at the table', () => shut()),
+          btn('Change decks', () => this.onLeave(true)),
+          this.onAgain && btn('Play again', () => this.onAgain(), { kind: 'main' }),
+        ),
+      ),
       { dismiss: () => shut(), label: title },
     )
   }
   #panelOver(title = 'The game is over') {
     this.askNode.classList.remove('waiting')
-    this.askNode.replaceChildren(el('div.say', {}, el('p.title', {}, title)), el('div.keys', { data: { n: 2 } }, el('button.quiet', { type: 'button', onclick: () => this.onLeave(true) }, el('span', {}, 'Change decks')), this.onAgain && el('button.main', { type: 'button', onclick: () => this.onAgain() }, el('span', {}, 'Play again'))))
+    this.askNode.replaceChildren(
+      el('div.say', {}, el('p.title', {}, title)),
+      el(
+        'div.keys',
+        { data: { n: 2 } },
+        el('button.quiet', { type: 'button', onclick: () => this.onLeave(true) }, el('span', {}, 'Change decks')),
+        this.onAgain && el('button.main', { type: 'button', onclick: () => this.onAgain() }, el('span', {}, 'Play again')),
+      ),
+    )
   }
   /** Fetches pictures for everything both decks can put on the table. */
   async #gather() {
-    const wants = this.session.seats.flatMap((s) => (s.deck ? [...new Set([...(s.deck.main || []), ...(s.deck.leaders || [])])].map((name) => ({ name, set: s.prints?.get(cards.key(name))?.[0], number: s.prints?.get(cards.key(name))?.[1] })) : []))
+    const wants = this.session.seats.flatMap((s) =>
+      s.deck
+        ? [...new Set([...(s.deck.main || []), ...(s.deck.leaders || [])])].map((name) => ({
+            name,
+            set: s.prints?.get(cards.key(name))?.[0],
+            number: s.prints?.get(cards.key(name))?.[1],
+          }))
+        : [],
+    )
     if (!wants.length) return
     const own = this.session.locals.flatMap((i) => [...(this.session.seats[i].deck?.main || []), ...(this.session.seats[i].deck?.leaders || [])])
-    if (this.session.host) typeLines([...new Set(own)]).then((t) => (this.types = t)).catch(() => {})
+    if (this.session.host)
+      typeLines([...new Set(own)])
+        .then((t) => (this.types = t))
+        .catch(() => {})
     await cards.want(wants)
     const mine = this.session.seats[this.seat]?.deck
     await cards.wantTokens(wants.map((w) => cards.find(w.name, w.set, w.number)))

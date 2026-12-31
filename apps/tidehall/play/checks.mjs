@@ -11,8 +11,9 @@ import '../tools/node-platform.mjs'
 import { plan, fan, arrange, pileUp, RATIO } from './layout.js'
 import { check, fallback } from './answers.js'
 import { fold, front, shardOf, SHARDS } from './names.js'
-import { findCards } from './engine.js'
+import { key } from './cards.js'
 import { Host } from './host.js'
+import { catalogue, inspect } from './compat.js'
 
 globalThis.fetch = async () => new Response(readFileSync(new URL('../lists.bin', import.meta.url)))
 const { readyMade, openReady, names, size, notes, faceCard } = await import('./decklib.js')
@@ -28,9 +29,30 @@ console.log('PASS card names and table codes')
 // ---- where everything goes -----------------------------------------------------------
 const inside = (r, w, h, slack = 1) => r.x >= -slack && r.y >= -slack && r.x + r.w <= w + slack && r.y + r.h <= h + slack
 const apart = (a, b) => a.x + a.w <= b.x + 1 || b.x + b.w <= a.x + 1 || a.y + a.h <= b.y + 1 || b.y + b.h <= a.y + 1
-const card = (i, kind) => ({ id: 'c' + i, identity: { name: kind === 'Land' ? ['Island', 'Forest'][i % 2] : 'Card ' + i }, types: [kind], power: 2, toughness: 2, counters: {}, tapped: i % 3 === 0 })
+const card = (i, kind) => ({
+  id: 'c' + i,
+  identity: { name: kind === 'Land' ? ['Island', 'Forest'][i % 2] : 'Card ' + i },
+  types: [kind],
+  power: 2,
+  toughness: 2,
+  counters: {},
+  tapped: i % 3 === 0,
+})
 let shapes = 0
-for (const [w, h] of [[320, 568], [360, 640], [390, 664], [430, 932], [667, 375], [844, 390], [932, 430], [768, 1024], [1024, 768], [1366, 768], [1920, 1080], [2560, 1300]])
+for (const [w, h] of [
+  [320, 568],
+  [360, 640],
+  [390, 664],
+  [430, 932],
+  [667, 375],
+  [844, 390],
+  [932, 430],
+  [768, 1024],
+  [1024, 768],
+  [1366, 768],
+  [1920, 1080],
+  [2560, 1300],
+])
   for (const n of [1, 2, 3]) {
     const others = Array.from({ length: n }, (_, i) => 'player-' + (i + 1))
     const lay = plan({ w, h, me: 'player-0', others, focus: others[0] })
@@ -39,7 +61,8 @@ for (const [w, h] of [[320, 568], [360, 640], [390, 664], [430, 932], [667, 375]
     for (const [i, [, a]] of mats.entries()) for (const [, b] of mats.slice(i + 1)) assert(apart(a, b), `${w}x${h}: mats overlap`)
     assert(inside(lay.ask, w, h) && lay.ask.h >= 90 && lay.ask.w >= 120, `${w}x${h}: room for the question`)
     assert(lay.hand.card >= 60, `${w}x${h}: hand cards can be read`)
-    for (const count of [1, 7, 12, 25]) for (const p of fan(lay.hand, count)) assert(p.x > lay.hand.x - 1 && p.x < lay.hand.x + lay.hand.w + 1, `${w}x${h}: hand of ${count}`)
+    for (const count of [1, 7, 12, 25])
+      for (const p of fan(lay.hand, count)) assert(p.x > lay.hand.x - 1 && p.x < lay.hand.x + lay.hand.w + 1, `${w}x${h}: hand of ${count}`)
     for (const count of [0, 1, 9, 24, 70]) {
       const cards = Array.from({ length: count }, (_, i) => card(i, i % 2 ? 'Land' : 'Creature'))
       const f = lay.field['player-0']
@@ -47,7 +70,10 @@ for (const [w, h] of [[320, 568], [360, 640], [390, 664], [430, 932], [667, 375]
       assert.equal(places.length, count)
       for (const p of places) {
         const reach = p.r === 90 ? (cw * RATIO) / 2 : cw / 2
-        assert(p.x - reach > f.x - cw && p.x + reach < f.x + f.w + cw && p.y - (cw * RATIO) / 2 > f.y - cw * 0.5 && p.y + (cw * RATIO) / 2 < f.y + f.h + cw * 0.5, `${w}x${h}: ${count} cards stay on the mat`)
+        assert(
+          p.x - reach > f.x - cw && p.x + reach < f.x + f.w + cw && p.y - (cw * RATIO) / 2 > f.y - cw * 0.5 && p.y + (cw * RATIO) / 2 < f.y + f.h + cw * 0.5,
+          `${w}x${h}: ${count} cards stay on the mat`,
+        )
       }
     }
     assert(pileUp(lay.stack, 9).every((p) => p.y < h && p.x < w))
@@ -77,7 +103,23 @@ const questions = [
   { type: 'chooseDamageAssignmentOrder', blockerIds: ['a', 'b'] },
   { type: 'chooseCombatDamageAssignment', blockerIds: ['a', 'b'], defenderId: 'player-1', totalDamage: 7 },
 ]
-const junk = [null, 7, 'pass', [], {}, { type: 'act', actionId: '__proto__' }, { type: 'nope' }, { type: 'declareAttackers', assignments: [{ attackerId: 'z', targetId: 'player-1' }] }, { type: 'chooseCardsDecision', chosenCardIds: ['a', 'a'] }, { type: 'selectionDecision', chosenIndices: [-1] }, { type: 'numberDecision', chosenNumber: 1e9 }, { type: 'colorDecision', chosenColors: { R: 2 } }, { type: 'scryDecision', zoneCardIds: [['a'], []] }, { type: 'reorderDecision', orderedIds: ['a'] }, { type: 'combatDamageAssignmentDecision', assignments: [{ assigneeId: 'a', damage: 99 }] }]
+const junk = [
+  null,
+  7,
+  'pass',
+  [],
+  {},
+  { type: 'act', actionId: '__proto__' },
+  { type: 'nope' },
+  { type: 'declareAttackers', assignments: [{ attackerId: 'z', targetId: 'player-1' }] },
+  { type: 'chooseCardsDecision', chosenCardIds: ['a', 'a'] },
+  { type: 'selectionDecision', chosenIndices: [-1] },
+  { type: 'numberDecision', chosenNumber: 1e9 },
+  { type: 'colorDecision', chosenColors: { R: 2 } },
+  { type: 'scryDecision', zoneCardIds: [['a'], []] },
+  { type: 'reorderDecision', orderedIds: ['a'] },
+  { type: 'combatDamageAssignmentDecision', assignments: [{ assigneeId: 'a', damage: 99 }] },
+]
 for (const q of questions) {
   assert(check(q, fallback(q)), q.type + ': the quiet answer is allowed')
   for (const j of junk) assert.equal(check(q, j), null, q.type + ' let through ' + JSON.stringify(j))
@@ -86,6 +128,7 @@ assert.deepEqual(check({ type: 'chooseAction', actions: [{ id: 'x' }] }, { type:
 console.log(`PASS answers to ${questions.length} kinds of question`)
 
 // ---- ready-made decks ----------------------------------------------------------------------
+const db = await catalogue()
 const gaps = new Map()
 for (const mode of ['commander', 'sixty']) {
   const rows = await readyMade(mode)
@@ -95,7 +138,7 @@ for (const mode of ['commander', 'sixty']) {
     assert.equal(size(deck), mode === 'commander' ? 100 : 60, row.id)
     assert(faceCard(deck), row.id)
     assert(Array.isArray(notes(deck, mode)))
-    const { missing } = await findCards(names(deck))
+    const missing = names(deck).filter((n) => !db.get(key(n))?.canonical)
     if (mode === 'commander') assert(!deck.leaders.some((l) => missing.includes(l)), row.id + ': the commander can be played')
     if (missing.length) gaps.set(row.id, missing)
   }
@@ -112,14 +155,30 @@ if (process.argv.includes('--every-card')) {
   const all = []
   for (let i = 0, at = 8 + 4 * shards; i < shards; i++) {
     const n = file.readUInt32LE(8 + 4 * i)
-    for (const row of gunzipSync(file.subarray(at, at + n)).toString().split('\x02')) if (row) all.push(row.split('\x01')[4].match(/^Name:(.*)$/m)[1].trim())
+    for (const row of gunzipSync(file.subarray(at, at + n))
+      .toString()
+      .split('\x02'))
+      if (row)
+        all.push(
+          row
+            .split('\x01')[4]
+            .match(/^Name:(.*)$/m)[1]
+            .trim(),
+        )
     at += n
   }
   for (let at = 0; at < all.length; at += 1000)
     await new Promise((done, fail) => {
       const lands = { title: '', main: Array(60).fill('Island'), leaders: [] }
       const host = new Host(
-        { mode: 'sixty', seed: 7, seats: [{ name: 'Reader', kind: 'local', deck: { ...lands, main: all.slice(at, at + 1000) } }, { name: 'Computer', kind: 'bot', deck: lands }] },
+        {
+          mode: 'sixty',
+          seed: 7,
+          seats: [
+            { name: 'Reader', kind: 'local', deck: { ...lands, main: all.slice(at, at + 1000) } },
+            { name: 'Computer', kind: 'bot', deck: lands },
+          ],
+        },
         {
           crash: (e) => fail(Error(`cards ${at} to ${at + 1000}: ${e.message}`)),
           message(seat, m) {
@@ -156,7 +215,11 @@ function player() {
       tried.set(key, (tried.get(key) || 0) + 1)
       return tried.get(key) > 2 ? { type: 'cancel' } : { type: 'pay', auto: true }
     }
-    if (i.type === 'chooseAttackers') return { type: 'declareAttackers', assignments: i.attackers.filter((a) => a.validTargetIds.length).map((a) => ({ attackerId: a.attackerId, targetId: a.validTargetIds[0] })) }
+    if (i.type === 'chooseAttackers')
+      return {
+        type: 'declareAttackers',
+        assignments: i.attackers.filter((a) => a.validTargetIds.length).map((a) => ({ attackerId: a.attackerId, targetId: a.validTargetIds[0] })),
+      }
     if (i.type === 'chooseBoardTargets') return i.candidates.length ? { type: 'boardTargets', chosen: [i.candidates[0]] } : { type: 'cancel' }
     if (i.type === 'chooseBoolean') return { type: 'decision', value: true }
     return fallback(i)
@@ -169,7 +232,8 @@ const print = (state) => {
 /** Plays until `stop` questions were answered or the game ends. */
 function play(table, stop, answer = player()) {
   return new Promise((done, fail) => {
-    let last, n = 0
+    let last,
+      n = 0
     const host = new Host(table, {
       crash: (e) => fail(Error(e.message + '\n' + (e.stack || ''))),
       message(seat, m) {
@@ -184,17 +248,24 @@ function play(table, stop, answer = player()) {
   })
 }
 const games = Number(process.argv[2]) || 3
+const stress = process.argv.includes('--four')
+
 const pool = { commander: await readyMade('commander'), sixty: await readyMade('sixty') }
 for (let g = 0; g < games; g++) {
-  const mode = g % 3 === 2 ? 'sixty' : 'commander'
+  const mode = !stress && g % 3 === 2 ? 'sixty' : 'commander'
   const pick = async (at) => {
-    const deck = await openReady(pool[mode][(g * 7 + at) % pool[mode].length])
-    const { missing } = await findCards(names(deck))
-    return { ...deck, main: deck.main.map((n) => (missing.includes(n) ? 'Plains' : n)) }
+    for (let i = 0; i < pool[mode].length; i++) {
+      const deck = await openReady(pool[mode][(g * 7 + at + i) % pool[mode].length])
+      if (inspect(deck, mode, db).ok) return deck
+    }
+    throw Error('No compatible deck found')
   }
-  const seats = [{ name: 'Reader', kind: 'local', deck: await pick(1) }, { name: 'Computer', kind: 'bot', deck: await pick(4) }]
+  const seats = [{ name: 'Reader', kind: 'local', deck: await pick(1) }]
+  const level = process.argv.includes('--practice') ? 'practice' : process.argv.includes('--tactical') ? 'tactical' : 'forge'
+  for (let n = 1; n < (stress ? 4 : 2); n++)
+    seats.push({ name: 'Computer ' + n, kind: 'bot', deck: await pick(n * 4), level, style: ['', 'aggressive', 'control', 'ramp'][n] })
   const table = () => ({ mode, seed: 4100 + g, seats })
-  const one = await play(table(), 45)
+  const one = await play(table(), stress ? Number(process.env.TIDEHALL_STEPS) || 45 : 45)
   const mark = [print(one.state), one.prompt.promptId, one.prompt.input.type].join()
   const { journal } = one.host
   if (one.prompt.input.type !== 'gameOver') {
@@ -209,6 +280,6 @@ for (let g = 0; g < games; g++) {
   }
   const turn = one.state.gameView.turn
   one.host.close()
-  console.log(`PASS game ${g + 1}: ${seats[0].deck.title} against ${seats[1].deck.title}, turn ${turn}, resumed on the same table`)
+  console.log(`PASS ${seats.length} seats (${level}) game ${g + 1}: ${seats[0].deck.title} against ${seats[1].deck.title}, turn ${turn}, resumed on the same table`)
 }
 process.exit(0)

@@ -1,6 +1,6 @@
 // What the table screen talks to. A HostSession runs the engine here; a
 // GuestSession (net.js) passes everything to and from the host's device.
-import { Host, newSeed, dropSavedGame } from './host.js'
+import { Host, newSeed } from './host.js'
 import { key } from './cards.js'
 import { roughly } from './text.js'
 
@@ -80,7 +80,10 @@ export class HostSession {
   async undo(seat) {
     const wait = this.undoTime(seat)
     // With friends online, everyone has to agree first.
-    if (this.online && !(await this.room.agree(`${this.seats[seat].name} would like to take a move back.${wait > 8 ? ` That takes about ${roughly(wait)}.` : ''}`, seat))) {
+    if (
+      this.online &&
+      !(await this.room.agree(`${this.seats[seat].name} would like to take a move back.${wait > 8 ? ` That takes about ${roughly(wait)}.` : ''}`, seat))
+    ) {
       this.on.note('The table said no.')
       return 'no'
     }
@@ -93,7 +96,7 @@ export class HostSession {
   /** Leaves the saved game alone unless the player is finished with it. */
   leave(finished) {
     if (!finished && !this.host.done) this.host.save()
-    else dropSavedGame()
+    else this.host.save(true)
     this.host.close()
     this.room?.close()
   }

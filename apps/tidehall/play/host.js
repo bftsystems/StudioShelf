@@ -1,3 +1,5 @@
+import { pilot, coached } from './pilot.js'
+import { version } from './version.js'
 // Runs a game on this device for everyone at the table. The engine plays the
 // same game again from the same seed and the same answers, so keeping a list of
 // answers is enough to take a move back or pick a game up after a reload.
@@ -32,11 +34,19 @@ const ask = async (mode, fn) => {
     }
   })
 }
-export const savedGame = () => ask('readonly', (s) => s.get('current'))
-export const dropSavedGame = () => ask('readwrite', (s) => s.delete('current'))
+export const games = async () => ((await ask('readonly', (s) => s.getAll())) || []).filter((g) => g.v === 1 && g.table).sort((a, b) => b.at - a.at)
+export const savedGame = async () => (await games()).find((g) => !g.finished && g.journal?.length)
+export const dropSavedGame = (id = 'current') => ask('readwrite', (s) => s.delete(id))
 
 export const newSeed = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 2147483000)
-export const variants = { commander: { variant: 'Commander', life: 40 }, sixty: { variant: 'Constructed', life: 20 } }
+const constructed = { variant: 'Constructed', life: 20 }
+export const variants = {
+  standard: constructed,
+  modern: constructed,
+  pioneer: constructed,
+  commander: { variant: 'Commander', life: 40 },
+  sixty: { variant: 'Constructed', life: 20 },
+}
 
 export class Host {
   /**
@@ -45,8 +55,11 @@ export class Host {
    */
   constructor(table, hooks) {
     this.table = table
+    this.saveId = table.saveId || crypto.randomUUID()
     this.hooks = hooks
     this.journal = table.journal || []
+    this.bots = table.seats.map((s) => (coached(s) ? pilot(s) : null))
+    this.channels = table.seats.filter((s) => s.kind !== 'bot' || coached(s)).length
     this.people = table.seats.filter((s) => s.kind !== 'bot').length
     this.view = []
     this.pending = []
@@ -76,7 +89,7 @@ export class Host {
       seed: this.table.seed,
       players: this.table.seats.map((s) => ({
         name: s.name,
-        ai: s.kind === 'bot',
+        ai: s.kind === 'bot' && !coached(s),
         deck: [...s.deck.main, ...s.deck.leaders].map((name) => ({ name: front(name) })),
         commanderNames: variant === 'Commander' ? s.deck.leaders.map(front) : [],
       })),
@@ -85,7 +98,10 @@ export class Host {
   /** Makes this engine the one everybody at the table listens to. */
   #wire(engine) {
     this.engine = engine
-    const mine = (fn) => (...a) => this.engine === engine && !this.closed && fn(...a)
+    const mine =
+      (fn) =>
+      (...a) =>
+        this.engine === engine && !this.closed && fn(...a)
     engine.onLog = (level, text) => this.hooks.log?.(level, text)
     engine.onMessage = mine((seat, m, looks) => this.#hear(seat, m, looks))
     engine.onPulse = mine((looks) => (this.looks = looks))
@@ -114,7 +130,7 @@ export class Host {
     const engine = new Game({})
     this.#wire(engine)
     try {
-      await engine.start(this.#request(), this.people)
+      await engine.start(this.#request(), this.channels)
     } catch (e) {
       if (this.engine === engine) this.hooks.crash?.({ message: e.message, start: true })
     }
@@ -125,6 +141,7 @@ export class Host {
     this.looks = 0
     if (m.kind === 'state') {
       this.view[seat] = m.state
+      if (seat === 0) this.hooks.frame?.(m.state.gameView)
       if (!this.replay) this.#send(seat, m)
       return
     }
@@ -134,13 +151,18 @@ export class Host {
     this.out = 0
     const p = m.prompt
     const type = p.input.type
+    if (type === 'revealCards' && /^Removed from [^:]*: /i.test(p.input.presentation?.title || '')) {
+      this.engine.stop()
+      this.hooks.crash?.({ start: true, message: 'Deal cancelled. ' + p.input.presentation.title + '. Repair the deck before playing.' })
+      return
+    }
     if (type === 'gameOver') {
       if (this.replay) this.#caughtUp()
       this.done = true
       this.pending = []
       this.shadow?.stop()
       this.#send(seat, m)
-      dropSavedGame()
+      this.save(true)
       return
     }
     const r = this.replay
@@ -158,6 +180,11 @@ export class Host {
         return
       }
       // Everything matched so far; whatever is left no longer applies.
+      if (r.at !== r.list.length) {
+        this.engine.stop()
+        this.hooks.crash?.({ message: 'The replay diverged from the recorded game. Your save is unchanged.' })
+        return
+      }
       this.journal.length = r.at
       this.#caughtUp()
     }
@@ -168,10 +195,26 @@ export class Host {
   #caughtUp() {
     this.replay = null
     this.hooks.busy?.(null)
+    this.hooks.caughtUp?.()
     this.#saveSoon()
     this.view.forEach((state, seat) => state && this.#send(seat, { kind: 'state', state, jump: true }))
   }
   #send(seat, m) {
+    if (this.bots[seat]) {
+      if (m.kind === 'prompt' && !this.done && !this.hooks.readOnly) {
+        const engine = this.engine,
+          p = m.prompt
+        queueMicrotask(() => {
+          if (this.closed || engine !== this.engine || this.pending[seat] !== p) return
+          let answer
+          try {
+            answer = this.bots[seat](p.input, this.view[seat]?.gameView, 'player-' + seat)
+          } catch {}
+          if (!answer || !this.answer(seat, p.promptId, answer, true)) this.answer(seat, p.promptId, fallback(p.input), true)
+        })
+      }
+      return
+    }
     this.hooks.message?.(seat, m, this.kind(seat))
   }
   /** Sends a seat everything it needs to draw the table again. */
@@ -201,7 +244,10 @@ export class Host {
   /** Once starting over takes noticeably long, a second copy waits where a take-back would land. */
   #trail() {
     if (this.done || this.failed > 2 || !platform.roomy()) return
-    const points = this.table.seats.slice(0, this.people).map((_, seat) => this.undoPoint(seat)).filter((n) => n >= 0)
+    const points = this.table.seats
+      .slice(0, this.people)
+      .map((_, seat) => this.undoPoint(seat))
+      .filter((n) => n >= 0)
     if (!points.length) return
     const goal = Math.min(...points)
     if (this.shadow?.dead) {
@@ -210,7 +256,7 @@ export class Host {
     }
     if (!this.shadow) {
       if (!(this.cost[goal] > 5000)) return
-      this.shadow = new Shadow(this.#request(), this.people, () => this.journal)
+      this.shadow = new Shadow(this.#request(), this.channels, () => this.journal)
     }
     if (goal >= this.shadow.at) this.shadow.follow(goal)
   }
@@ -246,7 +292,7 @@ export class Host {
     this.pending = []
     this.engine?.stop()
     this.shadow?.stop()
-    dropSavedGame()
+    this.save(true)
     for (let seat = 0; seat < this.people; seat++) this.#send(seat, { kind: 'prompt', prompt: { promptId: -1, input: { type: 'gameOver', ...how } } })
   }
   /** Looks in every second: is the engine still talking to anybody? */
@@ -265,7 +311,7 @@ export class Host {
       const hit = silent > 2500 && people.every((p) => finalBlow(this.view[Number(p.id.slice(7))]?.gameView, p.id))
       if (busy || hit) {
         this.out = now
-        dropSavedGame()
+        this.save(true)
         for (let seat = 0; seat < this.people; seat++) this.#send(seat, { kind: 'out' })
         return
       }
@@ -328,7 +374,7 @@ export class Host {
       }, 400)
       const there = await shadow.reach(at)
       clearTimeout(slow)
-      if (this.closed) return shadow.stop(), false
+      if (this.closed) return (shadow.stop(), false)
       if (there) {
         this.#wire(shadow.engine)
         this.view = shadow.view
@@ -347,12 +393,15 @@ export class Host {
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.save(), 300)
   }
-  save() {
-    if (this.closed || this.done || this.out) return
+  save(finished = false) {
+    if (this.hooks.readOnly || this.closed || this.replay || (!finished && (this.done || this.out || !this.journal.length))) return
     const state = this.view.find(Boolean)?.gameView
     const { seats, mode, life, seed, code } = this.table
     return ask('readwrite', (s) =>
-      s.put({ v: 1, at: Date.now(), table: { seats, mode, life, seed, code }, journal: this.journal, turn: state?.turn || 0 }, 'current'),
+      s.put(
+        { v: 1, version, finished, at: Date.now(), table: { saveId: this.saveId, seats, mode, life, seed, code }, journal: this.journal, turn: state?.turn || 0 },
+        this.saveId,
+      ),
     )
   }
   close() {

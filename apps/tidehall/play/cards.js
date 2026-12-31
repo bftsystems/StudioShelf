@@ -5,7 +5,7 @@ import { fold, front } from './names.js'
 
 const API = 'https://api.scryfall.com'
 const GAP = 550 // Scryfall allows two of these requests a second.
-const FRESH = 14 * 864e5
+const FRESH = 1 * 864e5
 const memory = new Map() // key -> record
 const waiting = new Map() // key -> { id, done[] }
 const missing = new Set()
@@ -40,7 +40,7 @@ async function recall(keys) {
     for (const k of keys)
       s.get(k).onsuccess = (e) => {
         const rec = e.target.result
-        if (rec?.v === 2 && !memory.has(k)) memory.set(k, rec)
+        if (rec?.v === 3 && !memory.has(k)) memory.set(k, rec)
       }
     t.oncomplete = t.onerror = t.onabort = () => resolve()
   })
@@ -79,7 +79,7 @@ function shape(c) {
   const whole = picture(c.image_uris)
   if (whole) for (const f of faces) f.img ||= whole
   return {
-    v: 2,
+    v: 3,
     at: Date.now(),
     id: text(c.id, 40),
     oracle: text(c.oracle_id || c.card_faces?.[0]?.oracle_id, 40),
@@ -93,7 +93,13 @@ function shape(c) {
     value: Number(c.cmc) || 0,
     colors: (Array.isArray(c.color_identity) ? c.color_identity : []).join('').slice(0, 5),
     rarity: text(c.rarity, 12),
-    legal: { commander: text(c.legalities?.commander, 12), standard: text(c.legalities?.standard, 12), modern: text(c.legalities?.modern, 12), pioneer: text(c.legalities?.pioneer, 12) },
+    legal: {
+      commander: text(c.legalities?.commander, 12),
+      standard: text(c.legalities?.standard, 12),
+      modern: text(c.legalities?.modern, 12),
+      pioneer: text(c.legalities?.pioneer, 12),
+    },
+    usd: c.prices?.usd == null ? null : Number(c.prices.usd),
     changer: c.game_changer === true,
     page: /^https:\/\/scryfall\.com\//.test(c.scryfall_uri || '') ? c.scryfall_uri.split('?')[0] : '',
     two: faces.length > 1 && !whole,
@@ -166,8 +172,7 @@ async function drain() {
         for (const c of cards) {
           byId.set(c.id, c)
           byPrint.set(printKey(c.set, c.number), c)
-          for (const n of [c.name, ...c.faces.map((f) => f.name), ...c.faces.map((f) => f.flavor)])
-            if (n && !byName.has(nameKey(n))) byName.set(nameKey(n), c)
+          for (const n of [c.name, ...c.faces.map((f) => f.name), ...c.faces.map((f) => f.flavor)]) if (n && !byName.has(nameKey(n))) byName.set(nameKey(n), c)
         }
         const stored = []
         for (const [k] of batch) {
@@ -199,7 +204,7 @@ async function ensure(list) {
   const stale = (k) => !memory.has(k) || Date.now() - memory.get(k).at > FRESH
   const old = list.filter(([k]) => !missing.has(k) && stale(k))
   const blocking = old.filter(([k]) => !memory.has(k)).map(([k, id]) => queue(k, id))
-  for (const [k, id] of old) if (memory.has(k)) queue(k, id)
+  for (const [k, id] of old) if (memory.has(k)) blocking.push(queue(k, id))
   await Promise.all(blocking)
 }
 
@@ -244,17 +249,14 @@ export async function want(wants) {
   await ensure([...list])
   // A printing Scryfall does not know falls back to the card's name.
   const again = new Map()
-  for (const { name, set, number } of wants)
-    if (name && !find(name, set, number)) again.set(nameKey(name), idOf.name(name))
+  for (const { name, set, number } of wants) if (name && !find(name, set, number)) again.set(nameKey(name), idOf.name(name))
   if (again.size) await ensure([...again])
 }
 /** The best record on hand, or null. */
 export function find(name, set, number) {
   if (!name) return null
   const mine = artKey(name)
-  return (
-    (mine && memory.get(mine)) || (set && number && memory.get(printKey(set, number))) || memory.get(nameKey(name)) || null
-  )
+  return (mine && memory.get(mine)) || (set && number && memory.get(printKey(set, number))) || memory.get(nameKey(name)) || null
 }
 /** The token cards these cards can make. */
 export async function wantTokens(records) {

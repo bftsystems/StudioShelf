@@ -1,3 +1,5 @@
+import { workshop } from './studio.js'
+import { checkDeck, catalogue, inspect } from './compat.js'
 // Choosing a deck: ready-made decks shown by the card on the box, your own
 // decks, pasting a list, and a close look before you sit down with one.
 import { el, btn, iconBtn, icon, plural, symbols } from './text.js'
@@ -12,7 +14,11 @@ export function boxOf(deck, opts = {}) {
   const print = (n) => deck.prints?.[n]
   const list = [first, second].filter(Boolean)
   cards.want(list.map((name) => ({ name, set: print(name)?.[0], number: print(name)?.[1] })))
-  return el('div.deck-box' + (list.length > 1 ? '.pair' : ''), {}, list.map((n) => liveCard(n, deck, opts)))
+  return el(
+    'div.deck-box' + (list.length > 1 ? '.pair' : ''),
+    {},
+    list.map((n) => liveCard(n, deck, opts)),
+  )
 }
 // Rebuilds the drawn face once the card's type and text are known.
 function liveCard(name, deck) {
@@ -67,59 +73,140 @@ export function openLibrary(over, { mode, title = 'Choose a deck' }) {
     const tile = (label, note, load, open) => {
       const pic = el('div.pic')
       const n = el('button.tile', { type: 'button', onclick: open }, pic, el('b', {}, label), note && el('small', {}, note))
-      n.fill = async () => pic.replaceChildren(boxOf(await load()))
+      n.fill = async () => {
+        const d = await load()
+        pic.replaceChildren(boxOf(d))
+        try {
+          const rep = inspect(d, mode, await catalogue())
+          if (!rep.ok) n.append(el('small.warn', {}, 'Review before play'))
+        } catch {
+          /* The deck sheet will provide retry controls. */
+        }
+      }
       watch.observe(n)
       return n
     }
     const look = async (deck) => {
       const got = await deckSheet(over, deck, mode)
       if (got === 'changed') draw()
-      else if (got) done(got)
+      else if (got && got !== 'switch') done(got)
     }
     const draw = async () => {
-      tabs.replaceChildren(...[['ready', 'Ready to play'], ['mine', 'My decks']].map(([k, t]) => el('button' + (tab === k ? '.on' : ''), { type: 'button', 'aria-pressed': tab === k, onclick: () => ((tab = k), (limit = 36), draw()) }, t)))
+      tabs.replaceChildren(
+        ...[
+          ['ready', 'Browse decks'],
+          ['mine', 'My decks'],
+        ].map(([k, t]) => el('button' + (tab === k ? '.on' : ''), { type: 'button', 'aria-pressed': tab === k, onclick: () => ((tab = k), (limit = 36), draw()) }, t)),
+      )
       if (tab === 'mine') {
         const list = lib.myDecks().filter((d) => (mode === 'commander' ? d.leaders.length : !d.leaders.length) && (!q || fold(d.title + d.leaders.join()).includes(q)))
         grid.replaceChildren(
-          el('button.tile.add', { type: 'button', onclick: () => importDeck(over, mode).then((d) => d && look(d)) }, el('div.pic', {}, icon('plus', 34)), el('b', {}, 'Bring in a deck'), el('small', {}, 'Paste a list or a link')),
-          ...list.map((d) => tile(d.title, d.leaders.join(', ') || plural(lib.size(d), 'card'), async () => d, () => look(d))),
+          el(
+            'button.tile.add',
+            { type: 'button', onclick: () => importDeck(over, mode).then((d) => d && look(d)) },
+            el('div.pic', {}, icon('plus', 34)),
+            el('b', {}, 'Bring in a deck'),
+            el('small', {}, 'Paste a list or a link'),
+          ),
+          ...list.map((d) =>
+            tile(
+              d.title,
+              d.leaders.join(', ') || plural(lib.size(d), 'card'),
+              async () => d,
+              () => look(d),
+            ),
+          ),
         )
         return
       }
       const rows = (await lib.readyMade(mode)).filter((r) => !q || fold([r.name, r.chief, r.set, r.type, r.date].join(' ')).includes(q))
       grid.replaceChildren(
-        ...rows.slice(0, limit).map((r) => tile(r.name, r.chief ? `${r.chief.replace(/ · /g, ' and ')}, ${r.date.slice(0, 4)}` : `${r.type.replace(/ Deck$/, '')}, ${r.date.slice(0, 4)}`, () => lib.openReady(r), async () => look(await lib.openReady(r)))),
-        rows.length > limit ? el('div.more', {}, btn('Show more decks', () => ((limit += 60), draw()))) : '',
+        ...rows.slice(0, limit).map((r) =>
+          tile(
+            r.name,
+            r.chief ? `${r.chief.replace(/ · /g, ' and ')}, ${r.date.slice(0, 4)}` : `${r.type.replace(/ Deck$/, '')}, ${r.date.slice(0, 4)}`,
+            () => lib.openReady(r),
+            async () => look(await lib.openReady(r)),
+          ),
+        ),
+        rows.length > limit
+          ? el(
+              'div.more',
+              {},
+              btn('Show more decks', () => ((limit += 60), draw())),
+            )
+          : '',
         rows.length ? '' : el('p.nothing', {}, 'No deck by that name. Try a commander, or bring in your own list.'),
       )
     }
+    const build = async () => {
+      const d = await workshop(over, { title: 'New deck', main: [], leaders: [], side: [], planes: [], schemes: [], tokens: [], prints: {} }, mode)
+      if (d && d !== 'switch') look(d)
+    }
     const shut = over.dialog(
       'library',
-      el('div.library-in', {}, el('header', {}, el('h2', {}, title), iconBtn('close', 'Close', () => done(null))), el('div.finder', {}, tabs, search, btn('Bring in a deck', () => importDeck(over, mode).then((d) => d && look(d)), {}, 'plus')), grid),
+      el(
+        'div.library-in',
+        {},
+        el(
+          'header',
+          {},
+          el('h2', {}, title),
+          iconBtn('close', 'Close', () => done(null)),
+        ),
+        el(
+          'div.finder',
+          {},
+          tabs,
+          search,
+          btn('Build a deck', build),
+          btn('Rules coverage', () => coverage(over)),
+          btn('Bring in a deck', () => importDeck(over, mode).then((d) => d && look(d)), {}, 'plus'),
+        ),
+        grid,
+      ),
       { dismiss: () => done(null), label: title },
     )
     draw()
   })
 }
 
-const order = ['Commander', 'Creature', 'Planeswalker', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Battle', 'Land', 'Other']
+const order = ['Commander', 'Sideboard', 'Creature', 'Planeswalker', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Battle', 'Land', 'Other']
 /** A deck laid open: what is in it, what to know, and "Play this deck". */
 export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) {
   return new Promise((resolve) => {
     let mine = deck.id?.startsWith('mine-')
     const list = el('div.contents')
     const flags = el('div.flags')
-    const ok = btn(choose, () => done(deck), { kind: 'main' })
+    const ok = btn(
+      choose,
+      () => {
+        if (!ok.disabled) done(deck)
+      },
+      { kind: 'main', disabled: true },
+    )
     const tools = el('div.acts')
     const done = (v) => {
+      closed = true
+      clearTimeout(late)
       off()
       shut()
       resolve(v)
     }
     const draw = () => {
+      const cover = list.closest('.deckview-in')?.querySelector('.cover-side')
+      if (cover) {
+        cover.querySelector('h2').textContent = deck.title
+        cover.querySelector('p').textContent = plural(lib.size(deck), 'card')
+        if (cover.dataset.face !== lib.faceCard(deck)) {
+          cover.dataset.face = lib.faceCard(deck)
+          cover.firstChild.replaceWith(boxOf(deck))
+        }
+      }
       const by = new Map(order.map((o) => [o, new Map()]))
       const put = (group, n) => by.get(group).set(n, (by.get(group).get(n) || 0) + 1)
       for (const n of deck.leaders) put('Commander', n)
+      for (const n of deck.side || []) put('Sideboard', n)
       for (const n of deck.main) {
         const type = cards.faceOf(cards.find(n), n)?.type || ''
         put(order.slice(1).find((t) => (t === 'Land' ? /Land/.test(type) && !/Creature/.test(type) : type.includes(t))) || 'Other', n)
@@ -131,7 +218,11 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
             el(
               'section',
               {},
-              el('h4', {}, `${group === 'Other' ? 'Cards' : group === 'Sorcery' ? 'Sorceries' : group === 'Commander' ? (m.size > 1 ? 'Commanders' : 'Commander') : group + 's'}, ${[...m.values()].reduce((s, n) => s + n, 0)}`),
+              el(
+                'h4',
+                {},
+                `${group === 'Sideboard' ? 'Sideboard' : group === 'Other' ? 'Cards' : group === 'Sorcery' ? 'Sorceries' : group === 'Commander' ? (m.size > 1 ? 'Commanders' : 'Commander') : group + 's'}, ${[...m.values()].reduce((s, n) => s + n, 0)}`,
+              ),
               [...m]
                 .sort(([a], [b]) => (cards.find(a)?.value || 0) - (cards.find(b)?.value || 0) || a.localeCompare(b))
                 .map(([n, k]) =>
@@ -154,48 +245,90 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
     }
     const setLeader = () => {
       const legends = [...new Set(deck.main)].filter((n) => /Legendary.*(?:Creature|Planeswalker|Vehicle|Spacecraft)/.test(cards.faceOf(cards.find(n), n)?.type || ''))
-      return legends.length && over.pick({ title: 'Who leads this deck?', list: legends.map((n) => ({ ...named(n, cards.find(n)), id: n })), min: 1, max: 2, confirm: 'Make commander', cancel: 'Cancel', peek: false }).then((got) => {
-        if (!got) return
-        deck = { ...deck, main: deck.main.filter((n) => !got.includes(n)).concat(deck.leaders), leaders: got }
-        draw()
-        judge()
-      })
+      return (
+        legends.length &&
+        over
+          .pick({
+            title: 'Who leads this deck?',
+            list: legends.map((n) => ({ ...named(n, cards.find(n)), id: n })),
+            min: 1,
+            max: 2,
+            confirm: 'Make commander',
+            cancel: 'Cancel',
+            peek: false,
+          })
+          .then((got) => {
+            if (!got) return
+            deck = { ...deck, main: deck.main.filter((n) => !got.includes(n)).concat(deck.leaders), leaders: got }
+            draw()
+            judge()
+          })
+      )
     }
-    let round = 0
+    let round = 0,
+      closed = false
+    const build = async (issue) => {
+      const next = await workshop(over, deck, mode, issue, issue ? 'Repair' : 'Build')
+      if (!next) return
+      if (next === 'switch') return done('switch')
+      deck = next
+      mine = deck.id?.startsWith('mine-')
+      drawTools()
+      draw()
+      judge()
+      cards.want(lib.names(deck).map((name) => ({ name })))
+    }
     const judge = async () => {
-      const mine = ++round
-      const out = lib.notes(deck, mode)
-      let missing = []
+      const current = ++round
+      ok.disabled = true
+      flags.replaceChildren(el('p', {}, 'Checking your cards…'))
       try {
-        ;({ missing } = await lib.playable(deck, mode))
-      } catch {
-        /* the engine files are still on their way; dealing checks again */
+        const report = await checkDeck(deck, mode)
+        if (round !== current || closed) return
+        ok.disabled = !report.ok
+        const summary = el('strong.' + (report.ok ? 'good' : 'warn'), {}, report.ok ? 'No known incompatibilities' : 'Changes required before play')
+        const copy = btn('Copy report', async () => {
+          const lines = ['Tidehall · ' + report.version + ' · ' + mode, ...report.errors, ...report.issues.map((x) => x.zone + ' · ' + x.name + ' — ' + x.reason)]
+          try {
+            await navigator.clipboard.writeText(lines.join('\n'))
+            over.toast('Copied. Only affected cards and check results are included.')
+          } catch {
+            flags.append(el('textarea', { readOnly: true, value: lines.join('\n') }))
+          }
+        })
+        const repairs = report.issues.slice(0, 8).map((x) =>
+          el(
+            'div',
+            {},
+            el('p', {}, x.name + ' · ' + x.reason),
+            btn('Replace card', () => build(x), { 'aria-label': 'Replace ' + x.name }),
+          ),
+        )
+        flags.replaceChildren(
+          summary,
+          ...report.errors.map((t) => el('p', {}, t)),
+          ...repairs,
+          ...(report.issues.length > 8 ? [el('p', {}, report.issues.length - 8 + ' more to repair')] : []),
+          ...(!report.ok ? [btn('Choose another deck', () => done('switch')), btn('Check again', judge), copy] : []),
+        )
+        if (mode === 'commander') flags.append(btn('Choose commander', setLeader))
+        for (const t of lib.notes(deck, mode)) if (!/^No commander/.test(t)) flags.append(el('p', {}, t))
+      } catch (e) {
+        if (current === round) flags.replaceChildren(el('p', {}, 'Card checks unavailable. Reconnect before playing.'), btn('Try again', judge))
       }
-      if (mine !== round) return
-      flags.replaceChildren()
-      ok.disabled = !deck.main.length
-      if (mode === 'commander' && !deck.leaders.length) {
-        ok.disabled = true
-        flags.append(el('p', {}, 'Choose the commander for this deck.', btn('Choose', setLeader)))
-      }
-      if (lib.size(deck) < 20) {
-        ok.disabled = true
-        flags.append(el('p', {}, `${plural(lib.size(deck), 'card')} is too few to play with.`))
-      }
-      // A name nobody knows is a typo; a card the engine lacks is just new or odd.
-      const typo = cards.status.offline ? [] : missing.filter((n) => !cards.find(n))
-      missing = missing.filter((n) => !typo.includes(n))
-      if (typo.length) flags.append(el('p', {}, `No card is called ${typo.slice(0, 6).join(', ')}${typo.length > 6 ? ` and ${typo.length - 6} more` : ''}. Check the spelling, or a basic land takes its place.`))
-      const lead = deck.leaders.filter((l) => missing.includes(l) || typo.includes(l))
-      if (lead.length) {
-        ok.disabled = true
-        flags.append(el('p', {}, `The rules engine does not know ${lead.join(' and ')} yet, so this deck can only be used on the open table.`))
-      } else if (missing.length) flags.append(el('p', {}, `Not in the rules engine yet: ${missing.join(', ')}. ${missing.length > 1 ? 'They are' : 'It is'} swapped for ${missing.length > 1 ? 'basic lands' : 'a basic land'} when you play.`))
-      for (const t of out) if (!/No commander/.test(t)) flags.append(el('p', {}, t))
     }
     const drawTools = () =>
       tools.replaceChildren(
         ok,
+        btn('Deck builder', () => build()),
+        btn('Export list', () => {
+          const a = el('a', {
+            download: (deck.title.replace(/[^\w -]/g, '') || 'Tidehall') + '.txt',
+            href: URL.createObjectURL(new Blob([listText(deck)], { type: 'text/plain' })),
+          })
+          a.click()
+          setTimeout(() => URL.revokeObjectURL(a.href), 1500)
+        }),
         mine
           ? btn('Edit list', () => importDeck(over, mode, deck).then((d) => d && ((deck = d), draw(), judge())))
           : btn('Save to my decks', () => {
@@ -206,16 +339,27 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
             }),
         mine
           ? btn('Remove', () => {
+              if (!confirm('Remove this saved deck?')) return
               lib.removeDeck(deck.id)
               done('changed')
             })
           : '',
       )
-    const shut = over.dialog('deckview', el('div.deckview-in', {}, el('div.cover-side', {}, boxOf(deck), el('h2', {}, deck.title), el('p', {}, plural(lib.size(deck), 'card')), tools, flags), list, iconBtn('close', 'Close', () => done(null))), { dismiss: () => done(null), label: deck.title })
+    const shut = over.dialog(
+      'deckview',
+      el(
+        'div.deckview-in',
+        {},
+        el('div.cover-side', {}, boxOf(deck), el('h2', {}, deck.title), el('p', {}, plural(lib.size(deck), 'card')), tools, flags),
+        list,
+        iconBtn('close', 'Close', () => done(null)),
+      ),
+      { dismiss: () => done(null), label: deck.title },
+    )
     const off = cards.onCards(() => {
       draw()
       clearTimeout(late)
-      late = setTimeout(judge, 120)
+      if (mode === 'commander' && ok.disabled === false) late = setTimeout(judge, 180)
     })
     let late = 0
     drawTools()
@@ -225,13 +369,18 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
   })
 }
 
-const listText = (d) => {
+export const listText = (d) => {
   const lines = (names) => {
     const m = new Map()
     for (const n of names) m.set(n, (m.get(n) || 0) + 1)
     return [...m].map(([n, k]) => k + ' ' + n + (d.prints?.[n] ? ` (${d.prints[n][0].toUpperCase()}) ${d.prints[n][1]}` : ''))
   }
-  return [...(d.leaders.length ? ['Commander', ...lines(d.leaders), ''] : []), 'Deck', ...lines(d.main)].join('\n')
+  return [
+    ...(d.leaders.length ? ['Commander', ...lines(d.leaders), ''] : []),
+    'Deck',
+    ...lines(d.main),
+    ...['side', 'planes', 'schemes', 'tokens'].flatMap((k) => (d[k]?.length ? ['', k === 'side' ? 'Sideboard' : k, ...lines(d[k])] : [])),
+  ].join('\n')
 }
 /** Paste a list, open a file, or try a Moxfield link. */
 export function importDeck(over, mode, deck = null) {
@@ -239,7 +388,13 @@ export function importDeck(over, mode, deck = null) {
     const say = el('p.note', { role: 'status' })
     const link = el('input', { type: 'url', placeholder: 'https://moxfield.com/decks/…', 'aria-label': 'Moxfield link', value: deck?.url || '' })
     const title = el('input', { type: 'text', maxLength: 75, placeholder: 'My deck', 'aria-label': 'Deck name', value: deck?.title || '' })
-    const area = el('textarea', { rows: 10, spellcheck: false, 'aria-label': 'Deck list', placeholder: mode === 'commander' ? 'Commander\n1 Hakbal of the Surging Soul\n\nDeck\n1 Sol Ring\n12 Island' : 'Deck\n4 Lightning Bolt\n20 Mountain', value: deck ? listText(deck) : '' })
+    const area = el('textarea', {
+      rows: 10,
+      spellcheck: false,
+      'aria-label': 'Deck list',
+      placeholder: mode === 'commander' ? 'Commander\n1 Hakbal of the Surging Soul\n\nDeck\n1 Sol Ring\n12 Island' : 'Deck\n4 Lightning Bolt\n20 Mountain',
+      value: deck ? listText(deck) : '',
+    })
     const file = el('input', {
       type: 'file',
       hidden: true,
@@ -264,25 +419,93 @@ export function importDeck(over, mode, deck = null) {
       async () => {
         say.textContent = ''
         try {
+          if (/^(https?:\/\/)?(www\.)?moxfield\.com\/decks\/[^\s]+$/i.test(area.value.trim())) {
+            link.value = area.value.trim()
+            area.value = ''
+          }
           if (!area.value.trim() && link.value.trim()) {
             say.textContent = 'Asking Moxfield…'
             const d = await lib.importLink(link.value)
+            if (title.value.trim()) d.title = title.value.trim()
             return finish(lib.tidy(d))
           }
           const d = lib.parseList(area.value, title.value.trim())
           if (link.value.trim()) d.url = link.value.trim()
           finish(lib.tidy(d))
         } catch (e) {
-          say.textContent = /Moxfield|browser could not/i.test(e.message) ? 'Moxfield does not let other sites read decks directly. Export the deck on Moxfield, copy the list and paste it above.' : e.message
+          say.textContent = e.message
         }
       },
       { kind: 'main' },
     )
     const shut = over.dialog(
       'chooser',
-      el('div.choose-in', {}, el('div.form', {}, el('h2', {}, deck ? 'Edit deck' : 'Bring in a deck'), el('p', {}, 'Paste a list from Moxfield, Archidekt, MTG Arena or anywhere else: one card per line, with how many.'), el('label', {}, 'Name', title), el('label', {}, 'Cards', area), el('div.row', {}, btn('Open a file', () => file.click()), file), el('label', {}, 'Or a Moxfield link', link), say, el('div.acts', {}, btn('Cancel', () => done(null)), go))),
+      el(
+        'div.choose-in',
+        {},
+        el(
+          'div.form',
+          {},
+          el('h2', {}, deck ? 'Edit deck' : 'Bring in a deck'),
+          el('p', {}, 'Paste a Moxfield URL, a JSON export or a list with one card and its quantity per line. Include Commander and Sideboard headings where needed.'),
+          el('label', {}, 'Name', title),
+          el('label', {}, 'Cards', area),
+          el(
+            'div.row',
+            {},
+            btn('Open a file', () => file.click()),
+            file,
+          ),
+          el('label', {}, 'Or a Moxfield link', link),
+          say,
+          el(
+            'div.acts',
+            {},
+            btn('Cancel', () => done(null)),
+            go,
+          ),
+        ),
+      ),
       { dismiss: () => done(null), label: 'Bring in a deck' },
     )
     area.focus()
   })
+}
+
+async function coverage(over) {
+  const field = el('input', { placeholder: 'Filter by name or mechanic', 'aria-label': 'Search coverage' })
+  const rows = el('div.checklist')
+  const shut = over.dialog(
+    'workbench',
+    el(
+      'div.bench.simple',
+      {},
+      el(
+        'header',
+        {},
+        el('h2', {}, 'Rules coverage'),
+        iconBtn('close', 'Close', () => shut()),
+      ),
+      field,
+      rows,
+    ),
+    { label: 'Rules coverage', dismiss: () => shut() },
+  )
+  try {
+    const db = await catalogue()
+    const show = () => {
+      const q = fold(field.value)
+      const list = [...db.values()].filter(
+        (r) => r.reason && (r.approx || r.reason !== 'No script in this rules release' || q) && fold(r.name + ' ' + r.reason).includes(q),
+      )
+      rows.replaceChildren(
+        el('p', {}, 'Known exceptions · ' + list.length + '. Approximate and missing rules block play. Search to include other unrecognized names.'),
+        ...list.slice(0, 300).map((r) => el('p', {}, r.name + ' — ' + r.reason)),
+      )
+    }
+    field.oninput = show
+    show()
+  } catch {
+    rows.textContent = 'Could not load the rules files.'
+  }
 }

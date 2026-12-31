@@ -4,7 +4,7 @@
 //    Pages cannot send the two headers itself.
 // 2. Keeps the rules engine and the card pictures, so they load once.
 // 3. Keeps the page itself, so a game against the computer works offline.
-const SHELL = 'tidehall-shell-1'
+const SHELL = 'tidehall-shell-2'
 const ENGINE = 'tidehall-engine-1'
 const CARDS = 'tidehall-cards-1'
 const MAX_CARDS = 700

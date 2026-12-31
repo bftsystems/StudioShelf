@@ -122,7 +122,16 @@ export class Table {
       places.forEach(({ card, ...at }, i) => {
         // Attackers step toward the player they are attacking.
         const forward = card.isAttacking || this.marks.attackers?.has(card.id) ? cw * 0.2 * (lay.field[p.id].up ? 1 : -1) : 0
-        want.set(card.id, { ...at, y: at.y + forward, z: 10 + at.z + i, card, zone: 'battlefield', owner: p.id, hide: hidden.has(p.id), down: card.isFaceDown && !card.identity?.name })
+        want.set(card.id, {
+          ...at,
+          y: at.y + forward,
+          z: 10 + at.z + i,
+          card,
+          zone: 'battlefield',
+          owner: p.id,
+          hide: hidden.has(p.id),
+          down: card.isFaceDown && !card.identity?.name,
+        })
       })
       const slots = lay.slots[p.id]
       for (const zone of ['graveyard', 'exile', 'command']) {
@@ -131,11 +140,35 @@ export class Table {
         const show = zone === 'command' ? list.slice(0, 2) : list.slice(-2)
         show.forEach((card, i) => {
           const nudge = zone === 'command' ? i * s.w * 0.34 : 0
-          want.set(card.id, { x: s.x + nudge, y: s.y + nudge * 0.2, w: s.w, r: 0, z: 5 + i, card, zone, owner: p.id, small: s.small, down: card.visibility === 'hidden' || (card.isFaceDown && !card.identity?.name), hide: hidden.has(p.id) })
+          want.set(card.id, {
+            x: s.x + nudge,
+            y: s.y + nudge * 0.2,
+            w: s.w,
+            r: 0,
+            z: 5 + i,
+            card,
+            zone,
+            owner: p.id,
+            small: s.small,
+            down: card.visibility === 'hidden' || (card.isFaceDown && !card.identity?.name),
+            hide: hidden.has(p.id),
+          })
         })
       }
       const top = zoneOf(view, p.id, 'library')?.cards[0]
-      if (top) want.set(top.id, { x: slots.library.x, y: slots.library.y, w: slots.library.w, r: 0, z: 6, card: top, zone: 'library', owner: p.id, small: slots.library.small, hide: hidden.has(p.id) })
+      if (top)
+        want.set(top.id, {
+          x: slots.library.x,
+          y: slots.library.y,
+          w: slots.library.w,
+          r: 0,
+          z: 6,
+          card: top,
+          zone: 'library',
+          owner: p.id,
+          small: slots.library.small,
+          hide: hidden.has(p.id),
+        })
     }
     // My hand, in the order I arranged it.
     const hand = zoneOf(view, me, 'hand')?.cards || []
@@ -154,7 +187,15 @@ export class Table {
       const key = spell && !want.has(item.sourceId) ? item.sourceId : 'stack:' + item.id
       const known = source?.card || this.views.get(item.sourceId)?.card
       const card = known && known.identity?.name === item.identity.name ? known : { id: item.sourceId, identity: item.identity, types: [], text: item.text, color: '' }
-      want.set(key, { ...spots[i], z: 400 + i, card: { ...card, tapped: false, counters: {}, damage: 0, isAttacking: false }, zone: 'stack', owner: item.controllerId, ability: spell && !/^stack:/.test(key) ? null : { text: item.text }, item })
+      want.set(key, {
+        ...spots[i],
+        z: 400 + i,
+        card: { ...card, tapped: false, counters: {}, damage: 0, isAttacking: false },
+        zone: 'stack',
+        owner: item.controllerId,
+        ability: spell && !/^stack:/.test(key) ? null : { text: item.text },
+        item,
+      })
     })
     this.root.classList.toggle('stacked', view.stack.length > 0)
     this.#place(want)
@@ -237,10 +278,13 @@ export class Table {
           v.node.offsetWidth
           v.node.classList.remove('still')
           if (p.zone === 'hand') v.node.style.transitionDelay = drawn++ * 70 + 'ms'
-          setTimeout(() => {
-            v.node.style.transitionDelay = ''
-            v.node.classList.remove('flip')
-          }, 620 + drawn * 70)
+          setTimeout(
+            () => {
+              v.node.style.transitionDelay = ''
+              v.node.classList.remove('flip')
+            },
+            620 + drawn * 70,
+          )
           if (flip && !p.down) {
             v.sig = ''
             requestAnimationFrame(() => v.node.classList.remove('down'))
@@ -251,7 +295,15 @@ export class Table {
         }
       }
       const flipping = v.node.classList.contains('flip') && v.node.classList.contains('down')
-      paint(v, p.card, { prints: this.prints[p.card.ownerId || p.owner], down: p.down, ability: p.ability, mine, turnPlayer: turn === this.me, small: p.small, zone: p.zone })
+      paint(v, p.card, {
+        prints: this.prints[p.card.ownerId || p.owner],
+        down: p.down,
+        ability: p.ability,
+        mine,
+        turnPlayer: turn === this.me,
+        small: p.small,
+        zone: p.zone,
+      })
       if (flipping && !p.down) v.node.classList.add('down')
       this.#set(v, p)
       v.place = p
@@ -398,7 +450,11 @@ export class Table {
     this.phase.replaceChildren(
       el('span.whose', {}, who?.id === this.me ? 'Your turn' : whose(who?.name) + ' turn'),
       el('span.turn-no', {}, 'Turn ' + view.turn),
-      el('ol', {}, steps.map(([name, list]) => el('li' + (list.includes(view.step) ? '.now' : ''), {}, name))),
+      el(
+        'ol',
+        {},
+        steps.map(([name, list]) => el('li' + (list.includes(view.step) ? '.now' : ''), {}, name)),
+      ),
     )
   }
   #pileLabels() {
@@ -427,7 +483,9 @@ export class Table {
               'aria-label': `${p.id === this.me ? 'Your' : whose(p.name)} ${zoneNames[zone].toLowerCase()}, ${n} card${n === 1 ? '' : 's'}`,
               title: zoneNames[zone],
             },
-            zone === 'library' && n ? el('i.deck') : !n && icon({ graveyard: 'grave', exile: 'exile', command: 'crown', library: 'library' }[zone], Math.min(26, w * 0.5)),
+            zone === 'library' && n
+              ? el('i.deck')
+              : !n && icon({ graveyard: 'grave', exile: 'exile', command: 'crown', library: 'library' }[zone], Math.min(26, w * 0.5)),
           ),
         )
         if (zone !== 'command' && n) counts.push(el('span.count' + (s.small ? '.small' : ''), { style: `left:${s.x + w / 2}px;top:${s.y + h / 2}px` }, String(n)))
@@ -514,8 +572,7 @@ export class Table {
     const parts = []
     for (const { from, to, kind } of this.resting ? [] : lines) {
       const player = /^player-\d$/.test(to)
-      // With one opponent there is only one place an attack can go.
-      if (kind === 'attack' && player && this.others.length === 1) continue
+      // Keep the attack path visible even in a two-player match.
       const a = this.#end(from),
         b = kind === 'attack' && player ? this.#front(from, to) : this.#end(to)
       if (!a || !b || from === to) continue

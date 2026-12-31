@@ -1,0 +1,449 @@
+import { el, btn, read, save, symbols, iconBtn } from './text.js'
+import { named, still } from './over.js'
+import * as cards from './cards.js'
+import * as lib from './decklib.js'
+import { catalogue, inspect, checkDeck, options, replaceCard, zones, allNames, strict } from './compat.js'
+
+const labels = { main: 'Main deck', side: 'Sideboard', leaders: 'Commander' }
+const choices = (label, list, fn, current = '') =>
+  el(
+    'select',
+    { 'aria-label': label, onchange: (e) => fn(e.target.value) },
+    list.map((x) => {
+      const [v, t] = Array.isArray(x) ? x : [x, x]
+      return el('option', { value: v, selected: v === current }, t)
+    }),
+  )
+const counts = (a) => a.reduce((m, n) => m.set(n, (m.get(n) || 0) + 1), new Map())
+const price = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n)
+const key = cards.key
+export function sample(main, random = Math.random) {
+  const a = main.slice()
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a.slice(0, 7)
+}
+
+export async function workshop(over, original, mode, first = null, tab = 'Build') {
+  let db
+  try {
+    db = await catalogue()
+  } catch {
+    over.toast('Could not load the card index. Reconnect and try again.')
+    return
+  }
+  return new Promise((resolve) => {
+    let d = structuredClone(original),
+      issue = first,
+      section = 'main',
+      history = [],
+      filter = {},
+      limit = 15,
+      seq = 0,
+      alive = true
+    const owned = read('th3:collection', {}),
+      body = el('div.bench-body'),
+      note = el('p.bench-note', { role: 'status' }),
+      tabs = el('div.bench-tabs'),
+      foot = el('div.bench-foot'),
+      heading = el('h2')
+    const finish = (v) => {
+      alive = false
+      shut()
+      resolve(v)
+    }
+    const cancel = () => {
+      if (!history.length || confirm('Discard unsaved deck changes?')) finish(null)
+    }
+    const shut = over.dialog('workbench', el('div.bench', {}, el('header', {}, heading, iconBtn('close', 'Close deck builder', cancel)), tabs, body, note, foot), {
+      label: 'Deck builder',
+      dismiss: cancel,
+    })
+    const inspectCard = (n) => over.inspect(named(n), { canChangeArt: true })
+    const change = (next) => {
+      history.push(d)
+      d = next
+      issue = null
+      if (tab !== 'Build') {
+        filter = {}
+        limit = 15
+      }
+      if (tab === 'Repair') issue = inspect(d, mode, db).issues[0] || null
+      draw()
+    }
+    const adjust = (zone, n, num) => {
+      const arr = d[zone].slice()
+      if (num < 0) {
+        if (!arr.includes(n)) return
+        arr.splice(arr.indexOf(n), 1)
+      } else {
+        if (allNames(d).length >= 500) return over.toast('Up to 500 cards per deck.')
+        arr.push(n)
+      }
+      change({ ...d, [zone]: arr })
+    }
+    const setOwned = (k, num) => {
+      if (num) owned[k] = num
+      else delete owned[k]
+      if (!save('th3:collection', owned)) over.toast('Could not save collection. Check browser storage.')
+    }
+    function row(n, count, zone) {
+      const r = db.get(key(n))
+      return el(
+        'div.bench-row',
+        {},
+        btn(n, () => inspectCard(n)),
+        el('small', {}, symbols(r?.cost || '')),
+        btn('−', () => adjust(zone, n, -1), { 'aria-label': 'Remove ' + n }),
+        el('b', {}, count),
+        btn('+', () => adjust(zone, n, 1), { 'aria-label': 'Add ' + n }),
+      )
+    }
+    const notice = (rep) => {
+      const bad = el('div.checklist')
+      if (rep.ok) bad.append(el('p.good', {}, 'No known incompatibilities · ' + allNames(d).length + ' cards checked'))
+      else {
+        bad.append(...rep.errors.map((e) => el('p.warn', {}, e)))
+        for (const a of rep.issues)
+          bad.append(
+            btn(a.name + ' · ' + a.reason, () => {
+              tab = 'Repair'
+              issue = a
+              filter = {}
+              draw()
+            }),
+          )
+      }
+      return bad
+    }
+    function renderList() {
+      const name = el('input', {
+        'aria-label': 'Deck title',
+        value: d.title,
+        maxLength: 75,
+        onchange: (e) => {
+          const title = e.target.value.trim()
+          if (title && title !== d.title) {
+            history.push(d)
+            d = { ...d, title }
+            heading.textContent = title
+          }
+        },
+      })
+      return el(
+        'div.bench-list',
+        {},
+        name,
+        notice(inspect(d, mode, db)),
+        zones.map((z) =>
+          z === 'leaders' && mode !== 'commander' && !d.leaders.length
+            ? null
+            : el(
+                'section',
+                {},
+                el('h3', {}, labels[z] + ' · ' + d[z].length),
+                [...counts(d[z])].map(([n, c]) => row(n, c, z)),
+              ),
+        ),
+      )
+    }
+    function browser(repair, collect = false) {
+      const grid = el('div.results'),
+        line = el('p.bench-line', { role: 'status' })
+      const input = el('input', {
+        type: 'search',
+        'aria-label': 'Search cards',
+        placeholder: 'Name, subtype or keyword',
+        value: filter.q || '',
+        oninput: (e) => update('q', e.target.value),
+      })
+      let timer,
+        round = 0,
+        live = null
+      function update(k, v) {
+        live = null
+        round++
+        filter[k] = v
+        limit = 15
+        clearTimeout(timer)
+        timer = setTimeout(search, 180)
+      }
+      const select = (k, title, names) => choices(title, [['', title], ...names], (v) => update(k, v), filter[k])
+      const fields = el(
+        'div.bench-filters',
+        {},
+        input,
+        !collect &&
+          !repair &&
+          choices(
+            'Add to',
+            Object.entries(labels).filter(([z]) => z !== 'leaders' || mode === 'commander'),
+            (v) => {
+              section = v
+              search()
+            },
+            section,
+          ),
+        select('type', 'Any type', ['Creature', 'Instant', 'Sorcery', 'Land', 'Artifact', 'Enchantment', 'Planeswalker', 'Battle']),
+        select('color', 'Any color', [
+          ['W', 'White'],
+          ['U', 'Blue'],
+          ['B', 'Black'],
+          ['R', 'Red'],
+          ['G', 'Green'],
+          ['C', 'Colorless'],
+        ]),
+        select('mv', 'Mana value', ['0', '1', '2', '3', '4', '5', '6', ['7', '7+']]),
+        select('rarity', 'Rarity', ['common', 'uncommon', 'rare', 'mythic']),
+        el('label', {}, el('input', { type: 'checkbox', checked: !!filter.owned, onchange: (e) => update('owned', e.target.checked) }), ' Owned'),
+        btn('Search Scryfall', async () => {
+          if (!input.value.trim()) {
+            line.textContent = 'Type a name or a Scryfall query first.'
+            input.focus()
+            return
+          }
+          clearTimeout(timer)
+          const id = ++round
+          line.textContent = 'Looking up your query…'
+          try {
+            const hits = await cards.searchCards(input.value.trim())
+            if (id !== round) return
+            live = new Set(hits.map((c) => key(c.name)))
+            search()
+          } catch {
+            if (id === round) line.textContent = 'Live search unavailable. Local filters still work.'
+          }
+        }),
+        btn('Reset', () => {
+          filter = {}
+          limit = 15
+          draw()
+        }),
+      )
+      const top = el('div.bench-browser', {}, fields, line, grid)
+      async function search() {
+        if (!alive || !top.isConnected) return
+        const my = ++round
+        const suggested = repair && !Object.values(filter).some(Boolean)
+        let rows = options(
+          db,
+          collect ? { main: [], leaders: [], side: [] } : d,
+          collect ? 'sixty' : mode,
+          repair ? issue : null,
+          live ? { ...filter, q: '' } : filter,
+          owned,
+        )
+        if (live) rows = rows.filter((r) => live.has(r.k))
+        if (!collect && !repair && section === 'leaders') rows = rows.filter((r) => r.leader)
+
+        const cap = suggested ? 5 : limit
+        line.textContent = suggested ? 'Closest matches by role, cost and colors' : 'Searching…'
+        let shown = rows.slice(0, cap)
+        if (strict(mode) && !collect) {
+          shown = []
+          for (let at = 0; at < rows.length && at < 150 && shown.length < cap; at += 25) {
+            const batch = rows.slice(at, at + 25)
+            await cards.want(batch.map((r) => ({ name: r.name })))
+            if (!top.isConnected || my !== round) return
+            shown.push(...batch.filter((r) => cards.find(r.name)?.legal?.[mode] === 'legal'))
+            if (cards.status.offline) break
+          }
+          shown = shown.slice(0, cap)
+        }
+        if (!top.isConnected || my !== round) return
+        const paint = () => {
+          line.textContent = !shown.length
+            ? 'No matches. Broaden the filters or check your connection.'
+            : suggested
+              ? 'Recommended replacements · ' + shown.length + ' matches'
+              : shown.length + ' shown · search to narrow results'
+          grid.replaceChildren(
+            ...shown.map((r) => {
+              const rec = cards.find(r.name)
+              const face = rec || { name: r.name, colors: r.id, faces: [{ name: r.name, type: r.type + (r.sub ? ' — ' + r.sub : ''), cost: r.cost, text: r.keywords }] }
+              const tile = el(
+                'button.bench-card',
+                { type: 'button', onclick: () => inspectCard(r.name), 'aria-label': 'Inspect ' + r.name },
+                still(named(r.name, face)),
+                el('strong', {}, r.name),
+                el('small', {}, r.type, r.cost ? ' · ' : '', symbols(r.cost) || '', rec?.usd != null ? ' · ' + price(rec.usd) : ''),
+              )
+              const num = el('input', {
+                type: 'number',
+                min: 0,
+                max: 9999,
+                value: owned[r.k] || 0,
+                'aria-label': 'Owned ' + r.name,
+                onchange: (e) => {
+                  const n = Math.max(0, Math.min(9999, Math.trunc(+e.target.value || 0)))
+                  e.target.value = n
+                  setOwned(r.k, n)
+                },
+              })
+              return el(
+                'section',
+                {},
+                tile,
+                collect
+                  ? el('label', {}, 'Owned ', num)
+                  : btn(repair ? 'Replace' : '+ Add', () => (repair ? change(replaceCard(d, issue, r.name)) : adjust(section, r.name, 1)), {
+                      kind: repair ? 'main' : 'quiet',
+                      'aria-label': (repair ? 'Replace with ' : 'Add card ') + r.name,
+                    }),
+              )
+            }),
+          )
+          if (!suggested && rows.length > limit && (!strict(mode) || limit < 150))
+            grid.append(
+              btn('Show more', () => {
+                limit += 15
+                search()
+              }),
+            )
+        }
+        paint()
+        if (shown.some((r) => !cards.find(r.name))) {
+          await cards.want(shown.map((r) => ({ name: r.name })))
+          if (top.isConnected && my === round && !grid.contains(document.activeElement)) paint()
+        }
+      }
+      queueMicrotask(search)
+      return top
+    }
+    function stats() {
+      const mana = Array(8).fill(0),
+        colors = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 }
+      for (const n of d.main) {
+        const r = db.get(key(n))
+        if (!r) continue
+        if (!r.type.includes('Land')) mana[Math.min(7, Math.floor(r.mv))]++
+        for (const c of r.id || 'C') colors[c]++
+      }
+      const chart = (title, a) =>
+        el(
+          'section.chart',
+          {},
+          el('h3', {}, title),
+          Object.entries(a).map(([label, n]) =>
+            el('div', {}, el('b', {}, label === '7' ? '7+' : label), el('progress', { max: Math.max(1, ...Object.values(a)), value: n }), el('span', {}, n)),
+          ),
+        )
+      const quote = el('p', {}, 'Looking up USD prices…')
+      const requests = allNames(d).map((name) => ({ name, set: d.prints?.[name]?.[0], number: d.prints?.[name]?.[1] }))
+      cards.want(requests).then(() => {
+        const prices = requests.map((x) => cards.find(x.name, x.set, x.number)?.usd).filter(Number.isFinite)
+        quote.textContent = prices.length
+          ? 'Estimated ' +
+            price(prices.reduce((a, b) => a + b, 0)) +
+            ' USD · ' +
+            prices.length +
+            ' of ' +
+            requests.length +
+            ' priced, including sideboard. Missing prices excluded.'
+          : 'Prices unavailable. Reconnect to Scryfall and try again.'
+      })
+      return el(
+        'div',
+        {},
+        el('div.charts', {}, chart('Mana curve · spells', mana), chart('Color identity · main deck', colors)),
+        quote,
+        el('p', {}, 'Multicolor cards count for each color. C means colorless. Prices use available nonfoil printings.'),
+      )
+    }
+    function hand() {
+      const box = el('div.results.hand-sample'),
+        msg = el('p')
+      const deal = () => {
+        const list = sample(d.main)
+        msg.textContent = list.filter((n) => db.get(key(n))?.type.includes('Land')).length + ' lands · ' + list.length + ' cards'
+        box.replaceChildren(...list.map((n) => el('button.bench-card', { type: 'button', onclick: () => inspectCard(n) }, still(named(n)), n)))
+        cards.want(list.map((name) => ({ name })))
+      }
+      deal()
+      return el('div', {}, el('div.row', {}, btn('Draw again', deal, { kind: 'main' }), msg), box)
+    }
+    function draw() {
+      const id = ++seq
+      heading.textContent = d.title
+      tabs.replaceChildren(
+        ...['Build', 'Repair', 'Analysis', 'Opening hand', 'Collection', 'Versions'].map((t) =>
+          btn(
+            t,
+            () => {
+              tab = t
+              filter = {}
+              limit = 15
+              draw()
+            },
+            { 'aria-pressed': String(tab === t) },
+          ),
+        ),
+      )
+      if (tab === 'Build') body.replaceChildren(el('div.bench-split', {}, renderList(), browser(false)))
+      if (tab === 'Repair') {
+        const report = inspect(d, mode, db)
+        issue = issue || report.issues[0]
+        body.replaceChildren(
+          issue
+            ? el(
+                'div',
+                {},
+                el('h3', {}, 'Replace ' + issue.name),
+                el('p', {}, labels[issue.zone] + ' · ' + issue.reason + '. Search below to choose your own.'),
+                browser(true),
+              )
+            : notice(report),
+        )
+        if (!issue && strict(mode))
+          checkDeck(d, mode).then((rep) => {
+            if (seq === id && alive) body.replaceChildren(notice(rep))
+          })
+      }
+      if (tab === 'Analysis') body.replaceChildren(stats())
+      if (tab === 'Opening hand') body.replaceChildren(hand())
+      if (tab === 'Collection') body.replaceChildren(el('p', {}, 'Enter the quantity you own. Counts stay in this browser.'), browser(false, true))
+      if (tab === 'Versions') {
+        const old = read('th3:versions:' + d.id, [])
+        body.replaceChildren(
+          el('p', {}, 'Saving changes keeps the previous 12 versions. Restore a draft here, then save to keep it.'),
+          ...old.map((v) =>
+            btn(new Date(v.at).toLocaleString() + ' · ' + v.d.title + ' · ' + v.d.main.length + ' main', () => {
+              tab = 'Build'
+              change(lib.tidy({ ...v.d, id: d.id }))
+            }),
+          ),
+        )
+      }
+      note.textContent = d.main.length + ' main · ' + d.leaders.length + ' commanders · ' + d.side.length + ' sideboard'
+      const commit = async (persist) => {
+        if (!d.main.length) return over.toast('Add cards first.')
+        try {
+          const next = lib.tidy(d)
+          if (persist) finish(lib.saveDeck(next))
+          else finish(next)
+        } catch (e) {
+          over.toast(e.message)
+        }
+      }
+      foot.replaceChildren(
+        btn('Cancel', cancel),
+        btn(
+          'Undo',
+          () => {
+            d = history.pop()
+            issue = null
+            draw()
+          },
+          { disabled: !history.length },
+        ),
+        btn('Choose another deck', () => finish('switch')),
+        btn(d.id?.startsWith('mine-') ? 'Save changes' : 'Save to my decks', () => commit(true)),
+        btn('Use changes', () => commit(false), { kind: 'main' }),
+      )
+      body.scrollTop = 0
+    }
+    draw()
+  })
+}

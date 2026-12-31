@@ -1,10 +1,13 @@
+import { checkDeck, reasonFor, strict } from './compat.js'
+import { historyDialog, watch } from './viewer.js'
+import { version } from './version.js'
 // The first page: pick who you play with, pick decks, sit down.
 import { $, el, btn, iconBtn, icon, read, save, plural, whose } from './text.js'
 import { Over } from './over.js'
 import { openLibrary, deckSheet, boxOf } from './library.js'
 import * as lib from './decklib.js'
 import { prepare, blocker, files } from './engine.js'
-import { savedGame, dropSavedGame } from './host.js'
+import { savedGame } from './host.js'
 import { HostSession } from './session.js'
 import { GameScreen } from './game.js'
 import { RoomHost, Guest, validCode, tidyCode, inviteLink } from './net.js'
@@ -15,11 +18,13 @@ const over = new Over($('#over'))
 const old = read('th:name')
 const state = {
   name: read('th2:name') || (old && old !== 'Player' ? old : ''),
-  mode: read('th2:mode', 'commander') === 'sixty' ? 'sixty' : 'commander',
+  mode: Object.hasOwn(lib.modes, read('th2:mode')) ? read('th2:mode') : 'commander',
+  style: read('th3:style', 'balanced'),
+  level: read('th3:level', 'forge'),
   with: read('th2:with', 'computer'),
-  decks: { commander: null, sixty: null },
-  foes: { commander: [null], sixty: [null] },
-  locals: { commander: [{ name: '', deck: null }], sixty: [{ name: '', deck: null }] },
+  decks: {},
+  foes: Object.fromEntries(Object.keys(lib.modes).map((m) => [m, [null]])),
+  locals: Object.fromEntries(Object.keys(lib.modes).map((m) => [m, [{ name: '', deck: null }]])),
   code: '',
 }
 let room = null // hosting
@@ -31,7 +36,7 @@ let resume = null
 
 const name = () => state.name || (room || state.with === 'friends' ? 'Host' : state.with === 'here' ? 'Player 1' : 'You')
 const mine = () => state.decks[state.mode]
-const seatsMax = () => (state.mode === 'sixty' ? 2 : 4)
+const seatsMax = () => (state.mode === 'commander' ? 4 : 2)
 
 // ---- can this browser do it? ---------------------------------------------------
 /** The rules engine needs a page that is sealed off from others. The service
@@ -63,18 +68,34 @@ async function seal() {
 const excuse = () => {
   const why = blocker()
   if (!why) return ''
-  return why === 'old' ? 'This browser is too old to run the rules. Chrome 119, Firefox 120, Safari 18.2 or anything newer can. You can still join a friend’s table here.' : 'This window cannot run the rules, which can happen in private browsing. Try a normal window. You can still join a friend’s table here.'
+  return why === 'old'
+    ? 'This browser is too old to run the rules. Chrome 119, Firefox 120, Safari 18.2 or anything newer can. You can still join a friend’s table here.'
+    : 'This window cannot run the rules, which can happen in private browsing. Try a normal window. You can still join a friend’s table here.'
 }
 
 // ---- drawing ---------------------------------------------------------------------
-const nameField = (value, set, label) => el('input.seat-name', { type: 'text', value, maxLength: 22, placeholder: label, 'aria-label': label, autocomplete: 'off', onchange: (e) => set(e.target.value.trim()) })
+const nameField = (value, set, label) =>
+  el('input.seat-name', { type: 'text', value, maxLength: 22, placeholder: label, 'aria-label': label, autocomplete: 'off', onchange: (e) => set(e.target.value.trim()) })
 
 function seat({ who, deck, box, note, buttons = [], cls = '' }) {
-  return el('section.seat' + (cls ? '.' + cls : ''), {}, box || (deck ? boxOf(deck) : el('div.deck-box.shut', {}, el('div.sleeve'))), el('div.seat-words', {}, typeof who === 'string' ? el('b', {}, who) : who, el('p', {}, deck?.title || note || ''), deck && note ? el('small', {}, note) : null, el('div.seat-acts', {}, buttons)))
+  return el(
+    'section.seat' + (cls ? '.' + cls : ''),
+    {},
+    box || (deck ? boxOf(deck) : el('div.deck-box.shut', {}, el('div.sleeve'))),
+    el(
+      'div.seat-words',
+      {},
+      typeof who === 'string' ? el('b', {}, who) : who,
+      el('p', {}, deck?.title || note || ''),
+      deck && note ? el('small', {}, note) : null,
+      el('div.seat-acts', {}, buttons),
+    ),
+  )
 }
 const small = (label, fn) => el('button.link', { type: 'button', onclick: fn }, label)
 
 async function changeDeck(current, keep) {
+  if (guest && keep === useMine) guest.unready()
   const deck = await openLibrary(over, { mode: state.mode })
   if (!deck) return
   keep(deck)
@@ -87,7 +108,7 @@ const useMine = (deck) => {
     room.seats.find((s) => s.kind === 'host').deck = deck
     room.update()
   }
-  if (guest) sendDeck()
+  if (guest) guest.unready()
 }
 const setName = (v) => {
   state.name = v
@@ -100,11 +121,47 @@ const setName = (v) => {
 }
 
 function mySeat(extra = '') {
-  return seat({ who: nameField(state.name, setName, 'Your name'), deck: mine(), note: extra, buttons: [small('Change deck', () => changeDeck(mine(), useMine)), mine() && small('Look inside', async () => {
-    const got = await deckSheet(over, mine(), state.mode, { choose: 'Done' })
-    if (got && got !== 'changed') useMine(got)
-    draw()
-  })], cls: 'mine' })
+  const own = seat({
+    who: nameField(state.name, setName, 'Your name'),
+    deck: mine(),
+    note: extra,
+    buttons: [
+      small('Change deck', () => changeDeck(mine(), useMine)),
+      mine() &&
+        small('Look inside', async () => {
+          if (guest) guest.unready()
+          const got = await deckSheet(over, mine(), state.mode, { choose: 'Done' })
+          if (got === 'switch') return changeDeck(mine(), useMine)
+          if (got && got !== 'changed') useMine(got)
+          draw()
+        }),
+    ],
+    cls: 'mine',
+  })
+  const deck = mine(),
+    mode = state.mode
+  if (deck) {
+    const message = el('small.check-message', { role: 'status' }, 'Checking cards…')
+    own.querySelector('.seat-words p').after(message)
+    const lock = (text) => {
+      if (!own.isConnected) return
+      message.textContent = text
+      const action = app.querySelector('button.deal,button.confirm-ready')
+      if (action) action.disabled = true
+      message.append(
+        ' ',
+        small('Review deck', () => review(deck, useMine)),
+      )
+    }
+    checkDeck(deck, mode)
+      .then((rep) => {
+        if (!rep.ok) return lock('Change required')
+        message.textContent = 'Cards checked'
+        message.classList.add('good')
+      })
+      .catch(() => lock('Check unavailable'))
+  }
+  return own
 }
 
 function computerSeats() {
@@ -114,16 +171,60 @@ function computerSeats() {
       who: foes.length > 1 ? 'Computer ' + (i + 1) : 'Computer',
       deck,
       note: deck ? '' : 'A surprise deck',
-      buttons: [small('Choose its deck', () => changeDeck(deck, (d) => (foes[i] = d))), deck && small('Surprise me', () => ((foes[i] = null), draw())), foes.length > 1 && small('Remove', () => (foes.splice(i, 1), draw()))],
+      buttons: [
+        small('Choose its deck', () => changeDeck(deck, (d) => (foes[i] = d))),
+        deck && small('Surprise me', () => ((foes[i] = null), draw())),
+        foes.length > 1 && small('Remove', () => (foes.splice(i, 1), draw())),
+      ],
     }),
   )
 }
-const addSeat = (label, fn) => el('button.seat.empty', { type: 'button', onclick: fn }, el('div.deck-box.shut', {}, el('div.sleeve', {}, icon('plus', 30))), el('span', {}, label))
+const addSeat = (label, fn) =>
+  el('button.seat.empty', { type: 'button', onclick: fn }, el('div.deck-box.shut', {}, el('div.sleeve', {}, icon('plus', 30))), el('span', {}, label))
 
+function training() {
+  const pick = (label, k, values) =>
+    el(
+      'label',
+      {},
+      label,
+      el(
+        'select',
+        {
+          'aria-label': label,
+          onchange: (e) => {
+            state[k] = e.target.value
+            save('th3:' + k, state[k])
+          },
+        },
+        values.map(([v, t]) => el('option', { value: v, selected: state[k] === v }, t)),
+      ),
+    )
+  return el(
+    'div.options-line',
+    {},
+    pick('Difficulty', 'level', [
+      ['practice', 'Practice'],
+      ['tactical', 'Tactical'],
+      ['forge', 'Forge AI'],
+    ]),
+    pick('Strategy', 'style', [
+      ['balanced', 'Balanced'],
+      ['aggressive', 'Aggressive'],
+      ['control', 'Control'],
+      ['ramp', 'Big mana'],
+    ]),
+  )
+}
 function draw() {
   if (game) return
   const { mode } = state
-  const choose = (list, current, set, label) => el('div.segments', { role: 'group', 'aria-label': label }, list.map(([k, t, i]) => el('button' + (current === k ? '.on' : ''), { type: 'button', 'aria-pressed': current === k, onclick: () => set(k) }, i && icon(i, 19), t)))
+  const choose = (list, current, set, label) =>
+    el(
+      'div.segments',
+      { role: 'group', 'aria-label': label },
+      list.map(([k, t, i]) => el('button' + (current === k ? '.on' : ''), { type: 'button', 'aria-pressed': current === k, onclick: () => set(k) }, i && icon(i, 19), t)),
+    )
   const setMode = (m) => {
     if (room || guest) return
     state.mode = m
@@ -150,7 +251,14 @@ function draw() {
       side = el(
         'div.join',
         {},
-        el('section', {}, el('h3', {}, 'Open a table'), el('p', {}, `Get a link to send to ${mode === 'sixty' ? 'a friend' : 'up to three friends'}. They open it and sit down.`), btn('Open a table', openRoom, { kind: 'main', disabled: !!no }), no && el('p.warn', {}, no)),
+        el(
+          'section',
+          {},
+          el('h3', {}, 'Open a table'),
+          el('p', {}, `Get a link to send to ${mode !== 'commander' ? 'a friend' : 'up to three friends'}. They open it and sit down.`),
+          btn('Open a table', openRoom, { kind: 'main', disabled: !!no }),
+          no && el('p.warn', {}, no),
+        ),
         el(
           'form',
           {
@@ -161,13 +269,41 @@ function draw() {
           },
           el('h3', {}, 'Join a friend'),
           el('p', {}, 'Type the code from their screen, or just open their link.'),
-          el('div.row', {}, el('input', { name: 'code', type: 'text', maxLength: 9, placeholder: 'ABC234', 'aria-label': 'Table code', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, value: state.code }), btn('Join', null, { type: 'submit' })),
+          el(
+            'div.row',
+            {},
+            el('input', {
+              name: 'code',
+              type: 'text',
+              maxLength: 9,
+              placeholder: 'ABC234',
+              'aria-label': 'Table code',
+              autocapitalize: 'characters',
+              autocomplete: 'off',
+              spellcheck: false,
+              value: state.code,
+            }),
+            btn('Join', null, { type: 'submit' }),
+          ),
         ),
       )
     }
   } else if (state.with === 'here') {
     const people = state.locals[mode]
-    seats = [mySeat(), ...people.map((p, i) => seat({ who: nameField(p.name, (v) => (p.name = v), 'Player ' + (i + 2)), deck: p.deck, note: p.deck ? '' : 'No deck yet', buttons: [small(p.deck ? 'Change deck' : 'Choose a deck', () => changeDeck(p.deck, (d) => (p.deck = d))), people.length > 1 && small('Remove', () => (people.splice(i, 1), draw()))] }))]
+    seats = [
+      mySeat(),
+      ...people.map((p, i) =>
+        seat({
+          who: nameField(p.name, (v) => (p.name = v), 'Player ' + (i + 2)),
+          deck: p.deck,
+          note: p.deck ? '' : 'No deck yet',
+          buttons: [
+            small(p.deck ? 'Change deck' : 'Choose a deck', () => changeDeck(p.deck, (d) => (p.deck = d))),
+            people.length > 1 && small('Remove', () => (people.splice(i, 1), draw())),
+          ],
+        }),
+      ),
+    ]
     if (people.length + 1 < max) seats.push(addSeat('Add a player', () => (people.push({ name: '', deck: null }), draw())))
     action = dealButton(!no && people.every((p) => p.deck))
     side = el('p.aside', {}, no || 'One screen, passed around. Your hand is covered while someone else has the device.')
@@ -182,31 +318,114 @@ function draw() {
       'header.top',
       {},
       el('a.brand', { href: location.pathname }, el('img', { src: 'compass.svg', alt: '', width: 34, height: 34 }), 'Tidehall'),
-      el('nav', {}, btn('Decks', () => openLibrary(over, { mode: state.mode, title: 'Decks' }).then((d) => d && (useMine(d), draw())), {}, 'library'), btn('How to play', help, {}, 'book')),
+      el(
+        'nav',
+        {},
+        btn('Decks', () => (guest?.unready(), openLibrary(over, { mode: state.mode, title: 'Decks' }).then((d) => d && (useMine(d), draw()))), {}, 'library'),
+        btn('How to play', help, {}, 'book'),
+      ),
     ),
     el(
       'main',
       {},
-      el('div.scene-top' + (room || guest ? '.low' : ''), {}, el('h1', {}, room || guest ? 'The table is set' : 'Sit down and play'), el('p', {}, room || guest ? '' : 'Real Magic cards and the full rules, right here. Nothing to install.')),
+      el(
+        'div.scene-top' + (room || guest ? '.low' : ''),
+        {},
+        el('h1', {}, room || guest ? 'The table is set' : 'Sit down and play'),
+        el('p', {}, room || guest ? '' : 'Play in your browser. Pick a deck and we’ll check the cards before you deal.'),
+      ),
       resume && !room && !guest
-        ? el('section.resume', {}, el('p', {}, el('b', {}, resume.turn > 0 ? `Turn ${resume.turn}` : 'A game'), ` with ${resume.table.seats.filter((s, i) => i).map((s) => s.name).join(', ')} is waiting for you.`), el('div.row', {}, btn('Put it away', async () => (await dropSavedGame(), (resume = null), draw())), btn('Carry on', carryOn, { kind: 'main', disabled: !!no })))
+        ? el(
+            'section.resume',
+            {},
+            el(
+              'p',
+              {},
+              el('b', {}, resume.turn > 0 ? `Turn ${resume.turn}` : 'A game'),
+              ` with ${resume.table.seats
+                .filter((s, i) => i)
+                .map((s) => s.name)
+                .join(', ')} is waiting for you.`,
+            ),
+            el(
+              'div.row',
+              {},
+              btn('Dismiss', () => ((resume = null), draw())),
+              btn('Carry on', carryOn, { kind: 'main', disabled: !!no }),
+            ),
+          )
         : null,
       el(
         'section.setup',
         {},
-        room || guest ? null : el('div.picks', {}, choose([['computer', 'The computer', 'computer'], ['friends', 'Friends online', 'people'], ['here', 'This device', 'phone']], state.with, setWith, 'Who you play with'), choose([['commander', 'Commander'], ['sixty', '60 cards']], mode, setMode, 'Kind of game')),
+        room || guest
+          ? null
+          : el(
+              'div.picks',
+              {},
+              choose(
+                [
+                  ['computer', 'The computer', 'computer'],
+                  ['friends', 'Friends online', 'people'],
+                  ['here', 'This device', 'phone'],
+                ],
+                state.with,
+                setWith,
+                'Who you play with',
+              ),
+              el(
+                'select.format',
+                { 'aria-label': 'Kind of game', onchange: (e) => setMode(e.target.value) },
+                Object.entries(lib.modes).map(([k, m]) => el('option', { value: k, selected: mode === k }, m.name)),
+              ),
+            ),
         side && (state.with === 'friends' || guest) ? side : null,
         el('div.seats', { data: { n: seats.length } }, seats),
         side && !(state.with === 'friends' || guest) ? side : null,
+        !guest && (state.with === 'computer' || room?.seats.some((s) => s.kind === 'bot')) && training(),
         action,
+        !room &&
+          !guest &&
+          el(
+            'div.deskbar',
+            {},
+            btn('Saved games & replays', () =>
+              historyDialog(
+                over,
+                async (g) => {
+                  resume = g
+                  await carryOn()
+                },
+                async () => {
+                  resume = await savedGame()
+                  draw()
+                },
+              ),
+            ),
+          ),
       ),
     ),
     el(
       'footer',
       {},
       el('p', {}, el('a', { href: 'open.html' }, 'The open table'), ' has no rules: move any cards you like. It also has Beacon Run, a small game of its own.'),
-      el('p', {}, 'Tidehall is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.'),
-      el('p', {}, 'Card pictures and text come from ', el('a', { href: 'https://scryfall.com', rel: 'noopener' }, 'Scryfall'), '. The rules are played by ', el('a', { href: 'https://github.com/Card-Forge/forge', rel: 'noopener' }, 'Forge'), '. ', el('a', { href: 'NOTICE.txt' }, 'Credits and licenses'), '. ', el('a', { href: '../../' }, 'Studio Shelf')),
+      el(
+        'p',
+        {},
+        'Tidehall is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.',
+      ),
+      el(
+        'p',
+        {},
+        'Card pictures and text come from ',
+        el('a', { href: 'https://scryfall.com', rel: 'noopener' }, 'Scryfall'),
+        '. The rules are played by ',
+        el('a', { href: 'https://github.com/Card-Forge/forge', rel: 'noopener' }, 'Forge'),
+        '. ',
+        el('a', { href: 'NOTICE.txt' }, 'Credits and licenses'),
+        '. ',
+        el('a', { href: '../../' }, 'Studio Shelf'),
+      ),
     ),
   )
 }
@@ -230,6 +449,7 @@ const roomHooks = {
   asked: () => settle?.(),
 }
 function openRoom() {
+  if (!mine()) return over.toast('Please wait for the deck to load.')
   room = new RoomHost({ name: name(), mode: state.mode, deck: mine() }, roomHooks)
   draw()
 }
@@ -240,26 +460,75 @@ function hostView() {
       : seat({
           who: s.name,
           deck: s.deck,
-          note: s.kind === 'bot' ? '' : !s.here ? 'Lost the connection' : s.deck ? 'Ready' : 'Choosing a deck…',
-          buttons: [s.kind === 'bot' && small('Choose its deck', () => changeDeck(s.deck, (d) => ((s.deck = d), room.update()))), small('Remove', () => room.remove(s.id))],
+          note: s.kind === 'bot' ? '' : !s.here ? 'Lost the connection' : s.problem ? 'Needs a different deck' : s.deck ? 'Ready' : 'Choosing a deck…',
+          buttons: [
+            s.kind === 'bot' && small('Choose its deck', () => changeDeck(s.deck, (d) => ((s.deck = d), room.update()))),
+            small('Remove', () => room.remove(s.id)),
+          ],
         }),
   )
-  if (room.seats.length < room.max) seats.push(addSeat('Add a computer player', async () => room.addBot('Computer', await lib.surprise(state.mode, room.seats.map((s) => s.deck?.title)))))
+  if (room.seats.length < room.max)
+    seats.push(
+      addSeat('Add a computer player', async () =>
+        room.addBot(
+          'Computer',
+          await lib.surprise(
+            state.mode,
+            room.seats.map((s) => s.deck?.title),
+            state.style,
+          ),
+        ),
+      ),
+    )
   const link = inviteLink(room.code)
   const side =
     room.state === 'failed'
-      ? el('div.join', {}, el('section', {}, el('h3', {}, 'The table is not online'), el('p', {}, room.reason), el('div.row', {}, btn('Close it', closeRoom), btn('Try again', () => room.retry(), { kind: 'main' }))))
+      ? el(
+          'div.join',
+          {},
+          el(
+            'section',
+            {},
+            el('h3', {}, 'The table is not online'),
+            el('p', {}, room.reason),
+            el(
+              'div.row',
+              {},
+              btn('Close it', closeRoom),
+              btn('Try again', () => room.retry(), { kind: 'main' }),
+            ),
+          ),
+        )
       : el(
           'div.join.open',
           {},
-          el('section', {}, el('p', {}, room.state === 'open' ? 'Send this link to your friends, or tell them the code.' : 'Opening your table…'), el('output.code', {}, room.code), el('div.row', {}, btn('Copy link', async () => {
-            try {
-              await navigator.clipboard.writeText(link)
-              over.toast('Link copied.')
-            } catch {
-              prompt('Copy this link', link)
-            }
-          }, {}, 'link'), navigator.share && btn('Share', () => navigator.share({ title: 'Tidehall', text: `Join my table in Tidehall. Code ${room.code}`, url: link }).catch(() => {}), {}, 'share'), btn('Close the table', closeRoom)), el('small', {}, 'Keep this page open while you play. Your browser runs the game for everyone.')),
+          el(
+            'section',
+            {},
+            el('p', {}, room.state === 'open' ? 'Send this link to your friends, or tell them the code.' : 'Opening your table…'),
+            el('output.code', {}, room.code),
+            el(
+              'div.row',
+              {},
+              btn(
+                'Copy link',
+                async () => {
+                  try {
+                    await navigator.clipboard.writeText(link)
+                    over.toast('Link copied.')
+                  } catch {
+                    prompt('Copy this link', link)
+                  }
+                },
+                {},
+                'link',
+              ),
+              navigator.share &&
+                btn('Share', () => navigator.share({ title: 'Tidehall', text: `Join my table in Tidehall. Code ${room.code}`, url: link }).catch(() => {}), {}, 'share'),
+              btn('Close the table', closeRoom),
+            ),
+            el('small', {}, 'Keep this page open while you play. Your browser runs the game for everyone.'),
+          ),
         )
   return { seats, side, action: room.state === 'failed' ? null : dealButton(room.ready) }
 }
@@ -276,11 +545,11 @@ function visit(code) {
   guest = new Guest(code, state.name || 'Friend', {
     lobby: (m) => {
       const first = !lobby
-      const mode = m.mode === 'sixty' ? 'sixty' : 'commander'
+      const mode = Object.hasOwn(lib.modes, m.mode) ? m.mode : 'commander'
       lobby = { you: m.you, seats: (Array.isArray(m.seats) ? m.seats : []).slice(0, 4) }
       if (state.mode !== mode || first) {
         state.mode = mode
-        ensureDeck().then(sendDeck)
+        ensureDeck()
       }
       draw()
     },
@@ -311,14 +580,24 @@ function endVisit(text) {
   draw()
   if (text) over.toast(text, 7000)
 }
+async function review(deck, apply) {
+  const got = await deckSheet(over, deck, state.mode)
+  if (got === 'switch') return changeDeck(deck, apply)
+  if (got && got !== 'changed') apply(got)
+  draw()
+}
 async function sendDeck() {
   if (!guest || !mine()) return
+  const who = guest,
+    deck = mine()
   try {
-    const { deck, missing, blocked } = await lib.playable(mine(), state.mode)
-    if (blocked) return over.toast(`The rules engine does not know ${blocked.join(' and ')} yet. Choose another deck.`, 6000)
-    guest?.setDeck(deck, missing)
+    const report = await checkDeck(deck, state.mode)
+    if (guest !== who || deck !== mine() || guest.preparing !== request) return
+    if (!report.ok) return review(deck, useMine)
+    guest.setDeck(deck)
+    draw()
   } catch {
-    guest?.setDeck(mine())
+    over.toast('Could not verify this deck. Reconnect and check again.')
   }
 }
 function guestView() {
@@ -326,11 +605,44 @@ function guestView() {
     ? lobby.seats.map((s) =>
         s.id === lobby.you
           ? mySeat()
-          : seat({ who: String(s.name || 'Player').slice(0, 26), deck: s.size ? { title: String(s.title || 'A deck').slice(0, 80), leaders: (Array.isArray(s.leaders) ? s.leaders : []).map((l) => String(l).slice(0, 200)), main: [] } : null, note: s.size ? '' : 'Choosing a deck…', box: s.size && !s.leaders?.length ? el('div.deck-box.shut', {}, el('div.sleeve')) : null }),
+          : seat({
+              who: String(s.name || 'Player').slice(0, 26),
+              deck: s.size
+                ? { title: String(s.title || 'A deck').slice(0, 80), leaders: (Array.isArray(s.leaders) ? s.leaders : []).map((l) => String(l).slice(0, 200)), main: [] }
+                : null,
+              note: s.size ? '' : 'Choosing a deck…',
+              box: s.size && !s.leaders?.length ? el('div.deck-box.shut', {}, el('div.sleeve')) : null,
+            }),
       )
     : [mySeat()]
   const host = lobby?.seats[0]?.name
-  return { seats, side: el('div.join', {}, el('section', {}, el('p', {}, lobby ? `You are at ${whose(String(host).slice(0, 26))} table. Pick your deck. ${String(host).slice(0, 26)} deals when everyone is ready.` : `Looking for table ${guest.code}…`), el('div.row', {}, btn('Leave', () => (guest.close(true), endVisit('')))))), action: null }
+  const ready = guest.deck != null
+  const confirm = btn(ready ? 'Not ready' : 'Ready', () => (ready ? (guest.unready(), draw()) : sendDeck()), { kind: 'main', disabled: !mine() })
+  if (!ready) confirm.classList.add('confirm-ready')
+  return {
+    seats,
+    side: el(
+      'div.join',
+      {},
+      el(
+        'section',
+        {},
+        el(
+          'p',
+          {},
+          lobby
+            ? `You are at ${whose(String(host).slice(0, 26))} table. Pick your deck. ${String(host).slice(0, 26)} deals when everyone is ready.`
+            : `Looking for table ${guest.code}…`,
+        ),
+        el(
+          'div.row',
+          {},
+          btn('Leave', () => (guest.close(true), endVisit(''))),
+        ),
+      ),
+    ),
+    action: lobby && el('div.go', {}, confirm),
+  }
 }
 /** Someone wants a take-back. The question goes away by itself when it is settled. */
 let settle = null
@@ -344,16 +656,43 @@ function askTable(text) {
       resolve(yes)
     }
     const close = (settle = () => end(false))
-    const shut = (game?.over || over).dialog('chooser', el('div.choose-in', {}, el('div', {}, el('h2', {}, 'A question for the table'), el('p', {}, text), el('div.acts', {}, btn('No', () => end(false)), btn('That’s fine', () => end(true), { kind: 'main' })))), { label: 'A question for the table' })
+    const shut = (game?.over || over).dialog(
+      'chooser',
+      el(
+        'div.choose-in',
+        {},
+        el(
+          'div',
+          {},
+          el('h2', {}, 'A question for the table'),
+          el('p', {}, text),
+          el(
+            'div.acts',
+            {},
+            btn('No', () => end(false)),
+            btn('That’s fine', () => end(true), { kind: 'main' }),
+          ),
+        ),
+      ),
+      { label: 'A question for the table' },
+    )
   })
 }
 
 // ---- playing ---------------------------------------------------------------------------
 async function deal() {
-  if (dealing) return
+  if (dealing || game || guest) return
   const no = excuse()
   if (no) return over.toast(no, 7000)
+  if (room && !room.ready) return
   dealing = true
+  const initialRoom = room
+  const revision = room?.rev
+  const initialMode = state.mode,
+    initialDeck = mine(),
+    initialWith = state.with
+  const changed = () =>
+    room !== initialRoom || room?.rev !== revision || initialMode !== state.mode || initialDeck !== mine() || initialWith !== state.with || guest || (room && !room.ready)
   dealButton.now?.relabel()
   dealButton.now && (dealButton.now.disabled = true)
   try {
@@ -364,27 +703,49 @@ async function deal() {
     share = 1
     dealButton.now?.relabel()
     const { mode } = state
+    if (changed()) throw Error('The seats changed. Check the table and deal again.')
     let seats
     if (room) seats = room.tableSeats()
-    else if (state.with === 'here') seats = [{ name: name(), kind: 'local', deck: mine() }, ...state.locals[mode].map((p, i) => ({ name: p.name || 'Player ' + (i + 2), kind: 'local', deck: p.deck }))]
+    else if (state.with === 'here')
+      seats = [{ name: name(), kind: 'local', deck: mine() }, ...state.locals[mode].map((p, i) => ({ name: p.name || 'Player ' + (i + 2), kind: 'local', deck: p.deck }))]
     else {
       const used = [mine().title]
       const foes = []
       for (const d of state.foes[mode]) {
-        const deck = d || (await lib.surprise(mode, used))
+        const deck = d || (await lib.surprise(mode, used, state.style))
         used.push(deck.title)
         foes.push({ name: deck.title, kind: 'bot', deck })
       }
       seats = [{ name: name(), kind: 'local', deck: mine() }, ...foes]
     }
-    for (const s of seats) {
-      const { deck, blocked } = await lib.playable(s.deck, mode)
-      if (blocked) throw Error(`The rules engine does not know ${blocked.join(' and ')} yet. Choose another deck for ${s.name}.`)
-      s.deck = deck
-      if (s.kind === 'bot') s.name = deck.title.slice(0, 22)
+    for (const [i, s] of seats.entries()) {
+      if (!s.deck) throw Error('Everyone must choose a deck first.')
+      const report = await checkDeck(s.deck, mode)
+      if (changed()) throw Error('The table changed. Please check seats and deal again.')
+      if (!report.ok) {
+        if (s.kind === 'remote') {
+          const r = room.seats.find((r) => r.id === s.id)
+          r.deck = null
+          room.wires.get(s.id)?.send({ t: 'rejected', why: reasonFor(report) })
+          room.update()
+          throw Error(s.name + ' must repair their deck first.')
+        }
+        return review(s.deck, (d) => {
+          if (!i) useMine(d)
+          else if (room) {
+            room.seats[i].deck = d
+            room.update()
+          } else if (s.kind === 'bot') state.foes[mode][i - 1] = d
+          else state.locals[mode][i - 1].deck = d
+        })
+      }
+      if (s.kind === 'bot') {
+        s.name = s.deck.title.slice(0, 22)
+        s.level = state.level
+        s.style = state.style
+      }
     }
     resume = null
-    await dropSavedGame()
     start({ mode, seats, code: room?.code })
   } catch (e) {
     console.error(e)
@@ -404,7 +765,19 @@ function start(table) {
       return draw()
     }
     leaveGame(true)
-    start({ mode: table.mode, seats: table.seats.map((s) => ({ ...s })) })
+    Promise.all(table.seats.map((s) => checkDeck(s.deck, table.mode)))
+      .then((reps) => {
+        if (reps.some((r) => !r.ok)) {
+          over.toast('Deck eligibility has changed. Check all decks again.')
+          draw()
+          return
+        }
+        if (!game && !guest && !room) start({ mode: table.mode, seats: table.seats.map((s) => ({ ...s })) })
+      })
+      .catch(() => {
+        draw()
+        over.toast('Deck verification unavailable. Please try again.')
+      })
   })
 }
 function play(session, onAgain) {
@@ -415,7 +788,6 @@ function play(session, onAgain) {
   $('#table').replaceChildren(root)
   game = new GameScreen(root, session, {
     onLeave: (finished) => {
-      const wasRoom = room
       session.leave(finished || !session.resumable)
       room = null
       if (guest) {
@@ -423,7 +795,7 @@ function play(session, onAgain) {
         clearAddress()
       }
       leaveGame()
-      if (wasRoom || !finished) savedGame().then((g) => ((resume = g?.journal?.length ? g : null), draw()))
+      savedGame().then((g) => ((resume = g?.journal?.length ? g : null), draw()))
       draw()
     },
     onAgain,
@@ -443,14 +815,27 @@ function leaveGame(finished) {
 }
 async function carryOn() {
   const saved = resume
-  if (!saved) return
+  if (!saved || dealing || game || guest || room) return
   dealing = true
   try {
     await prepare()
     const { table, journal } = saved
+    if (saved.version && saved.version !== version) throw Error('This save needs the engine version it was played with.')
+    table.saveId ||= 'current'
+    for (const seat of table.seats) {
+      const rep = await checkDeck(seat.deck, table.mode)
+      if (!rep.ok) throw Error('Cannot resume with incompatible cards. ' + reasonFor(rep))
+    }
     if (table.code && table.seats.some((s) => s.kind === 'remote')) {
       state.mode = table.mode
-      const seats = table.seats.map((s) => ({ id: s.id || (s.kind === 'local' ? 'host' : crypto.randomUUID()), ticket: s.ticket, name: s.name, kind: { local: 'host', remote: 'friend', bot: 'bot' }[s.kind], deck: s.deck, here: false }))
+      const seats = table.seats.map((s) => ({
+        id: s.id || (s.kind === 'local' ? 'host' : crypto.randomUUID()),
+        ticket: s.ticket,
+        name: s.name,
+        kind: { local: 'host', remote: 'friend', bot: 'bot' }[s.kind],
+        deck: s.deck,
+        here: false,
+      }))
       room = new RoomHost({ mode: table.mode, code: table.code, seats }, roomHooks)
     }
     resume = null
@@ -486,6 +871,8 @@ addEventListener('beforeunload', (e) => {
 
 function help() {
   const rows = [
+    ['Deck checks', 'Choose Replace card to see suggestions or search for another card. Every list must pass before the deal.'],
+    ['Online', 'Guests choose Ready. Open Menu for voice, spectator links and playmats.'],
     ['Glowing gold', 'A card you can use right now. Tap it, or drag it onto the table.'],
     ['Glowing green', 'A card or player you can choose. Drag a spell onto its target to do both at once.'],
     ['Reading a card', 'Point at it with a mouse, or hold your finger on it.'],
@@ -494,22 +881,50 @@ function help() {
     ['Answering', 'The game stops when you can answer a spell or an attack. Otherwise it keeps going.'],
     ['Oops', 'The curved arrow takes your last move back.'],
   ]
-  const shut = over.dialog('chooser', el('div.choose-in', {}, el('div', {}, el('h2', {}, 'How the table works'), el('dl.help', {}, rows.map(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])), el('p', {}, 'New to Magic? ', el('a', { href: 'https://magic.wizards.com/en/how-to-play', target: '_blank', rel: 'noopener' }, 'Wizards has a short guide.')), btn('Close', () => shut(), { kind: 'main' }))), { dismiss: () => shut(), label: 'How the table works' })
+  const shut = over.dialog(
+    'chooser',
+    el(
+      'div.choose-in',
+      {},
+      el(
+        'div',
+        {},
+        el('h2', {}, 'How the table works'),
+        el(
+          'dl.help',
+          {},
+          rows.map(([a, b]) => [el('dt', {}, a), el('dd', {}, b)]),
+        ),
+        el('p', {}, 'New to Magic? ', el('a', { href: 'https://magic.wizards.com/en/how-to-play', target: '_blank', rel: 'noopener' }, 'Wizards has a short guide.')),
+        btn('Close', () => shut(), { kind: 'main' }),
+      ),
+    ),
+    { dismiss: () => shut(), label: 'How the table works' },
+  )
 }
 
 async function ensureDeck() {
   const { mode } = state
   if (!state.decks[mode]) {
     state.decks[mode] = await lib.lastDeck(mode)
-    if (room) useMine(state.decks[mode])
+    if (room && state.mode === mode) useMine(state.decks[mode])
   }
+  draw()
   const p = state.locals[mode][0]
+  if (!p.deck && strict(mode)) p.deck = await lib.starter('G')
   if (!p.deck) p.deck = await lib.byId(mode, mode === 'commander' ? 'AhoyMateys_LCC' : 'IzzetPhoenix_Q08')
   draw()
 }
 
 // Handy in the browser console when something looks wrong at the table.
-globalThis.tidehall = { get game() { return game }, get room() { return room || guest } }
+globalThis.tidehall = {
+  get game() {
+    return game
+  },
+  get room() {
+    return room || guest
+  },
+}
 
 const hash = location.hash.slice(1)
 // Links from the earlier version of Tidehall still belong to the open table.
@@ -531,7 +946,8 @@ else {
   const saved = await savedGame()
   if (saved?.journal?.length && saved.v === 1) resume = saved
   await ensureDeck()
-  if (code) visit(tidyCode(code))
+  if (/^watch=[a-z0-9-]+$/i.test(hash)) watch(over, hash.slice(6))
+  else if (code) visit(tidyCode(code))
   else if (hash === 'decks') app.querySelector('nav button')?.click()
   else if (hash === 'rules') help()
   // Fetch the engine quietly while decks are being chosen.

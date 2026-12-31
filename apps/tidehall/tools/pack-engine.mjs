@@ -313,6 +313,7 @@ fs.writeFileSync(
   path.join(out, 'common.bin'),
   gz(JSON.stringify({ files: common, sets: sets.map((s) => [s.file, s.head]) })),
 )
+fs.writeFileSync(path.join(out, 'adapted.json'), JSON.stringify(adapted.sort(), null, 1) + '\n')
 fs.writeFileSync(path.join(out, 'left-out.json'), JSON.stringify(Object.fromEntries(Object.entries(leftOut).sort()), null, 1) + '\n')
 const size = (f) => (fs.statSync(path.join(out, f)).size / 1e6).toFixed(2) + ' MB'
 console.log({

@@ -58,11 +58,11 @@ If an older installer reports `No module named 'start'`, follow the [one-file re
 
 ### Play cards with friends
 
-[Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/) deals real Magic cards and plays the full rules in your browser. Choose a deck, choose **The computer**, **Friends online** or **This device**, then **Deal the cards**.
+[Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/) runs Forge in the browser for Commander, Standard, Pioneer, Modern and casual 60-card games. Choose a deck, choose **The computer**, **Friends online** or **This device**, then **Deal the cards**.
 
 - **Play the computer.** One to three opponents in Commander, or one with 60-card decks. Take back a move, close the page and carry on later.
-- **Play friends.** **Friends online → Open a table** gives you a link and a code. Your friends open it in a browser and sit down. Keep your page open while you play.
-- **Bring your deck.** Over 180 Commander precons are ready to play. **Decks → Bring in a deck** takes a pasted list from Moxfield, Archidekt or MTG Arena.
+- **Play friends.** **Friends online → Open a table** gives you a link and a code. Friends choose a deck and press **Ready**. The host verifies every list. Voice and spectator links are optional. Keep your page open while you play.
+- **Bring your deck.** Browse over 180 Commander precons or open **Decks → Bring in a deck**. If a card is missing or uses approximate rules, choose **Replace card** for up to five suggestions or search for your own. The deal stays blocked until every list passes.
 
 It needs Chrome or Edge 119, Firefox 120, Safari 18.2 or newer. See the [Tidehall guide](apps/tidehall/README.md) for what the rules engine knows and where its cards come from.
 
@@ -74,7 +74,7 @@ The earlier table without rules is still there as [the open table](https://bftsy
 | --- | --- | --- |
 | Workshop designs | **Save → Save copy** stores a named project in this browser. **Download file** creates a portable `.shelf` file. | **Projects** opens saved copies and imports `.shelf` files. |
 | Formcast models | **Studio → Save .formcast** preserves the editable project, including working images. | **Studio → Open project** works in the browser and Windows companion. |
-| Tidehall decks and games | **Save to my decks** in a deck view. Games are saved after every move. | Open **Decks → My decks**, or choose **Carry on** on the first page. |
+| Tidehall decks and games | **Save to my decks** in a deck view. Games are saved after every move. | Open **Decks → My decks** or **Saved games & replays**. Use **Carry on** for the most recent unfinished match. |
 
 Browser storage is specific to the browser profile and site address. The public site, a local preview and the Windows companion each have separate storage. Download backups before changing devices or clearing site data.
 
@@ -95,7 +95,7 @@ Open [the local catalog](http://127.0.0.1:8123/). On Windows, substitute `py` fo
 | --- | --- |
 | Catalog and navigation | [index.html](index.html), [workshop/catalog.js](workshop/catalog.js) and [workshop/home.js](workshop/home.js). Keep tool IDs stable for bookmarks and saved projects. |
 | Workshop editors and geometry | [workshop/workbench.js](workshop/workbench.js) and [worker source and rebuild instructions](workshop/source/README.md). |
-| Standalone apps | [apps/](apps/). With Node.js 22 or newer, run `node apps/tidehall/play/checks.mjs` for Tidehall and its rules engine and `node apps/tidehall/checks.mjs` for the open table. |
+| Standalone apps | [apps/](apps/). With Node.js 22 or newer, run `node apps/tidehall/play/release-checks.mjs` and `node apps/tidehall/play/checks.mjs` for Tidehall and its rules engine and `node apps/tidehall/checks.mjs` for the open table. |
 | Downloads | Keep the [Windows package files](downloads/README.md) together. The download page assembles and verifies the ZIP in the browser. The [Tidehall host kit](apps/tidehall/host-kit/README.txt) has its own launcher. |
 | Offline assets | Update the cache version and URL list in [sw.js](sw.js) when changing cached files. Keep paths relative to the project root under `/StudioShelf/`. Tidehall has its own [service worker](apps/tidehall/sw.js) and needs no list. |
 
