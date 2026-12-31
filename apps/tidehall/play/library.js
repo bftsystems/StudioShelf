@@ -161,9 +161,9 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
         judge()
       })
     }
+    let round = 0
     const judge = async () => {
-      flags.replaceChildren()
-      ok.disabled = !deck.main.length
+      const mine = ++round
       const out = lib.notes(deck, mode)
       let missing = []
       try {
@@ -171,11 +171,22 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
       } catch {
         /* the engine files are still on their way; dealing checks again */
       }
+      if (mine !== round) return
+      flags.replaceChildren()
+      ok.disabled = !deck.main.length
       if (mode === 'commander' && !deck.leaders.length) {
         ok.disabled = true
         flags.append(el('p', {}, 'Choose the commander for this deck.', btn('Choose', setLeader)))
       }
-      const lead = deck.leaders.filter((l) => missing.includes(l))
+      if (lib.size(deck) < 20) {
+        ok.disabled = true
+        flags.append(el('p', {}, `${plural(lib.size(deck), 'card')} is too few to play with.`))
+      }
+      // A name nobody knows is a typo; a card the engine lacks is just new or odd.
+      const typo = cards.status.offline ? [] : missing.filter((n) => !cards.find(n))
+      missing = missing.filter((n) => !typo.includes(n))
+      if (typo.length) flags.append(el('p', {}, `No card is called ${typo.slice(0, 6).join(', ')}${typo.length > 6 ? ` and ${typo.length - 6} more` : ''}. Check the spelling, or a basic land takes its place.`))
+      const lead = deck.leaders.filter((l) => missing.includes(l) || typo.includes(l))
       if (lead.length) {
         ok.disabled = true
         flags.append(el('p', {}, `The rules engine does not know ${lead.join(' and ')} yet, so this deck can only be used on the open table.`))
@@ -262,7 +273,7 @@ export function importDeck(over, mode, deck = null) {
           if (link.value.trim()) d.url = link.value.trim()
           finish(lib.tidy(d))
         } catch (e) {
-          say.textContent = /Moxfield|browser could not/i.test(e.message) ? 'Moxfield does not let other sites read decks directly. On Moxfield choose More, then Export, then Copy for Moxfield, and paste it here.' : e.message
+          say.textContent = /Moxfield|browser could not/i.test(e.message) ? 'Moxfield does not let other sites read decks directly. Export the deck on Moxfield, copy the list and paste it above.' : e.message
         }
       },
       { kind: 'main' },

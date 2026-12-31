@@ -59,7 +59,7 @@ export class GameScreen {
     this.table.prints = this.prints
     this.table.seatAt(this.me)
     this.over = new Over(root)
-    this.ask = new Ask({ node: this.askNode, table: this.table, over: this.over, get: () => ({ view: this.view, me: this.me, settings: this.settings, prints: this.prints, mem: this.mem[this.seat], kinds: () => this.kinds() }) })
+    this.ask = new Ask({ node: this.askNode, table: this.table, over: this.over, get: () => ({ view: this.view, me: this.me, settings: this.settings, prints: this.prints, mem: this.mem[this.seat], kinds: () => this.kinds(), shared: session.locals.length > 1 }) })
     this.resize = new ResizeObserver(() => this.#fit())
     this.resize.observe(root)
     this.onKey = (e) => this.#key(e)
@@ -73,6 +73,7 @@ export class GameScreen {
       chat: (from, text) => this.said(from, text),
       waiting: (who) => this.waiting(who),
       status: (s) => this.status(s),
+      stalled: () => this.stalled(),
       over: () => {},
     })
   }
@@ -86,6 +87,7 @@ export class GameScreen {
     this.dead = true
     removeEventListener('keydown', this.onKey)
     clearTimeout(this.thinking)
+    clearTimeout(this.wayTimer)
     this.resize.disconnect()
     this.table.destroy()
     this.over.destroy()
@@ -114,6 +116,8 @@ export class GameScreen {
     this.pumping = true
     try {
       while (this.queue.length && !this.dead) {
+        // On a shared device one player finishes before the next is asked.
+        if (this.queue[0][1].kind === 'prompt' && this.ask.current) break
         const [seat, m] = this.queue.shift()
         clearTimeout(this.thinking)
         if (m.kind === 'state') this.#state(seat, m)
@@ -162,6 +166,13 @@ export class GameScreen {
     const type = p.input.type
     if (type === 'gameOver') return this.finish(p.input.winner)
     const view = this.views[seat]
+    if (this.session.locals.length > 1 && (type === 'diceRolled' || type === 'revealCards')) {
+      // Everyone around one device sees the dice and the shown cards together.
+      const { rolls, cards: list, presentation } = p.input
+      const what = JSON.stringify([type, rolls, list?.map((c) => c.id), presentation?.title])
+      if (this.seen?.what === what && this.seen.seat !== seat) return this.session.answer(seat, p.promptId, { type: type + 'Acknowledged' }, true)
+      this.seen = { what, seat }
+    }
     if (type === 'revealCards' && !p.input.cards.length) {
       const t = p.input.presentation?.title || ''
       if (t && !/^AI can't play/.test(t)) {
@@ -467,10 +478,29 @@ export class GameScreen {
     }
     this.busyNode.querySelector('progress').value = p
   }
-  status(text) {
+  /** Something about the connection. `way` offers a way out after a while. */
+  status(text, way) {
+    clearTimeout(this.wayTimer)
     this.linkNode?.remove()
-    this.linkNode = text ? el('div.link-note', { role: 'status' }, text) : null
-    if (text) this.root.append(this.linkNode)
+    this.linkNode = text && !this.ended ? el('div.link-note', { role: 'status' }, text) : null
+    if (!this.linkNode) return
+    this.root.append(this.linkNode)
+    const note = this.linkNode
+    if (way) this.wayTimer = setTimeout(() => note.append(btn(way.label, () => this.confirm(way.label + '?', 'They are out of this game then, even if they come back.', 'Play on', way.run))), 15000)
+  }
+  /** Nobody has been asked anything for over a minute. */
+  stalled() {
+    if (this.dead || this.ended || this.stallShut) return
+    const back = this.session.canUndo(this.seat)
+    const end = () => {
+      this.stallShut()
+      this.stallShut = null
+    }
+    this.stallShut = this.over.dialog(
+      'chooser',
+      el('div.choose-in', {}, el('div', {}, el('h2', {}, 'Still thinking'), el('p', {}, 'The computer has been working on this for over a minute. You can keep waiting, or take your last move back and play on from there.'), el('div.acts', {}, back && btn('Take my last move back', () => (end(), this.undo())), btn('Keep waiting', end, { kind: 'main' })))),
+      { label: 'Still thinking', dismiss: end },
+    )
   }
   crash(e) {
     if (this.dead || this.ended) return

@@ -7,6 +7,10 @@
 // mechanics are rewritten with older building blocks first (see adapt()).
 // The rest are left out and listed in engine/left-out.json, so a deck check can
 // say plainly which cards the table cannot run yet.
+//
+// Run with only --stamp after changing a file in engine/ by hand. The stamp goes
+// into the address of every engine file, so browsers know when to fetch again.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
@@ -14,8 +18,19 @@ import { fileURLToPath } from 'node:url'
 import { fold, shardOf, SHARDS } from '../play/names.js'
 
 const [baseDir, newDir, sourceDir = baseDir] = process.argv.slice(2)
-if (!baseDir || !newDir) throw Error('Pass the Forge checkout for the engine and the newest Forge checkout.')
 const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'engine')
+function stamp() {
+  const hash = crypto.createHash('sha256')
+  for (const f of ['forge.js', 'forge.bin', 'cards.bin', 'common.bin']) hash.update(fs.readFileSync(path.join(out, f)))
+  const version = hash.digest('hex').slice(0, 10)
+  fs.writeFileSync(path.join(out, '..', 'play', 'version.js'), `// Written by tools/pack-engine.mjs\nexport const version = '${version}'\n`)
+  return version
+}
+if (baseDir === '--stamp') {
+  console.log(stamp())
+  process.exit()
+}
+if (!baseDir || !newDir) throw Error('Pass the Forge checkout for the engine and the newest Forge checkout.')
 const res = (dir) => path.join(dir, 'forge-gui', 'res')
 const walk = (dir, visit) => {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -264,5 +279,6 @@ console.log({
   withoutSet: homeless,
   'cards.bin': size('cards.bin'),
   'common.bin': size('common.bin'),
+  version: stamp(),
 })
 if (process.env.LIST) fs.writeFileSync(process.env.LIST, JSON.stringify({ added, adapted, leftOut }))

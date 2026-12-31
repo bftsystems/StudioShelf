@@ -1,7 +1,7 @@
 // Decks: the ready-made ones that ship with Tidehall, the player's own, and
 // whether the rules engine and the format are happy with them.
 import { collection, bundled, openRow, clean, parseList, importLink } from '../decks.js'
-import { read, save } from './text.js'
+import { plural, read, save } from './text.js'
 import { findCards } from './engine.js'
 import { fold, front } from './names.js'
 import * as cards from './cards.js'
@@ -112,9 +112,9 @@ export function notes(deck, mode) {
   const known = names(deck).map((n) => [n, cards.find(n)])
   if (mode === 'commander') {
     if (!deck.leaders.length) out.push('No commander is marked.')
-    if (size(deck) !== 100) out.push(`${size(deck)} cards. Commander decks have 100.`)
+    if (size(deck) !== 100) out.push(`${plural(size(deck), 'card')}. Commander decks have 100.`)
     const own = new Set(deck.leaders.flatMap((l) => [...(cards.find(l)?.colors || '')]))
-    if (deck.leaders.every((l) => cards.find(l))) {
+    if (deck.leaders.length && deck.leaders.every((l) => cards.find(l))) {
       const off = known.filter(([, r]) => r && [...r.colors].some((c) => !own.has(c))).map(([n]) => n)
       if (off.length) out.push(`Outside your commander’s colors: ${some(off)}.`)
     }
@@ -124,7 +124,7 @@ export function notes(deck, mode) {
     if (many.length) out.push(`More than one copy: ${some(many)}.`)
     const banned = known.filter(([, r]) => r?.legal.commander === 'banned').map(([n]) => n)
     if (banned.length) out.push(`Banned in Commander: ${some(banned)}.`)
-  } else if (deck.main.length < 60) out.push(`${deck.main.length} cards. These decks have at least 60.`)
+  } else if (deck.main.length < 60) out.push(`${plural(deck.main.length, 'card')}. These decks have at least 60.`)
   return out
 }
 const some = (list) => (list.length > 4 ? list.slice(0, 3).join(', ') + ` and ${list.length - 3} more` : list.join(', '))

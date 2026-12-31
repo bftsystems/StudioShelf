@@ -39,6 +39,7 @@ export class Over {
     root.append(this.preview, this.toasts)
     this.open = []
     this.onKey = (e) => {
+      if (e.key === 'Tab' && this.open.length) return this.#stay(e)
       if (e.key !== 'Escape') return
       if (this.menuNode) this.closeMenu()
       else if (this.open.length && this.open.at(-1).dismiss) this.open.at(-1).dismiss()
@@ -47,6 +48,17 @@ export class Over {
       e.stopPropagation()
     }
     addEventListener('keydown', this.onKey, true)
+  }
+  /** Tab goes round inside the open dialog instead of wandering off under it. */
+  #stay(e) {
+    const { wrap } = this.open.at(-1)
+    const stops = [...wrap.querySelectorAll('button, input, textarea, select, a[href], summary')].filter((n) => !n.disabled && n.offsetParent)
+    if (!stops.length) return
+    const at = stops.indexOf(document.activeElement)
+    const edge = e.shiftKey ? at <= 0 : at === stops.length - 1 || at < 0
+    if (!edge) return
+    e.preventDefault()
+    stops.at(e.shiftKey ? -1 : 0).focus()
   }
   destroy() {
     removeEventListener('keydown', this.onKey, true)

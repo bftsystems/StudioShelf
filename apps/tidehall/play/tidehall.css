@@ -1931,10 +1931,22 @@ select,
 }
 .link-note {
   position: absolute;
-  z-index: 45;
+  z-index: 28;
   left: 50%;
-  bottom: 120px;
+  top: calc(58px + env(safe-area-inset-top));
   translate: -50% 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 14px;
+  width: max-content;
+  max-width: 92vw;
+}
+.link-note .quiet {
+  min-height: 38px;
+  padding: 4px 14px;
+  font-size: 16px;
 }
 .busy .box {
   display: grid;

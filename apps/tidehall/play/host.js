@@ -60,6 +60,14 @@ export class Host {
     return this.table.seats[seat]?.kind
   }
   start() {
+    // The computer players can get lost in thought on a very crowded table.
+    this.watch = setInterval(() => {
+      if (this.done || this.pending.some(Boolean) || !this.view.some(Boolean)) this.heard = performance.now()
+      else if (performance.now() - this.heard > 75000) {
+        this.heard = performance.now()
+        this.hooks.stalled?.()
+      }
+    }, 5000)
     return this.#run(this.journal)
   }
   async #run(replay) {
@@ -77,6 +85,7 @@ export class Host {
       onLog: (level, text) => this.hooks.log?.(level, text),
       onMessage: (seat, m) => {
         if (this.engine !== engine || this.closed) return
+        this.heard = performance.now()
         if (m.kind === 'state') {
           this.view[seat] = m.state
           if (!replaying) this.#send(seat, m)
@@ -243,6 +252,7 @@ export class Host {
   close() {
     this.closed = true
     clearTimeout(this.timer)
+    clearInterval(this.watch)
     this.engine?.stop()
   }
 }

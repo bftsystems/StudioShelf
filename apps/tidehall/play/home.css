@@ -735,7 +735,27 @@ input.seat-name:focus {
     margin-bottom: 9px;
   }
 }
-@media (max-height: 560px) and (min-width: 761px) {
+@media (max-height: 560px) and (min-width: 561px) {
+  .setup {
+    gap: 14px;
+    padding-top: 14px;
+  }
+  .seats {
+    gap: 14px;
+  }
+  .seat,
+  .seats[data-n='3'] .seat,
+  .seats[data-n='4'] .seat {
+    --w: 78px;
+    width: min(46%, 310px);
+    gap: 14px;
+    padding: 12px 14px;
+  }
+  .setup .seats[data-n] .seat.empty {
+    --w: 40px;
+    width: 118px;
+    font-size: 15px;
+  }
   .scene-top {
     min-height: 0;
     padding-block: 64px 14px;
@@ -745,6 +765,28 @@ input.seat-name:focus {
   }
   .deal {
     min-height: 50px;
+  }
+}
+@media (max-height: 480px) and (min-width: 561px) {
+  .top {
+    padding-top: calc(8px + env(safe-area-inset-top));
+  }
+  .scene-top,
+  .scene-top.low {
+    min-height: 0;
+    padding-block: 54px 8px;
+  }
+  .scene-top h1,
+  .scene-top.low h1 {
+    font-size: 31px;
+  }
+  .scene-top p {
+    display: none;
+  }
+  .setup {
+    gap: 10px;
+    padding-top: 10px;
+    padding-bottom: 16px;
   }
 }
 /* A dialog on the first page has no table around it to measure */

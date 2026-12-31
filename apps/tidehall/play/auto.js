@@ -26,7 +26,7 @@ export function decide(prompt, view, me, settings, mem = {}) {
       const special = i.actions.some((a) => a.type === 'useResource' || a.type === 'releaseResource' || a.type === 'payLife' || /^tap:[^:]+$/.test(a.id))
       const key = i.cardId + '|' + view?.turn + view?.step
       if (special || mem.paid === key + i.manaCost) return null
-      mem.paid = key + i.manaCost
+      mem.paid = mem.short = key + i.manaCost
       return go({ type: 'pay', auto: true }, 'now')
     }
     case 'chooseAttackers':

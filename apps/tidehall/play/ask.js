@@ -241,14 +241,23 @@ export class Ask {
     const words = (a) => (a.type === 'undoMana' || a.type === 'releaseResource' ? 'Take it back' : (a.producedMana || []).length ? 'Add ' + a.producedMana.map((m) => `{${m.color}}`.repeat(Math.min(5, m.amount || 1))).join('') : 'Tap to help pay')
     const zones = new Set()
     for (const id of by.keys()) if (index.get(id)?.zone === 'graveyard') zones.add(index.get(id).owner + 'graveyard')
+    // Coming back to the same cost means Tidehall could not cover it alone.
+    const { mem, view } = this.ctx
+    const bill = i.cardId + '|' + view?.turn + view?.step + i.manaCost
+    const more = i.actions.some((a) => a.type !== 'undoMana' && a.type !== 'releaseResource')
+    const short = !i.canConfirmFromPool && (!more || mem.short === bill)
+    const pay = () => {
+      mem.short = bill
+      this.reply({ type: 'pay', auto: true })
+    }
     this.#set({
       title: `Pay ${costText(i.manaCost) || 'the cost'} for ${i.cardName || this.source()}`,
-      text: piles ? 'Exile cards from your graveyard to help pay, or tap lands.' : 'Tap lands or let Tidehall pick them.',
+      text: short ? (more ? 'That was not enough yet. Tap what you want to use, or take it back.' : 'There is not enough mana for this.') : piles ? 'Exile cards from your graveyard to help pay, or tap lands.' : 'Tap lands or let Tidehall pick them.',
       keys: [
-        { label: 'Cancel', back: true, run: () => this.reply({ type: 'cancel' }) },
+        { label: short ? 'Take it back' : 'Cancel', back: true, main: short, run: () => this.reply({ type: 'cancel' }) },
         life && { label: `Pay ${life.amount || 2} life`, run: () => act(life) },
         piles && { label: 'Open graveyard', run: () => this.current.zone(this.ctx.me, 'graveyard') },
-        i.canConfirmFromPool ? { label: 'Pay', main: true, run: () => this.reply({ type: 'pay', auto: false }) } : { label: 'Pay for me', main: true, run: () => ((this.ctx.mem.paid = null), this.reply({ type: 'pay', auto: true })) },
+        i.canConfirmFromPool ? { label: 'Pay', main: true, run: () => this.reply({ type: 'pay', auto: false }) } : !short && { label: 'Pay for me', main: true, run: pay },
       ].filter(Boolean),
       marks: { can: new Set(by.keys()), zones },
       tap: (id, place) => {
@@ -812,7 +821,7 @@ export class Ask {
     this.over.closePick = shut
   }
   on_diceRolled(i) {
-    const { me } = this.ctx
+    const me = this.ctx.shared ? '' : this.ctx.me
     sfx.play('dice')
     const dice = i.rolls.map((r) => ({ r, face: el('b', {}, '?') }))
     const win = i.rolls.find((r) => r.highlighted)

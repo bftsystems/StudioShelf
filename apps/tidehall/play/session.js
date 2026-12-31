@@ -46,6 +46,7 @@ export class HostSession {
         this.on.crash(e)
         this.room?.broadcast({ t: 'note', text: 'The rules engine got stuck. The host can take the last move back.' })
       },
+      stalled: () => this.on.stalled?.(),
       log: (level, text) => level === 'error' && /exception|error/i.test(text) && !/network log/.test(text) && console.debug('[engine]', text),
     })
   }

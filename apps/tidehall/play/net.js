@@ -68,9 +68,16 @@ class Wire {
     }).catch(() => {})
     return this.out
   }
+  /** Hangs up once everything already said has gone out. */
   close() {
-    this.closed = true
-    this.out.finally(() => setTimeout(() => this.conn.close(), 120))
+    this.out = this.out.then(() => new Promise((r) => setTimeout(r, 150))).finally(() => {
+      this.closed = true
+      try {
+        this.conn.close()
+      } catch {
+        /* already closed */
+      }
+    })
   }
 }
 
@@ -160,7 +167,8 @@ export class RoomHost {
           since = Date.now()
           burst = 0
         }
-        if (++burst > 60) return
+        // Answers always count: a dropped one would leave the whole table waiting.
+        if (++burst > 60 && m.t !== 'a') return
         if (!seat) {
           if (m.t !== 'hello' || !/^[A-Z2-9]{24}$/.test(m.ticket || '')) return wire.close()
           seat = this.seats.find((s) => s.ticket === m.ticket)
@@ -189,10 +197,8 @@ export class RoomHost {
         if (!seat || this.wires.get(seat.id) !== wire || this.dead) return
         this.wires.delete(seat.id)
         seat.here = false
-        if (this.session) {
-          this.on.status?.(`${seat.name} lost the connection. Waiting for them to come back…`)
-          this.#presence()
-        } else {
+        if (this.session) this.#presence()
+        else {
           // Give a friend whose phone slept a moment before freeing the seat.
           seat.leftAt = Date.now()
           this.#lobby()
@@ -220,6 +226,7 @@ export class RoomHost {
       this.wires.get(seat.id)?.close()
       if (!this.session) this.remove(seat.id)
       else {
+        seat.left = true
         this.on.note?.(`${seat.name} left the table.`)
         this.session.concede(this.at(seat))
       }
@@ -294,8 +301,18 @@ export class RoomHost {
     this.#presence()
   }
   #presence() {
-    const away = this.seats.filter((s) => s.kind === 'friend' && !s.here).map((s) => s.name)
-    this.on.status?.(away.length ? `Waiting for ${away.join(' and ')} to reconnect…` : '')
+    const gone = this.seats.filter((s) => s.kind === 'friend' && !s.here && !s.left)
+    const away = gone.map((s) => s.name)
+    this.on.status?.(away.length ? `Waiting for ${away.join(' and ')} to reconnect…` : '', {
+      label: 'Play on without them',
+      run: () => {
+        for (const s of gone) {
+          s.left = true
+          this.session.concede(this.at(s))
+        }
+        this.#presence()
+      },
+    })
     this.broadcast({ t: 'away', names: away })
   }
   deliver(seat, m) {

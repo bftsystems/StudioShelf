@@ -218,7 +218,7 @@ function dealButton(can) {
 const roomHooks = {
   change: () => draw(),
   error: (t) => over.toast(t, 6000),
-  status: (t) => (game ? game.status(t) : t && over.toast(t)),
+  status: (t, way) => (game ? game.status(t, way) : t && over.toast(t)),
   note: (t) => (game ? game.over.toast(t) : over.toast(t)),
   ask: (text) => askTable(text),
   asked: () => settle?.(),
