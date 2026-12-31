@@ -5,10 +5,11 @@ import { version } from './version.js'
 
 const here = new URL('../', import.meta.url)
 export const files = {
-  worker: new URL('play/worker.js', here).href,
+  worker: new URL('play/worker.js?v=' + version, here).href,
   // The version makes a kept copy safe to use: a new engine has a new address.
   launcher: new URL('engine/forge.js?v=' + version, here).href,
   wasm: new URL('engine/forge.bin?v=' + version, here).href,
+  tail: new URL('engine/forge-tail.bin?v=' + version, here).href,
   cards: new URL('engine/cards.bin?v=' + version, here).href,
   common: new URL('engine/common.bin?v=' + version, here).href,
 }
@@ -57,8 +58,8 @@ export function blocker() {
   return ''
 }
 
-const unzip = (bytes) => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')))
-const sizes = { wasm: 12.2e6, cards: 6.1e6, common: 0.07e6 }
+const unzip = (bytes) => new Response((bytes instanceof Blob ? bytes : new Blob([bytes])).stream().pipeThrough(new DecompressionStream('gzip')))
+const sizes = { wasm: 6.94e6, tail: 6.94e6, cards: 6.18e6, common: 0.07e6 }
 let pack = null,
   raw
 export function cardPack(progress) {
@@ -68,9 +69,9 @@ export function cardPack(progress) {
   }))
 }
 const listeners = new Set()
-const got = { wasm: 0, cards: 0, common: 0 }
+const got = { wasm: 0, tail: 0, cards: 0, common: 0 }
 const share = () => {
-  const total = sizes.wasm + sizes.cards + sizes.common
+  const total = sizes.wasm + sizes.tail + sizes.cards + sizes.common
   const now = Object.keys(sizes).reduce((s, k) => s + Math.min(got[k], sizes[k]), 0)
   return now / total
 }
@@ -86,14 +87,16 @@ export function prepare(progress) {
         got[k] = n
         for (const f of listeners) f(share())
       })
-    const [wasm, cards, common] = await Promise.all([
+    const [wasm, tail, cards, common] = await Promise.all([
       read('wasm'),
+      read('tail'),
       cardPack((n) => {
         got.cards = n
       }),
       read('common'),
     ])
-    const module = await WebAssembly.compile(await unzip(wasm).arrayBuffer())
+    const packed = new Blob([wasm, tail])
+    const module = await WebAssembly.compile(await unzip(packed).arrayBuffer())
     const head = new DataView(cards.buffer, cards.byteOffset, cards.byteLength)
     if (String.fromCharCode(...cards.subarray(0, 4)) !== 'TDH1') throw Error('The card data did not download correctly.')
     const count = head.getUint32(4, true)
@@ -206,7 +209,7 @@ export class Game {
     this.dead = false
   }
   async start(request, people) {
-    const names = request.players.flatMap((p) => p.deck.map((c) => c.name).concat(p.commanderNames))
+    const names = request.players.flatMap((p) => [...p.deck, ...(p.sideboard || [])].map((c) => c.name).concat(p.commanderNames))
     const [{ module }, assets] = await Promise.all([prepare(), assetsFor(names)])
     if (this.dead) return
     // Send the engine's own spelling of each name.
@@ -214,6 +217,7 @@ export class Game {
     const players = request.players.map((p) => ({
       ...p,
       deck: p.deck.map((c) => ({ ...c, name: spell(c.name) })),
+      sideboard: (p.sideboard || []).map((c) => ({ ...c, name: spell(c.name) })),
       commanderNames: p.commanderNames.map(spell),
     }))
     const worker = (this.worker = platform.spawn(files.worker))

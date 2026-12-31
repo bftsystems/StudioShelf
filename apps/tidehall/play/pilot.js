@@ -11,6 +11,7 @@ export function pilot(s) {
     paid = new Set(),
     spells = 0
   return (i, v, me) => {
+    if (i.type === 'chooseStartingPlayer' && i.playerIds.includes(me)) return { type: 'chooseStartingPlayerDecision', playerId: me }
     const now = v.turn + '-' + v.step
     if (mark !== now) {
       mark = now
@@ -21,6 +22,24 @@ export function pilot(s) {
     const cards = new Map(v.zones.flatMap((z) => (z.cards || []).map((c) => [c.id, c])))
     const threat = (id) => Number(cards.get(id)?.power) || 0
     const life = (id) => v.players.find((p) => p.id === id)?.life ?? 100
+    if (!easy && i.type === 'mulligan') {
+      const hand = v.zones.find((z) => z.zone === 'hand' && z.ownerId === me)?.cards || []
+      const lands = hand.filter((c) => c.types?.includes('Land')).length
+      return { type: 'mulliganDecision', keep: hand.length < 7 || (i.mulliganCount ?? 1) >= 1 || (lands >= 2 && lands <= 5) }
+    }
+    if (!easy && i.type === 'chooseBoardTargets' && i.candidates.length && i.chosenTargets < i.minTargets) {
+      const helpful = i.intent === 'draw'
+      if (helpful || ['damage', 'counter', 'bounce', 'destroy', 'exile', 'discard', 'sacrifice'].includes(i.intent)) {
+        const rank = (t) => {
+          const c = cards.get(t.id)
+          const who = t.kind === 'player' ? t.id : c?.controllerId || v.stack.find((s) => s.id === t.id || s.sourceId === t.id)?.controllerId || c?.ownerId
+          const value = t.kind === 'player' ? Math.max(1, 12 - life(who)) : threat(t.id) + Number(c?.toughness || 0)
+          return ((who === me) === helpful ? 1000 : 0) + (who ? 100 : 0) + value
+        }
+        const { kind, id } = [...i.candidates].sort((a, b) => rank(b) - rank(a))[0]
+        return { type: 'boardTargets', chosen: [{ kind, id }] }
+      }
+    }
     if (i.type === 'chooseAction') {
       const rank = (a) => {
         if (/^Play /.test(a.label || '')) return 100
@@ -59,7 +78,13 @@ export function pilot(s) {
       const taken = new Set(),
         assignments = []
       for (const a of [...i.attackers].sort((a, b) => threat(b.attackerId) - threat(a.attackerId))) {
-        const id = a.validBlockerIds.find((b) => !taken.has(b))
+        const rate = (b) => {
+          const block = cards.get(b)
+          const survives = Number(block?.toughness || 0) - Number(block?.damage || 0) > threat(a.attackerId)
+          const trades = threat(b) >= Number(cards.get(a.attackerId)?.toughness || 1)
+          return (survives ? 20 : 0) + (trades ? 12 : 0) - threat(b)
+        }
+        const id = a.validBlockerIds.filter((b) => !taken.has(b)).sort((a, b) => rate(b) - rate(a))[0]
         if (id) {
           taken.add(id)
           assignments.push({ attackerId: a.attackerId, blockerId: id })

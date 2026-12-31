@@ -1,3 +1,6 @@
+import { editCopy, pricesFor } from './copies.js'
+import { collectionTools, missingFrom } from './collection.js'
+import { compatiblePair } from './compat.js'
 import { el, btn, read, save, symbols, iconBtn } from './text.js'
 import { named, still } from './over.js'
 import * as cards from './cards.js'
@@ -26,7 +29,7 @@ export function sample(main, random = Math.random) {
   return a.slice(0, 7)
 }
 
-export async function workshop(over, original, mode, first = null, tab = 'Build') {
+export async function workshop(over, original, mode, first = null, tab = 'Build', collectionOnly = false) {
   let db
   try {
     db = await catalogue()
@@ -57,10 +60,14 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
     const cancel = () => {
       if (!history.length || confirm('Discard unsaved deck changes?')) finish(null)
     }
-    const shut = over.dialog('workbench', el('div.bench', {}, el('header', {}, heading, iconBtn('close', 'Close deck builder', cancel)), tabs, body, note, foot), {
-      label: 'Deck builder',
-      dismiss: cancel,
-    })
+    const shut = over.dialog(
+      'workbench',
+      el('div.bench', {}, el('header', {}, heading, iconBtn('close', 'Close deck builder', cancel)), tabs, body, note, foot),
+      {
+        label: 'Deck builder',
+        dismiss: cancel,
+      },
+    )
     const inspectCard = (n) => over.inspect(named(n), { canChangeArt: true })
     const change = (next) => {
       history.push(d)
@@ -73,21 +80,27 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
       if (tab === 'Repair') issue = inspect(d, mode, db).issues[0] || null
       draw()
     }
+    let refreshCounts
     const adjust = (zone, n, num) => {
-      const arr = d[zone].slice()
-      if (num < 0) {
-        if (!arr.includes(n)) return
-        arr.splice(arr.indexOf(n), 1)
-      } else {
-        if (allNames(d).length >= 500) return over.toast('Up to 500 cards per deck.')
-        arr.push(n)
+      if (num > 0 && allNames(d).length >= 500) return over.toast('Up to 500 cards per deck.')
+      const i = num < 0 ? d[zone].indexOf(n) : d[zone].length
+      if (i >= 0) change(editCopy(d, zone, i, num > 0 ? n : null))
+    }
+    const updateOwned = (next) => {
+      if (!save('th3:collection', next)) {
+        over.toast('Could not save collection. Check browser storage.')
+        return false
       }
-      change({ ...d, [zone]: arr })
+      for (const k of Object.keys(owned)) delete owned[k]
+      Object.assign(owned, next)
+      refreshCounts?.()
+      return true
     }
     const setOwned = (k, num) => {
-      if (num) owned[k] = num
-      else delete owned[k]
-      if (!save('th3:collection', owned)) over.toast('Could not save collection. Check browser storage.')
+      const next = { ...owned }
+      if (num) next[k] = num
+      else delete next[k]
+      updateOwned(next)
     }
     function row(n, count, zone) {
       const r = db.get(key(n))
@@ -95,6 +108,12 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
         'div.bench-row',
         {},
         btn(n, () => inspectCard(n)),
+        zone !== 'leaders' &&
+          mode !== 'commander' &&
+          btn(zone === 'main' ? 'SB' : 'MD', () => change(editCopy(d, zone, d[zone].indexOf(n), n, zone === 'main' ? 'side' : 'main')), {
+            'aria-label': (zone === 'main' ? 'Board out ' : 'Board in ') + n,
+            title: zone === 'main' ? 'Move to sideboard' : 'Move to main deck',
+          }),
         el('small', {}, symbols(r?.cost || '')),
         btn('−', () => adjust(zone, n, -1), { 'aria-label': 'Remove ' + n }),
         el('b', {}, count),
@@ -137,6 +156,7 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
         {},
         name,
         notice(inspect(d, mode, db)),
+        d.planes?.length || d.schemes?.length ? btn('Set aside planes and schemes', () => change({ ...d, planes: [], schemes: [] })) : null,
         zones.map((z) =>
           z === 'leaders' && mode !== 'commander' && !d.leaders.length
             ? null
@@ -179,7 +199,7 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
           !repair &&
           choices(
             'Add to',
-            Object.entries(labels).filter(([z]) => z !== 'leaders' || mode === 'commander'),
+            Object.entries(labels).filter(([z]) => (z !== 'leaders' || mode === 'commander') && (z !== 'side' || mode !== 'commander')),
             (v) => {
               section = v
               search()
@@ -196,6 +216,11 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
           ['C', 'Colorless'],
         ]),
         select('mv', 'Mana value', ['0', '1', '2', '3', '4', '5', '6', ['7', '7+']]),
+        select('sort', 'Best match', [
+          ['name', 'Name A–Z'],
+          ['cost', 'Lowest mana value'],
+          ['copies', 'Most owned'],
+        ]),
         select('rarity', 'Rarity', ['common', 'uncommon', 'rare', 'mythic']),
         el('label', {}, el('input', { type: 'checkbox', checked: !!filter.owned, onchange: (e) => update('owned', e.target.checked) }), ' Owned'),
         btn('Search Scryfall', async () => {
@@ -232,18 +257,23 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
           collect ? { main: [], leaders: [], side: [] } : d,
           collect ? 'sixty' : mode,
           repair ? issue : null,
-          live ? { ...filter, q: '' } : filter,
+          { ...filter, ...(live ? { q: '' } : {}), addLeader: !repair && !collect && section === 'leaders' },
           owned,
         )
         if (live) rows = rows.filter((r) => live.has(r.k))
-        if (!collect && !repair && section === 'leaders') rows = rows.filter((r) => r.leader)
+        if (!collect && !repair && section === 'leaders')
+          rows = rows.filter((r) => (d.leaders.length ? d.leaders.length === 1 && compatiblePair(r, db.get(key(d.leaders[0]))) : r.leader))
 
+        if (filter.sort === 'name') rows.sort((a, b) => a.name.localeCompare(b.name))
+        if (filter.sort === 'cost') rows.sort((a, b) => a.mv - b.mv || a.name.localeCompare(b.name))
+        if (filter.sort === 'copies') rows.sort((a, b) => (owned[b.k] || 0) - (owned[a.k] || 0))
         const cap = suggested ? 5 : limit
         line.textContent = suggested ? 'Closest matches by role, cost and colors' : 'Searching…'
         let shown = rows.slice(0, cap)
         if (strict(mode) && !collect) {
           shown = []
-          for (let at = 0; at < rows.length && at < 150 && shown.length < cap; at += 25) {
+          if (!live && !filter.q && !filter.sort && !repair) rows.sort((a, b) => Number(b.legal?.[0] === 'L') - Number(a.legal?.[0] === 'L'))
+          for (let at = 0; at < rows.length && at < Math.max(150, cap + 75) && shown.length < cap; at += 25) {
             const batch = rows.slice(at, at + 25)
             await cards.want(batch.map((r) => ({ name: r.name })))
             if (!top.isConnected || my !== round) return
@@ -262,7 +292,11 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
           grid.replaceChildren(
             ...shown.map((r) => {
               const rec = cards.find(r.name)
-              const face = rec || { name: r.name, colors: r.id, faces: [{ name: r.name, type: r.type + (r.sub ? ' — ' + r.sub : ''), cost: r.cost, text: r.keywords }] }
+              const face = rec || {
+                name: r.name,
+                colors: r.id,
+                faces: [{ name: r.name, type: r.type + (r.sub ? ' — ' + r.sub : ''), cost: r.cost, text: r.keywords }],
+              }
               const tile = el(
                 'button.bench-card',
                 { type: 'button', onclick: () => inspectCard(r.name), 'aria-label': 'Inspect ' + r.name },
@@ -295,7 +329,7 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
               )
             }),
           )
-          if (!suggested && rows.length > limit && (!strict(mode) || limit < 150))
+          if (!suggested && rows.length > limit)
             grid.append(
               btn('Show more', () => {
                 limit += 15
@@ -331,9 +365,21 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
           ),
         )
       const quote = el('p', {}, 'Looking up USD prices…')
-      const requests = allNames(d).map((name) => ({ name, set: d.prints?.[name]?.[0], number: d.prints?.[name]?.[1] }))
-      cards.want(requests).then(() => {
-        const prices = requests.map((x) => cards.find(x.name, x.set, x.number)?.usd).filter(Number.isFinite)
+      const requests = pricesFor(d)
+      const missing = missingFrom(d, owned)
+      const extra = el('p')
+      cards.quotes(requests).then((values) => {
+        const prices = values.filter(Number.isFinite)
+        const have = { ...owned }
+        let cost = 0,
+          unpriced = 0
+        for (const [i, x] of requests.entries()) {
+          const k = key(x.name)
+          if (have[k]) have[k]--
+          else if (values[i] != null) cost += values[i]
+          else unpriced++
+        }
+        if (missing.length) extra.textContent = 'Missing copies · ' + price(cost) + ' priced' + (unpriced ? ' · ' + unpriced + ' unpriced' : '')
         quote.textContent = prices.length
           ? 'Estimated ' +
             price(prices.reduce((a, b) => a + b, 0)) +
@@ -349,7 +395,24 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
         {},
         el('div.charts', {}, chart('Mana curve · spells', mana), chart('Color identity · main deck', colors)),
         quote,
-        el('p', {}, 'Multicolor cards count for each color. C means colorless. Prices use available nonfoil printings.'),
+        el('p', {}, 'Multicolor cards count for each color. C means colorless. Prices follow the imported printing and finish where available.'),
+        extra,
+        el(
+          'details',
+          {},
+          el('summary', {}, missing.length ? 'Missing from collection · ' + missing.length + ' cards' : 'All copies owned'),
+          ...missing.map((r) => el('p', {}, r.need - r.have + ' × ' + r.name + ' · own ' + r.have + ' of ' + r.need)),
+        ),
+        el(
+          'details',
+          {},
+          el('summary', {}, 'Printing breakdown'),
+          ...[
+            ...counts(
+              requests.map((x) => x.name + ' · ' + (x.set ? x.set.toUpperCase() + ' ' + x.number + (x.finish ? ' · ' + x.finish : '') : 'Default printing')),
+            ).entries(),
+          ].map(([line, n]) => el('p', {}, n + ' × ' + line)),
+        ),
       )
     }
     function hand() {
@@ -366,7 +429,9 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
     }
     function draw() {
       const id = ++seq
-      heading.textContent = d.title
+      heading.textContent = collectionOnly ? 'My collection' : d.title
+      tabs.hidden = collectionOnly
+      tabs.style.display = collectionOnly ? 'none' : ''
       tabs.replaceChildren(
         ...['Build', 'Repair', 'Analysis', 'Opening hand', 'Collection', 'Versions'].map((t) =>
           btn(
@@ -403,7 +468,12 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
       }
       if (tab === 'Analysis') body.replaceChildren(stats())
       if (tab === 'Opening hand') body.replaceChildren(hand())
-      if (tab === 'Collection') body.replaceChildren(el('p', {}, 'Enter the quantity you own. Counts stay in this browser.'), browser(false, true))
+      if (tab === 'Collection') {
+        const tools = collectionTools(owned, d, db, updateOwned, draw, over)
+        refreshCounts = tools.refresh
+        body.replaceChildren(tools.node, browser(false, true))
+      }
+      tabs.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       if (tab === 'Versions') {
         const old = read('th3:versions:' + d.id, [])
         body.replaceChildren(
@@ -442,6 +512,10 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
         btn(d.id?.startsWith('mine-') ? 'Save changes' : 'Save to my decks', () => commit(true)),
         btn('Use changes', () => commit(false), { kind: 'main' }),
       )
+      if (collectionOnly) {
+        foot.replaceChildren(btn('Done', cancel, { kind: 'main' }))
+        note.textContent = 'Quantities are saved automatically in this browser.'
+      }
       body.scrollTop = 0
     }
     draw()

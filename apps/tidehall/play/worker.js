@@ -13,18 +13,23 @@ const seats = []
 // The computers look at the clock for every card they consider. Counting that
 // tells the page how much they did since anybody was last asked something.
 let looks = 0
-const decoder = new TextDecoder()
 const wake = Atomics.notify.bind(Atomics)
-// The engine writes a message, sets the signal to 1 and notifies. Pass the text
+// The engine writes a message, sets the signal to 4 (more) or 1 (last), then notifies. Pass the text
 // on at that moment and mark it read, so nobody has to poll the buffer.
 Atomics.notify = (array, index, count) => {
   const seat = seats.findIndex((s) => s.signal.buffer === array.buffer)
-  if (seat >= 0 && Atomics.load(array, 0) === 1) {
-    const { signal, data } = seats[seat]
-    const json = decoder.decode(data.slice(0, Atomics.load(signal, 1)))
+  const state = seat >= 0 && Atomics.load(array, 0)
+  if (state === 1 || state === 4) {
+    const channel = seats[seat]
+    const { signal, data, decoder } = channel
+    // A large board can span buffers, including a split UTF-8 character.
+    channel.json += decoder.decode(data.slice(0, Atomics.load(signal, 1)), { stream: state === 4 })
     Atomics.store(signal, 0, 3)
-    post('message', { seat, json, looks })
-    looks = 0
+    if (state === 1) {
+      post('message', { seat, json: channel.json, looks })
+      channel.json = ''
+      looks = 0
+    }
   }
   return wake(array, index, count)
 }
@@ -59,7 +64,7 @@ async function start({ launcher, module, assets, request, people }) {
   await ready
   self.__forgeAssets = ''
   const buffers = Array.from({ length: people }, () => new SharedArrayBuffer(SEAT_BYTES))
-  for (const b of buffers) seats.push({ signal: new Int32Array(b, 0, 2), data: new Uint8Array(b, 8) })
+  for (const b of buffers) seats.push({ decoder: new TextDecoder(), json: '', signal: new Int32Array(b, 0, 2), data: new Uint8Array(b, 8) })
   self.__forgeSeatSabs = buffers
   self.__forgeSab = buffers[0]
   post('seats', { buffers })

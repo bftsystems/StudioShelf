@@ -7,11 +7,16 @@ const validImage = (s) => typeof s === 'string' && /^data:image\/(jpeg|webp);bas
 const mats = { Ocean: '#215375', Pine: '#1e544e', Orchid: '#59386a', Ember: '#733b36', Slate: '#424761' }
 export function dress(game) {
   const { root, table } = game
+  root.classList.toggle('effects-off', game.settings.effects === false)
+  if (game.styled === table.stripViews && game.styled?.size) return
+  game.styled = table.stripViews
   const skin = read('th3:mat', 'Ocean'),
     url = read('th3:cloth', '')
   root.style.setProperty(
     '--custom-mat',
-    validImage(url) ? 'linear-gradient(#10182747,#10182770),url("' + url + '") center/cover' : 'linear-gradient(145deg,' + (mats[skin] || mats.Ocean) + ',#111934)',
+    validImage(url)
+      ? 'linear-gradient(#10182747,#10182770),url("' + url + '") center/cover'
+      : 'linear-gradient(145deg,' + (mats[skin] || mats.Ocean) + ',#111934)',
   )
   for (const p of game.view?.players || []) {
     const n = table.stripViews?.get(p.id)?.name
@@ -24,6 +29,16 @@ export function dress(game) {
   }
 }
 function fileControl(title, k, width, height, game) {
+  const preview = el('img.skin-preview', { alt: title })
+  const refresh = () => {
+    const src = read(k, '')
+    preview.hidden = !validImage(src)
+    if (!preview.hidden) preview.src = src
+    else preview.removeAttribute('src')
+    game.styled = null
+    dress(game)
+  }
+  refresh()
   const input = el('input', {
     type: 'file',
     accept: 'image/png,image/webp,image/jpeg',
@@ -41,21 +56,29 @@ function fileControl(title, k, width, height, game) {
         canvas.getContext('2d').drawImage(img, (width - w) / 2, (height - h) / 2, w, h)
         img.close()
         if (!save(k, canvas.toDataURL('image/jpeg', 0.83))) throw Error('Browser storage full.')
-        dress(game)
+        if (k === 'th3:cloth') for (const n of input.closest('details')?.querySelectorAll('.swatch') || []) n.setAttribute('aria-pressed', 'false')
+        refresh()
       } catch (e) {
         game.over.toast(e.message)
+      } finally {
+        input.value = ''
       }
     },
   })
   return el(
     'div.row',
     {},
+    preview,
     input,
     btn(title, () => input.click()),
-    btn('Reset', () => {
-      save(k, '')
-      dress(game)
-    }),
+    btn(
+      'Reset',
+      () => {
+        save(k, '')
+        refresh()
+      },
+      { 'aria-label': 'Reset ' + title },
+    ),
   )
 }
 export function personalize(g) {
@@ -72,7 +95,13 @@ export function personalize(g) {
           title: k,
           'aria-label': k,
           style: 'background:' + v,
-          onclick: () => {
+          'aria-pressed': String(!read('th3:cloth', '') && read('th3:mat', 'Ocean') === k),
+          onclick: (e) => {
+            g.styled = null
+            const details = e.currentTarget.closest('details')
+            for (const node of details.querySelectorAll('.swatch')) node.setAttribute('aria-pressed', String(node === e.currentTarget))
+            const preview = details.querySelector('.skin-preview')
+            if (preview) preview.hidden = true
             save('th3:cloth', '')
             save('th3:mat', k)
             dress(g)
@@ -101,39 +130,85 @@ export function damageRows(view, p, over) {
   })
 }
 export function stackView(g) {
-  const view = g.view
-  if (!view) return
-  const index = indexView(view)
-  const label = (id) => view.players.find((p) => p.id === id)?.name || index.get(id)?.card.identity.name || view.stack.find((x) => x.id === id)?.identity.name || 'Target'
-  const shut = g.over.dialog(
-    'workbench',
-    el(
+  const list = el('div.stack-detail'),
+    region = el(
       'div.bench.simple',
       {},
       el(
         'header',
         {},
         el('h2', {}, 'Stack · next to resolve first'),
-        iconBtn('close', 'Close', () => shut()),
+        iconBtn('close', 'Close', () => close()),
       ),
-      view.stack
+      list,
+    )
+  const close = () => {
+    g.refreshStack = null
+    shut()
+  }
+  const shut = g.over.dialog('workbench', region, { label: 'Stack', dismiss: close })
+  g.refreshStack = () => {
+    if (!region.isConnected) {
+      g.refreshStack = null
+      return
+    }
+    const view = g.view,
+      index = indexView(view)
+    const label = (id) =>
+      view.players.find((p) => p.id === id)?.name || index.get(id)?.card.identity?.name || view.stack.find((s) => s.id === id)?.identity?.name || 'Target'
+    list.replaceChildren(
+      ...view.stack
         .slice()
         .reverse()
-        .map((s, i) =>
-          el(
+        .map((s, i) => {
+          const title = s.faceDown || s.isFaceDown || s.hidden ? '' : s.identity?.name
+          return el(
             'section.view-seat',
             {},
-            el('h3', {}, i + 1 + '. ' + s.identity.name),
+            el('h3', {}, i + 1 + '. ' + (title || 'Face down')),
             el('p', {}, label(s.controllerId), ...(s.targets || []).map((t) => ' → ' + label(t.id))),
-            el('p', {}, s.text),
-            btn('Read card', () => g.over.inspect(index.get(s.sourceId)?.card || named(s.identity.name))),
-          ),
-        ),
-    ),
-    { label: 'Stack', dismiss: () => shut() },
+            title && el('p', {}, s.text || ''),
+            title && btn('Read card', () => g.over.inspect(index.get(s.sourceId)?.card || named(title))),
+          )
+        }),
+    )
+    if (!view.stack.length) list.append(el('p', {}, 'All items have resolved or left the stack.'))
+  }
+  g.refreshStack()
+}
+export function damageTable(g) {
+  const groups = el('div')
+  const close = () => {
+    g.refreshDamage = null
+    shut()
+  }
+  const shut = g.over.dialog(
+    'workbench',
+    el('div.bench.simple', {}, el('header', {}, el('h2', {}, 'Commander damage'), iconBtn('close', 'Close', close)), groups),
+    { label: 'Commander damage', dismiss: close },
   )
+  g.refreshDamage = () => {
+    if (!groups.isConnected) {
+      g.refreshDamage = null
+      return
+    }
+    groups.replaceChildren(
+      ...g.view.players.map((p) => {
+        const rows = damageRows(g.view, p, g.over)
+        return el(
+          'section.view-seat',
+          {},
+          el('h3', {}, p.name + ' · ' + p.life + ' life'),
+          rows.length ? el('ul', {}, rows) : el('p', {}, 'No commander damage taken'),
+        )
+      }),
+    )
+  }
+  g.refreshDamage()
 }
 export function highlights(g, before, v) {
+  g.refreshStack?.()
+  g.refreshDamage?.()
   const n = v.stack.length
   g.stackButton.hidden = !n
   g.stackButton.textContent = 'Stack · ' + n
@@ -162,6 +237,12 @@ export function highlights(g, before, v) {
     )
     anim.onfinish = () => node.remove()
   }
+  for (const p of v.players) {
+    const diff = p.life - before.players.find((x) => x.id === p.id)?.life
+    const badge = g.table.stripViews?.get(p.id)?.life
+    if (diff && badge)
+      badge.animate([{ color: diff > 0 ? '#85ffcb' : '#ffa49d', transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 530, easing: 'ease-out' })
+  }
   const top = v.stack.at(-1)
   for (const z of v.zones.filter((z) => z.zone === 'battlefield'))
     for (const c of z.cards) {
@@ -175,7 +256,8 @@ export function highlights(g, before, v) {
       if (c.isAttacking && !prior.isAttacking) fly(c.id, c.attackTargetId || c.attackingPlayerId, 'strike', '#ff936a')
     }
   for (const b of v.combatAssignments || [])
-    if (!(before.combatAssignments || []).some((o) => o.attackerId === b.attackerId && o.blockerId === b.blockerId)) fly(b.blockerId, b.attackerId, 'strike', '#9adfff')
+    if (!(before.combatAssignments || []).some((o) => o.attackerId === b.attackerId && o.blockerId === b.blockerId))
+      fly(b.blockerId, b.attackerId, 'strike', '#9adfff')
 }
 export async function spectatorLink(g) {
   try {

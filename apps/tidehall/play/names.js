@@ -9,6 +9,8 @@ export const fold = (name) =>
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/æ/gi, 'ae')
     .replace(/[’‘ʼ]/g, "'")
+    // Forge sometimes spells a printed ellipsis with spaces between dots.
+    .replace(/\s*\.\s*\.\s*\./g, '...')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase()

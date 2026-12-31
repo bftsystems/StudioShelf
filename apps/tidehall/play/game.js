@@ -1,5 +1,5 @@
 import { Voice } from './voice.js'
-import { damageRows, highlights, personalize, stackView, spectatorLink } from './atmosphere.js'
+import { damageTable, damageRows, highlights, personalize, stackView, spectatorLink } from './atmosphere.js'
 // The table screen: takes what the engine says, lets it play out at a pace a
 // person can follow, and asks the player only what matters.
 import { el, btn, iconBtn, pip, symbols, plural, num, whose, roughly, read, save } from './text.js'
@@ -24,8 +24,8 @@ export class GameScreen {
   /**
    * session: { seats, locals, online, answer, concede, undo, canUndo, leave, chat, listen }
    */
-  constructor(root, session, { onLeave, onAgain }) {
-    Object.assign(this, { root, session, onLeave, onAgain })
+  constructor(root, session, { onLeave, onAgain, onBoard }) {
+    Object.assign(this, { root, session, onLeave, onAgain, onBoard })
     this.settings = loadSettings()
     this.seat = session.locals[0]
     this.views = []
@@ -381,8 +381,11 @@ export class GameScreen {
     if (!this.session.canUndo(this.seat) || this.rewinding) return
     const wait = this.session.undoTime?.(this.seat) || 0
     if (wait > 8 && sure !== true && !this.session.online)
-      return this.confirm('Take your last move back?', `The game has to be played out again up to that point. That takes about ${roughly(wait)}.`, 'Take it back', () =>
-        this.undo(true),
+      return this.confirm(
+        'Take your last move back?',
+        `The game has to be played out again up to that point. That takes about ${roughly(wait)}.`,
+        'Take it back',
+        () => this.undo(true),
       )
     this.rewinding = true
     try {
@@ -543,7 +546,11 @@ export class GameScreen {
           ['normal', 'Normal'],
           ['fast', 'Fast'],
         ].map(([v, t]) =>
-          el('button' + (s.speed === v ? '.on' : ''), { type: 'button', 'aria-pressed': s.speed === v, onclick: () => ((s.speed = v), keep(), drawSpeed()) }, t),
+          el(
+            'button' + (s.speed === v ? '.on' : ''),
+            { type: 'button', 'aria-pressed': s.speed === v, onclick: () => ((s.speed = v), keep(), drawSpeed()) },
+            t,
+          ),
         ),
       )
     drawSpeed()
@@ -561,6 +568,11 @@ export class GameScreen {
         el(
           'div.row',
           {},
+          (this.view?.players.some((p) => Object.keys(p.commanderDamage || {}).length) || this.view?.zones.some((z) => z.zone === 'command' && z.count)) &&
+            btn('Commander damage', () => {
+              shut()
+              damageTable(this)
+            }),
           this.voice &&
             btn(this.voice.stream ? 'Voice controls' : 'Voice chat', () => {
               shut()
@@ -576,7 +588,10 @@ export class GameScreen {
         check(
           'Mana and combat effects',
           () => s.effects !== false,
-          (v) => (s.effects = v),
+          (v) => {
+            s.effects = v
+            this.root.classList.toggle('effects-off', !v)
+          },
         ),
         el('h3', {}, 'Pace of the other players'),
         speed,
@@ -874,6 +889,7 @@ export class GameScreen {
           {},
           btn('Look at the table', () => shut()),
           btn('Change decks', () => this.onLeave(true)),
+          this.onBoard && btn('Sideboard & rematch', this.onBoard),
           this.onAgain && btn('Play again', () => this.onAgain(), { kind: 'main' }),
         ),
       ),
@@ -886,8 +902,9 @@ export class GameScreen {
       el('div.say', {}, el('p.title', {}, title)),
       el(
         'div.keys',
-        { data: { n: 2 } },
+        { data: { n: this.onBoard ? 3 : 2 } },
         el('button.quiet', { type: 'button', onclick: () => this.onLeave(true) }, el('span', {}, 'Change decks')),
+        this.onBoard && btn('Sideboard & rematch', this.onBoard),
         this.onAgain && el('button.main', { type: 'button', onclick: () => this.onAgain() }, el('span', {}, 'Play again')),
       ),
     )

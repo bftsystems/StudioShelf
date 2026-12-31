@@ -60,9 +60,12 @@ If an older installer reports `No module named 'start'`, follow the [one-file re
 
 [Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/) runs Forge in the browser for Commander, Standard, Pioneer, Modern and casual 60-card games. Choose a deck, choose **The computer**, **Friends online** or **This device**, then **Deal the cards**.
 
+- **Check the rules.** In **Rules & engine**, search by card or keyword, check for updates or choose **Empower** to see native coverage. Reload both browsers after an update. Matches and replays require the build they started on.
 - **Play the computer.** One to three opponents in Commander, or one with 60-card decks. Take back a move, close the page and carry on later.
 - **Play friends.** **Friends online → Open a table** gives you a link and a code. Friends choose a deck and press **Ready**. The host verifies every list. Voice and spectator links are optional. Keep your page open while you play.
 - **Bring your deck.** Browse over 180 Commander precons or open **Decks → Bring in a deck**. If a card is missing or uses approximate rules, choose **Replace card** for up to five suggestions or search for your own. The deal stays blocked until every list passes.
+- **Build and collect.** Open **My collection** to track copies or transfer a backup. In a deck, open **Analysis & prices** to check the mana curve, estimated cost and missing cards. Saved decks keep 12 earlier versions.
+- **Play another game.** In non-Commander formats, use **Sideboard & rematch** to swap cards between games. The host checks the original card pool. Spells can access the sideboard during play. Companion selection remains unavailable. Open **Saved games & replays** to find a match and jump to a turn.
 
 It needs Chrome or Edge 119, Firefox 120, Safari 18.2 or newer. See the [Tidehall guide](apps/tidehall/README.md) for what the rules engine knows and where its cards come from.
 
@@ -95,7 +98,7 @@ Open [the local catalog](http://127.0.0.1:8123/). On Windows, substitute `py` fo
 | --- | --- |
 | Catalog and navigation | [index.html](index.html), [workshop/catalog.js](workshop/catalog.js) and [workshop/home.js](workshop/home.js). Keep tool IDs stable for bookmarks and saved projects. |
 | Workshop editors and geometry | [workshop/workbench.js](workshop/workbench.js) and [worker source and rebuild instructions](workshop/source/README.md). |
-| Standalone apps | [apps/](apps/). With Node.js 22 or newer, run `node apps/tidehall/play/release-checks.mjs` and `node apps/tidehall/play/checks.mjs` for Tidehall and its rules engine and `node apps/tidehall/checks.mjs` for the open table. |
+| Standalone apps | [apps/](apps/). With Node.js 22 or newer, run `node apps/tidehall/play/release-checks.mjs`, `node apps/tidehall/play/engine-checks.mjs` and `node apps/tidehall/play/checks.mjs` for Tidehall and its rules engine and `node apps/tidehall/checks.mjs` for the open table. |
 | Downloads | Keep the [Windows package files](downloads/README.md) together. The download page assembles and verifies the ZIP in the browser. The [Tidehall host kit](apps/tidehall/host-kit/README.txt) has its own launcher. |
 | Offline assets | Update the cache version and URL list in [sw.js](sw.js) when changing cached files. Keep paths relative to the project root under `/StudioShelf/`. Tidehall has its own [service worker](apps/tidehall/sw.js) and needs no list. |
 

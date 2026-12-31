@@ -17,6 +17,9 @@ export function publicFrame(v) {
       name: p.name,
       life: p.life,
       status: p.status,
+      commander: Object.values(p.commanderDamage || {})
+        .filter((x) => Number.isFinite(x) && x > 0)
+        .sort((a, b) => b - a),
       board: v.zones
         .filter((z) => z.ownerId === p.id && ['battlefield', 'command', 'graveyard'].includes(z.zone))
         .flatMap((z) =>
@@ -33,7 +36,7 @@ export function publicFrame(v) {
           })),
         ),
     })),
-    stack: v.stack.map((s) => (s.faceDown || s.isFaceDown ? 'Face down' : s.identity?.name || 'Ability')),
+    stack: v.stack.map((s) => (s.faceDown || s.isFaceDown || s.hidden || s.identity?.faceDown ? 'Face down' : s.identity?.name || 'Ability')),
   }
 }
 function render(f, over) {
@@ -70,7 +73,13 @@ function render(f, over) {
         }),
       )
     })
-    return el('section.view-seat', {}, el('h3', {}, p.name + ' · ' + p.life + ' life' + (p.status === 'playing' ? '' : ' · ' + p.status)), groups)
+    return el(
+      'section.view-seat',
+      {},
+      el('h3', {}, p.name + ' · ' + p.life + ' life' + (p.status === 'playing' ? '' : ' · ' + p.status)),
+      p.commander?.length ? el('small', {}, 'Commander damage by source · ' + p.commander.map((n) => n + '/21').join(' · ')) : null,
+      groups,
+    )
   })
   cards.want([...names].map((name) => ({ name })))
   return el(
@@ -97,9 +106,28 @@ function panel(over, title, cleanup) {
 }
 export async function historyDialog(over, carry, refresh) {
   const p = panel(over, 'Saved games & replays')
-  const draw = async () => {
-    const rows = await games()
-    p.status.textContent = rows.length ? 'Stored on this device. Replays show the public board.' : 'Your games will appear here after your first move.'
+  let all = await games()
+  const search = el('input', { type: 'search', placeholder: 'Player, deck or format', 'aria-label': 'Find saved games', oninput: () => draw() })
+  const kind = el(
+    'select',
+    { 'aria-label': 'Game status', onchange: () => draw() },
+    el('option', { value: 'all' }, 'All games'),
+    el('option', { value: 'active' }, 'In progress'),
+    el('option', { value: 'done' }, 'Finished'),
+  )
+  p.tools.append(search, kind)
+  const draw = () => {
+    const q = search.value.toLowerCase().trim()
+    const rows = all.filter(
+      (g) =>
+        (kind.value === 'all' || g.finished === (kind.value === 'done')) &&
+        [g.table.mode, g.table.mode === 'sixty' ? 'Casual' : '', ...g.table.seats.flatMap((s) => [s.name, s.deck?.title])].join(' ').toLowerCase().includes(q),
+    )
+    p.status.textContent = rows.length
+      ? 'Stored on this device. Replays show the public board.'
+      : all.length
+        ? 'No matching games.'
+        : 'Your games will appear here after your first move.'
     p.main.replaceChildren(
       ...rows.map((g) => {
         const current = !g.version || g.version === version
@@ -108,6 +136,8 @@ export async function historyDialog(over, carry, refresh) {
           'section.view-seat',
           {},
           el('h3', {}, label),
+          el('p', {}, g.table.seats.map((s) => s.deck?.title || 'Deck').join(' · ')),
+          g.finished && g.winner && el('p.good', {}, 'Winner · ' + (g.table.seats[Number(String(g.winner).replace('player-', ''))]?.name || 'Unknown')),
           el(
             'p',
             {},
@@ -137,6 +167,7 @@ export async function historyDialog(over, carry, refresh) {
               if (!confirm('Permanently delete ' + label + ' and its replay?')) return
               await dropSavedGame(g.table.saveId || 'current')
               await refresh()
+              all = await games()
               draw()
             }),
           ),
@@ -160,10 +191,25 @@ function replay(over, g) {
     })
   p.status.textContent = 'Replaying saved decisions…'
   const range = el('input', { type: 'range', min: 0, max: 0, value: 0, 'aria-label': 'Replay position', oninput: (e) => show(+e.target.value) })
+  const turn = el('select', { 'aria-label': 'Jump to turn', onchange: () => show(+turn.value) })
+  const speed = el(
+    'select',
+    {
+      'aria-label': 'Replay speed',
+      onchange: () => {
+        if (timer) {
+          pause()
+          run()
+        }
+      },
+    },
+    ...[0.5, 1, 2, 4].map((v) => el('option', { value: v, selected: v === 1 }, v + '×')),
+  )
   const show = (k) => {
     if (!frames.length) return
     pos = Math.max(0, Math.min(k, frames.length - 1))
     range.value = pos
+    turn.value = String(frames.findIndex((f) => f.turn === frames[pos].turn))
     p.main.replaceChildren(render(frames[pos], over))
     p.status.textContent = 'Board ' + (pos + 1) + ' of ' + frames.length + ' · public cards only'
   }
@@ -172,22 +218,30 @@ function replay(over, g) {
     timer = null
     play.lastChild.textContent = 'Play'
   }
+  function run() {
+    play.lastChild.textContent = 'Pause'
+    timer = setInterval(() => (pos + 1 < frames.length ? show(pos + 1) : pause()), 1100 / Number(speed.value))
+  }
   const play = btn('Play', () => {
     if (timer) return pause()
     if (pos === frames.length - 1) show(0)
-    play.lastChild.textContent = 'Pause'
-    timer = setInterval(() => (pos + 1 < frames.length ? show(pos + 1) : pause()), 1100)
+    run()
   })
   const finish = () => {
     if (stopped) return
     stopped = true
     queueMicrotask(() => host.close())
     range.max = Math.max(0, frames.length - 1)
+    frames.forEach((f, i) => {
+      if (!i || f.turn !== frames[i - 1].turn) turn.append(el('option', { value: i }, 'Turn ' + f.turn))
+    })
     p.tools.replaceChildren(
       btn('Previous', () => show(pos - 1)),
       play,
       btn('Next', () => show(pos + 1)),
       range,
+      turn,
+      speed,
     )
     if (!frames.length) p.status.textContent = 'No recorded moves.'
     else show(0)
@@ -262,9 +316,12 @@ export async function shareBoard(game) {
 export async function watch(over, id) {
   if (!/^th-watch-[a-f0-9-]{36}$/.test(id)) return
   let peer,
+    retry,
+    attempts = 0,
     closed = false
   const p = panel(over, 'Spectator view', () => {
     closed = true
+    clearTimeout(retry)
     peer?.destroy()
     history.replaceState(null, '', location.pathname)
   })
@@ -273,21 +330,59 @@ export async function watch(over, id) {
     const Peer = await loadPeer()
     if (closed) return
     peer = new Peer({ secure: true, debug: 0 })
-    const lost = () => (p.status.textContent = 'Broadcast unavailable. Ask the host for an active link.')
-    peer.on('error', lost)
-    peer.on('open', () => {
-      const c = peer.connect(id, { reliable: true })
+    let channel
+    function lost() {
+      if (closed || retry) return
+      if (attempts >= 4) {
+        p.status.textContent = 'Broadcast unavailable. Ask the host for an active link.'
+        p.tools.replaceChildren(
+          btn('Reconnect', () => {
+            attempts = 0
+            connect()
+          }),
+        )
+        return
+      }
+      p.status.textContent = 'Connection lost · Retrying…'
+      retry = setTimeout(() => {
+        retry = null
+        connect()
+      }, 1000 * ++attempts)
+    }
+    function connect() {
+      if (closed) return
+      p.tools.replaceChildren()
+      if (peer.destroyed || peer.disconnected) {
+        if (!peer.destroyed) peer.reconnect()
+        else {
+          p.status.textContent = 'Reload to reconnect to this table.'
+        }
+        return
+      }
+      const old = channel
+      const c = (channel = peer.connect(id, { reliable: true }))
+      old?.close()
       c.on('data', (f) => {
         try {
+          if (channel !== c || closed) return
+          clearTimeout(retry)
+          retry = null
+          attempts = 0
           p.main.replaceChildren(render(f, over))
           p.status.textContent = 'Live · Public board only'
         } catch {
           lost()
         }
       })
-      c.on('close', lost)
-      c.on('error', lost)
-    })
+      c.on('close', () => {
+        if (channel === c) lost()
+      })
+      c.on('error', () => {
+        if (channel === c) lost()
+      })
+    }
+    peer.on('error', lost)
+    peer.on('open', connect)
   } catch {
     p.status.textContent = 'Could not load the connection service.'
   }

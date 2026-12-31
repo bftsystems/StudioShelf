@@ -1,3 +1,7 @@
+import { paperEmpower } from './empower-list.js'
+import { sources, checkSources } from './build.js'
+import { version } from './version.js'
+import { printLines, editCopy } from './copies.js'
 import { workshop } from './studio.js'
 import { checkDeck, catalogue, inspect } from './compat.js'
 // Choosing a deck: ready-made decks shown by the card on the box, your own
@@ -96,10 +100,14 @@ export function openLibrary(over, { mode, title = 'Choose a deck' }) {
         ...[
           ['ready', 'Browse decks'],
           ['mine', 'My decks'],
-        ].map(([k, t]) => el('button' + (tab === k ? '.on' : ''), { type: 'button', 'aria-pressed': tab === k, onclick: () => ((tab = k), (limit = 36), draw()) }, t)),
+        ].map(([k, t]) =>
+          el('button' + (tab === k ? '.on' : ''), { type: 'button', 'aria-pressed': tab === k, onclick: () => ((tab = k), (limit = 36), draw()) }, t),
+        ),
       )
       if (tab === 'mine') {
-        const list = lib.myDecks().filter((d) => (mode === 'commander' ? d.leaders.length : !d.leaders.length) && (!q || fold(d.title + d.leaders.join()).includes(q)))
+        const list = lib
+          .myDecks()
+          .filter((d) => (mode === 'commander' ? d.leaders.length : !d.leaders.length) && (!q || fold(d.title + d.leaders.join()).includes(q)))
         grid.replaceChildren(
           el(
             'button.tile.add',
@@ -243,8 +251,13 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
           ),
       )
     }
-    const setLeader = () => {
-      const legends = [...new Set(deck.main)].filter((n) => /Legendary.*(?:Creature|Planeswalker|Vehicle|Spacecraft)/.test(cards.faceOf(cards.find(n), n)?.type || ''))
+    const setLeader = async () => {
+      const db = await catalogue()
+      const legends = [...new Set(deck.main)].filter((n) => {
+        const rec = db.get(cards.key(n))
+        return rec?.leader || rec?.background
+      })
+      if (!legends.length) return over.toast('No eligible commanders found in the main deck. Open Deck builder to add one.')
       return (
         legends.length &&
         over
@@ -259,7 +272,8 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
           })
           .then((got) => {
             if (!got) return
-            deck = { ...deck, main: deck.main.filter((n) => !got.includes(n)).concat(deck.leaders), leaders: got }
+            for (const name of deck.leaders) deck = editCopy(deck, 'leaders', 0, name, 'main')
+            for (const name of got) deck = editCopy(deck, 'main', deck.main.indexOf(name), name, 'leaders')
             draw()
             judge()
           })
@@ -267,8 +281,8 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
     }
     let round = 0,
       closed = false
-    const build = async (issue) => {
-      const next = await workshop(over, deck, mode, issue, issue ? 'Repair' : 'Build')
+    const build = async (issue, tab) => {
+      const next = await workshop(over, deck, mode, issue, issue ? 'Repair' : tab || 'Build')
       if (!next) return
       if (next === 'switch') return done('switch')
       deck = next
@@ -288,7 +302,11 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
         ok.disabled = !report.ok
         const summary = el('strong.' + (report.ok ? 'good' : 'warn'), {}, report.ok ? 'No known incompatibilities' : 'Changes required before play')
         const copy = btn('Copy report', async () => {
-          const lines = ['Tidehall · ' + report.version + ' · ' + mode, ...report.errors, ...report.issues.map((x) => x.zone + ' · ' + x.name + ' — ' + x.reason)]
+          const lines = [
+            'Tidehall · ' + report.version + ' · ' + mode,
+            ...report.errors,
+            ...report.issues.map((x) => x.zone + ' · ' + x.name + ' — ' + x.reason),
+          ]
           try {
             await navigator.clipboard.writeText(lines.join('\n'))
             over.toast('Copied. Only affected cards and check results are included.')
@@ -311,8 +329,16 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
           ...(report.issues.length > 8 ? [el('p', {}, report.issues.length - 8 + ' more to repair')] : []),
           ...(!report.ok ? [btn('Choose another deck', () => done('switch')), btn('Check again', judge), copy] : []),
         )
+        if (deck.planes?.length || deck.schemes?.length)
+          flags.append(
+            btn('Set aside planes and schemes', () => {
+              deck = { ...deck, planes: [], schemes: [] }
+              draw()
+              judge()
+            }),
+          )
         if (mode === 'commander') flags.append(btn('Choose commander', setLeader))
-        for (const t of lib.notes(deck, mode)) if (!/^No commander/.test(t)) flags.append(el('p', {}, t))
+        if (mode === 'sixty') for (const t of lib.notes(deck, mode)) if (!/^No commander/.test(t)) flags.append(el('p', {}, t))
       } catch (e) {
         if (current === round) flags.replaceChildren(el('p', {}, 'Card checks unavailable. Reconnect before playing.'), btn('Try again', judge))
       }
@@ -321,6 +347,8 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
       tools.replaceChildren(
         ok,
         btn('Deck builder', () => build()),
+        btn('Analysis & prices', () => build(null, 'Analysis')),
+        mine && btn('Deck versions', () => build(null, 'Versions')),
         btn('Export list', () => {
           const a = el('a', {
             download: (deck.title.replace(/[^\w -]/g, '') || 'Tidehall') + '.txt',
@@ -370,16 +398,11 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
 }
 
 export const listText = (d) => {
-  const lines = (names) => {
-    const m = new Map()
-    for (const n of names) m.set(n, (m.get(n) || 0) + 1)
-    return [...m].map(([n, k]) => k + ' ' + n + (d.prints?.[n] ? ` (${d.prints[n][0].toUpperCase()}) ${d.prints[n][1]}` : ''))
-  }
   return [
-    ...(d.leaders.length ? ['Commander', ...lines(d.leaders), ''] : []),
+    ...(d.leaders.length ? ['Commander', ...printLines(d, 'leaders'), ''] : []),
     'Deck',
-    ...lines(d.main),
-    ...['side', 'planes', 'schemes', 'tokens'].flatMap((k) => (d[k]?.length ? ['', k === 'side' ? 'Sideboard' : k, ...lines(d[k])] : [])),
+    ...printLines(d, 'main'),
+    ...['side', 'planes', 'schemes', 'tokens'].flatMap((k) => (d[k]?.length ? ['', k === 'side' ? 'Sideboard' : k, ...printLines(d, k)] : [])),
   ].join('\n')
 }
 /** Paste a list, open a file, or try a Moxfield link. */
@@ -447,7 +470,11 @@ export function importDeck(over, mode, deck = null) {
           'div.form',
           {},
           el('h2', {}, deck ? 'Edit deck' : 'Bring in a deck'),
-          el('p', {}, 'Paste a Moxfield URL, a JSON export or a list with one card and its quantity per line. Include Commander and Sideboard headings where needed.'),
+          el(
+            'p',
+            {},
+            'Paste a Moxfield URL, a JSON export or a list with one card and its quantity per line. Include Commander and Sideboard headings where needed.',
+          ),
           el('label', {}, 'Name', title),
           el('label', {}, 'Cards', area),
           el(
@@ -472,40 +499,76 @@ export function importDeck(over, mode, deck = null) {
   })
 }
 
-async function coverage(over) {
-  const field = el('input', { placeholder: 'Filter by name or mechanic', 'aria-label': 'Search coverage' })
-  const rows = el('div.checklist')
+
+export async function coverage(over) {
+  const field = el('input', { type: 'search', placeholder: 'Find a card or keyword', 'aria-label': 'Search coverage' })
+  const rows = el('div.checklist', {}, 'Reading card scripts…')
+  const status = el('p', { role: 'status' }, 'Updates are tested before release.')
+  const summary = el('p')
+  const check = btn('Check for updates', async () => {
+    check.disabled = true
+    status.textContent = 'Checking Tidehall and Forge…'
+    try {
+      const [current, upstream] = await Promise.allSettled([
+        fetch(new URL('./version.js?check=1', import.meta.url), { cache: 'no-store', signal: AbortSignal.timeout(15000) })
+          .then(async (r) => r.ok && (await r.text()).match(/export const version = '([a-f0-9]+)'/)?.[1]),
+        checkSources(),
+      ])
+      const live = current.value
+      const code = upstream.value
+      status.textContent = !live ? 'Could not check the site. Try again online.'
+        : live !== version ? 'A tested update is available. Reload Tidehall before starting a match.'
+        : !code ? 'This is the published build. Could not check upstream Forge.'
+        : code.engineChanged ? 'A newer Forge engine is available for testing. Tidehall is on its published build.'
+        : code.upstreamChanged ? 'Tidehall is up to date. Forge has newer source changes awaiting review.'
+        : 'Tidehall and its Forge sources are up to date.'
+    } finally {
+      check.disabled = false
+    }
+  })
+  const showBlocked = el('input', { type: 'checkbox', checked: true })
   const shut = over.dialog(
     'workbench',
-    el(
-      'div.bench.simple',
-      {},
-      el(
-        'header',
-        {},
-        el('h2', {}, 'Rules coverage'),
-        iconBtn('close', 'Close', () => shut()),
+    el('div.bench.simple.engine-status', {},
+      el('header', {}, el('h2', {}, 'Rules & engine'), iconBtn('close', 'Close', () => shut())),
+      el('div.build-info', {},
+        el('b', {}, 'Forge ' + sources.forge.slice(0, 8) + ' · Tidehall ' + version),
+        summary,
+        el('div.row', {}, check, status),
       ),
-      field,
+      el('div.row', {},
+        field,
+        el('label', {}, showBlocked, ' Blocked only'),
+        btn('Empower', () => { showBlocked.checked = false; field.value = 'Empower Jace'; show() }),
+      ),
       rows,
     ),
-    { label: 'Rules coverage', dismiss: () => shut() },
+    { label: 'Rules & engine', dismiss: () => shut() },
   )
+  let records = []
+  function show() {
+    const q = fold(field.value)
+    const list = records.filter((r) => (!showBlocked.checked || r.reason) &&
+      (!q || fold(r.name + ' ' + r.reason + ' ' + (r.keywords || '')).includes(q)))
+    const count = list.length.toLocaleString()
+    const matched = q === 'empower jace' && !showBlocked.checked
+      ? paperEmpower.filter((name) => list.some((r) => !r.reason && cards.key(r.name) === cards.key(name))).length
+      : null
+    rows.replaceChildren(
+      matched !== null && el('p.good', {}, matched + ' of ' + paperEmpower.length + ' paper Empower cards supported. Other print types also appear below.'),
+      el('p', {}, (list.length > 200 ? 'First 200 of ' : '') + count + ' matches · Format legality is checked separately.'),
+      ...list.slice(0, 200).map((r) => el('p', {}, r.name + ' — ', r.reason || el('span.good', {}, 'Supported'))),
+    )
+  }
   try {
     const db = await catalogue()
-    const show = () => {
-      const q = fold(field.value)
-      const list = [...db.values()].filter(
-        (r) => r.reason && (r.approx || r.reason !== 'No script in this rules release' || q) && fold(r.name + ' ' + r.reason).includes(q),
-      )
-      rows.replaceChildren(
-        el('p', {}, 'Known exceptions · ' + list.length + '. Approximate and missing rules block play. Search to include other unrecognized names.'),
-        ...list.slice(0, 300).map((r) => el('p', {}, r.name + ' — ' + r.reason)),
-      )
-    }
-    field.oninput = show
+    records = [...db.values()].sort((a, b) => a.name.localeCompare(b.name))
+    const supported = records.filter((r) => !r.reason).length
+    summary.textContent = 'Scripts checked ' + sources.date + ' · ' + supported.toLocaleString() + ' names supported · ' +
+      (records.length - supported).toLocaleString() + ' blocked. Missing rules stop the deal.'
+    field.oninput = showBlocked.onchange = show
     show()
   } catch {
-    rows.textContent = 'Could not load the rules files.'
+    rows.textContent = 'Could not load the rules files. Reconnect and reopen this panel.'
   }
 }

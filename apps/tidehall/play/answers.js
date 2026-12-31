@@ -7,6 +7,7 @@ const unique = (a) => new Set(a).size === a.length
 const steps = ['untap', 'upkeep', 'draw', 'main1', 'combatBegin', 'combatDeclareAttackers', 'combatDeclareBlockers', 'combatFirstStrikeDamage', 'combatDamage', 'combatEnd', 'main2', 'endOfTurn', 'cleanup']
 
 const checks = {
+  chooseStartingPlayer: (i, o) => o.type === 'chooseStartingPlayerDecision' && i.playerIds.includes(o.playerId) && { type: o.type, playerId: o.playerId },
   mulligan: (i, o) => o.type === 'mulliganDecision' && typeof o.keep === 'boolean' && { type: o.type, keep: o.keep },
   mulliganPutBack: (i, o) => {
     const ids = list(o.cardIds)
@@ -101,6 +102,8 @@ export function check(input, output) {
 /** The quietest legal answer: used for a player who has left the table. */
 export function fallback(i) {
   switch (i.type) {
+    case 'chooseStartingPlayer':
+      return { type: 'chooseStartingPlayerDecision', playerId: i.playerIds[0] }
     case 'mulligan':
       return { type: 'mulliganDecision', keep: true }
     case 'mulliganPutBack':

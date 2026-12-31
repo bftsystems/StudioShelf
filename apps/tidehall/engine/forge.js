@@ -1376,6 +1376,21 @@ wasmImports.jsbody = {
 			return this?.toString()?? 'undefined';
 		}catch( e ) {
 			conversion.handleJSError(e);}}).call(...args),
+	'_SabTransport.awaitAnswer___I_I_Z' : (...args) => (function(seat,timeoutMs){
+		try{
+			const sig = globalThis.__mbSeats[globalThis.__mbSeatOf(seat)].sig;const cur = Atomics.load(sig, 0);if (cur === 2) return true;Atomics.wait(sig, 0, cur, timeoutMs);return Atomics.load(sig, 0) === 2;
+		}catch( e ) {
+			conversion.handleJSError(e);}}).call(...args),
+	'_SabTransport.awaitReplayActivation___V' : (...args) => (function(){
+		try{
+			const control = new Int32Array(globalThis.__forgeRewindControl);postMessage({ type: 'event', event: 'forge:replay_ready', payload: {} });while (Atomics.load(control, 0) !== 2) Atomics.wait(control, 0, 0);
+		}catch( e ) {
+			conversion.handleJSError(e);}}).call(...args),
+	'_SabTransport.bindDirectiveLanes___V' : (...args) => (function(){
+		try{
+			const seats = globalThis.__forgeDirectiveLanes || [];const host = globalThis.__forgeHostLane;globalThis.__mbLanes = (host ? [...seats, host] : seats).map((lane) => ({  sig: new Int32Array(lane, 0, 2), data: new Uint8Array(lane, 8) }));
+		}catch( e ) {
+			conversion.handleJSError(e);}}).call(...args),
 	'_SabTransport.bindSeats___I' : (...args) => (function(){
 		try{
 			const sabs = globalThis.__forgeSeatSabs;if (!Array.isArray(sabs) || !sabs.length) throw new Error('globalThis.__forgeSeatSabs is not set');globalThis.__mbSeats = sabs.map((sab) => sab && ({  sig: new Int32Array(sab, 0, 2), data: new Uint8Array(sab, 8) }));const first = globalThis.__mbSeats.findIndex((s) => s);globalThis.__mbSeatOf = (seat) => (globalThis.__mbSeats[seat] ? seat : first);globalThis.__mbSig = globalThis.__mbSeats[first].sig;globalThis.__mbData = globalThis.__mbSeats[first].data;return globalThis.__mbSeats.filter((s) => s).length;
@@ -1386,9 +1401,29 @@ wasmImports.jsbody = {
 			const sab = globalThis.__forgeSab;if (!sab) throw new Error('globalThis.__forgeSab is not set');globalThis.__mbSab = sab;globalThis.__mbSig = new Int32Array(sab, 0, 2);globalThis.__mbData = new Uint8Array(sab, 8);globalThis.__mbSeats = [{ sig: globalThis.__mbSig, data: globalThis.__mbData }];globalThis.__mbSeatOf = () => 0;return true;
 		}catch( e ) {
 			conversion.handleJSError(e);}}).call(...args),
+	'_SabTransport.fullDirectiveLane___I' : (...args) => (function(){
+		try{
+			return globalThis.__mbLanes.findIndex((lane) => Atomics.load(lane.sig, 0) === 1);
+		}catch( e ) {
+			conversion.handleJSError(e);}}).call(...args),
+	'_SabTransport.hostDirectiveLane___I' : (...args) => (function(){
+		try{
+			return globalThis.__forgeHostLane ? globalThis.__mbLanes.length - 1 : -1;
+		}catch( e ) {
+			conversion.handleJSError(e);}}).call(...args),
+	'_SabTransport.localSeat___I' : (...args) => (function(){
+		try{
+			const sabs = globalThis.__forgeSeatSabs;return Array.isArray(sabs) ? sabs.indexOf(globalThis.__forgeSab) : 0;
+		}catch( e ) {
+			conversion.handleJSError(e);}}).call(...args),
 	'_SabTransport.post___String_String_V' : (...args) => (function(name,json){
 		try{
 			postMessage({ type: 'event', event: name, payload: JSON.parse(json) });
+		}catch( e ) {
+			conversion.handleJSError(e);}}).call(...args),
+	'_SabTransport.promptOffset___I' : (...args) => (function(){
+		try{
+			return globalThis.__forgePromptOffset || 0;
 		}catch( e ) {
 			conversion.handleJSError(e);}}).call(...args),
 	'_SabTransport.recv___I_String' : (...args) => (function(seat){
@@ -1401,9 +1436,19 @@ wasmImports.jsbody = {
 			return (globalThis.__mbSeats || []).length;
 		}catch( e ) {
 			conversion.handleJSError(e);}}).call(...args),
-	'_SabTransport.send___I_String_Z' : (...args) => (function(seat,json){
+	'_SabTransport.send___I_String_V' : (...args) => (function(seat,json){
 		try{
-			const s = globalThis.__mbSeats[globalThis.__mbSeatOf(seat)];const sig = s.sig, data = s.data;for (;;) {  const cur = Atomics.load(sig, 0);  if (cur === 0 || cur === 2 || cur === 3) break;  Atomics.wait(sig, 0, cur);}const bytes = new TextEncoder().encode(json);if (bytes.length > data.length) return false;data.set(bytes, 0);Atomics.store(sig, 1, bytes.length);Atomics.store(sig, 0, 1);Atomics.notify(sig, 0);return true;
+			const s = globalThis.__mbSeats[globalThis.__mbSeatOf(seat)];const sig = s.sig, data = s.data;const bytes = new TextEncoder().encode(json);let sent = 0;do {  for (;;) {    const cur = Atomics.load(sig, 0);    if (cur === 0 || cur === 2 || cur === 3) break;    Atomics.wait(sig, 0, cur);  }  const part = bytes.subarray(sent, sent + data.length);  data.set(part, 0);  sent += part.length;  Atomics.store(sig, 1, part.length);  Atomics.store(sig, 0, sent < bytes.length ? 4 : 1);  Atomics.notify(sig, 0);} while (sent < bytes.length);
+		}catch( e ) {
+			conversion.handleJSError(e);}}).call(...args),
+	'_SabTransport.takeDirective___I_String' : (...args) => (function(index){
+		try{
+			const lane = globalThis.__mbLanes[index];const directive = new TextDecoder().decode(lane.data.slice(0, Atomics.load(lane.sig, 1)));Atomics.store(lane.sig, 0, 0);return directive;
+		}catch( e ) {
+			conversion.handleJSError(e);}}).call(...args),
+	'_SabTransport.waitForRewind___String_V' : (...args) => (function(snapshot){
+		try{
+			const control = new Int32Array(globalThis.__forgeRewindControl);Atomics.store(control, 0, 0);postMessage({ type: 'event', event: 'forge:rewind', payload: JSON.parse(snapshot) });while (Atomics.load(control, 0) === 0) Atomics.wait(control, 0, 0);
 		}catch( e ) {
 			conversion.handleJSError(e);}}).call(...args),
 	'_WasmMain.announceReady___V' : (...args) => (function(){
@@ -1421,14 +1466,9 @@ wasmImports.jsbody = {
 			return Array.isArray(globalThis.__forgeSeatSabs) && globalThis.__forgeSeatSabs.length > 0;
 		}catch( e ) {
 			conversion.handleJSError(e);}}).call(...args),
-	'_WasmMain.hostReadAssets___String_String' : (...args) => (function(path){
+	'_WasmMain.tidehallFiles___String' : (...args) => (function(){
 		try{
-			if (typeof self !== 'undefined' && self.__forgeAssets) return self.__forgeAssets;if (typeof require === 'function') {  const fs = require('fs'); const zlib = require('zlib');  return zlib.gunzipSync(fs.readFileSync(path)).toString('utf8');}const url = new URL(path.replace(/\.gz$/, ''), self.location.href).href;const xhr = new XMLHttpRequest();xhr.open('GET', url, false);xhr.send(null);if (xhr.status !== 200 && xhr.status !== 0) throw new Error('asset fetch failed: ' + xhr.status);return xhr.responseText;
-		}catch( e ) {
-			conversion.handleJSError(e);}}).call(...args),
-	'_WasmMain.hostReadGunzippedBase64___String_String' : (...args) => (function(path){
-		try{
-			const fs = require('fs'); const zlib = require('zlib');return zlib.gunzipSync(fs.readFileSync(path)).toString('base64');
+			return globalThis.__forgeAssets;
 		}catch( e ) {
 			conversion.handleJSError(e);}}).call(...args),
 	'_WebImageHttpHandlerSubstitutions$XhrUrlConnection.jsConnect___String_JSValue' : (...args) => (function(urlString){

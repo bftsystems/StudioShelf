@@ -1,7 +1,10 @@
+import { version } from './version.js'
+import { samePool } from './sideboard.js'
 import { checkDeck, reasonFor } from './compat.js'
 // Playing with friends. One browser hosts the table and runs the engine; the
 // others only see what their seat may see. PeerJS introduces the browsers to
 // each other, then the game travels directly between them.
+import { key } from './cards.js'
 import { clean } from '../decks.js'
 import { newSeed } from './host.js'
 
@@ -200,6 +203,10 @@ export class RoomHost {
         if (++burst > 60 && m.t !== 'a') return
         if (!seat) {
           if (m.t !== 'hello' || !/^[A-Z2-9]{24}$/.test(m.ticket || '')) return wire.close()
+          if (m.version !== version) {
+            wire.send({ t: 'no', text: 'Different rules versions. Both players should reload Tidehall, then join again.' })
+            return wire.close()
+          }
           seat = this.seats.find((s) => s.ticket === m.ticket)
           if (!seat) {
             if (this.session || this.seats.length >= this.max) {
@@ -275,6 +282,7 @@ export class RoomHost {
       }
       try {
         const deck = { ...clean(m.deck), prints: cleanPrints(m.deck.prints) }
+        if (seat.pool && !samePool(seat.pool, deck)) return fail('Only cards from the previous game can be used during sideboarding.')
         checkDeck(deck, this.mode)
           .then((report) => {
             if (this.session || seat.check !== request || !seat.here) return
@@ -330,7 +338,8 @@ export class RoomHost {
     }))
   }
   #lobby() {
-    for (const s of this.seats) if (s.kind === 'friend') this.wires.get(s.id)?.send({ t: 'lobby', you: s.id, mode: this.mode, seats: this.#seatList() })
+    for (const s of this.seats)
+      if (s.kind === 'friend') this.wires.get(s.id)?.send({ t: 'lobby', version, you: s.id, mode: this.mode, seats: this.#seatList(), round: this.round, pool: s.pool })
   }
   /** Something about my own seat or the computer players changed. */
   update() {
@@ -367,8 +376,9 @@ export class RoomHost {
   }
   #start(s) {
     this.wires.get(s.id)?.send({
-      t: 'start',
+      t: 'start', version,
       seat: this.at(s),
+      own: s.deck,
       seats: this.session.seats.map((x) => ({ name: x.name, kind: x.kind, title: x.deck?.title || '' })),
     })
   }
@@ -442,18 +452,21 @@ export class RoomHost {
     })
   }
   /** Back to the seats, with everyone still here. */
-  again() {
+  again(board = false) {
+    this.round = board ? random(8) : null
+    this.voices?.clear()
     this.session = null
     this.seats = this.seats.filter((s) => s.here || !s.left)
     for (const s of this.seats) {
       s.left = false
+      s.pool = board ? s.deck : null
       if (s.kind === 'friend') {
         s.deck = null
         s.check = null
       }
     }
     this.broadcast({ t: 'again' })
-    this.#lobby()
+    this.update()
   }
   close() {
     if (this.dead) return
@@ -543,6 +556,11 @@ export class Guest {
         conn,
         (m) => {
           if (this.dead || this.wire !== wire) return
+          if ((m.t === 'lobby' || m.t === 'start') && m.version !== version) {
+            this.close()
+            this.on.error('Different rules versions. Both players should reload Tidehall, then join again.')
+            return
+          }
           if (!this.linked) {
             this.linked = true
             this.tries = 0
@@ -567,8 +585,9 @@ export class Guest {
       )
       this.wire = wire
       conn.on('open', () => {
-        wire.send({ t: 'hello', ticket: this.ticket, name: this.name })
+        wire.send({ t: 'hello', version, ticket: this.ticket, name: this.name })
         if (!this.started) this.deck = null
+        if (this.started) this.restoreVoice?.()
       })
     })
   }
@@ -655,8 +674,12 @@ export class Guest {
   setDeck(deck, missing = []) {
     this.deck = deck
     this.missing = missing
-    const { title, main, leaders, side, planes, schemes, tokens, prints } = deck
-    this.wire?.send({ t: 'deck', deck: { title, main, leaders, side: side || [], planes: planes || [], schemes: schemes || [], tokens: tokens || [], prints }, missing })
+    const { title, main, leaders, side, planes, schemes, tokens, prints, copies } = deck
+    this.wire?.send({
+      t: 'deck',
+      deck: { title, main, leaders, side: side || [], planes: planes || [], schemes: schemes || [], tokens: tokens || [], prints, copies },
+      missing,
+    })
   }
   setName(name) {
     this.name = name
@@ -672,13 +695,25 @@ export class Guest {
   }
 }
 class GuestSession {
-  constructor(guest, { seat, seats }) {
+  constructor(guest, { seat, seats, own }) {
+    if (own) {
+      try {
+        guest.own = guest.deck = { ...clean(own), prints: cleanPrints(own.prints) }
+      } catch {
+        /* Older hosts can omit the deck. */
+      }
+    }
     this.guest = guest
     seat = Number.isInteger(seat) && seat >= 0 && seat < 8 ? seat : 0
     this.seats = (Array.isArray(seats) ? seats : [])
       .slice(0, 8)
-      .map((s, i) => ({ name: trim(s.name, 26) || 'Player', kind: i === seat ? 'local' : s.kind === 'bot' ? 'bot' : 'remote', deck: { title: trim(s.title, 80) } }))
+      .map((s, i) => ({
+        name: trim(s.name, 26) || 'Player',
+        kind: i === seat ? 'local' : s.kind === 'bot' ? 'bot' : 'remote',
+        deck: { title: trim(s.title, 80) },
+      }))
     if (this.seats[seat] && (guest.deck || guest.own)) this.seats[seat].deck = guest.deck || guest.own
+    if (this.seats[seat]) this.seats[seat].prints = new Map(Object.entries(this.seats[seat].deck.prints || {}).map(([name, p]) => [key(name), p]))
     this.locals = [seat]
     this.online = true
     this.early = []

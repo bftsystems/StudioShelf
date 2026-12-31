@@ -413,9 +413,9 @@
   min-width: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .line.block path:not(.shade, .tip),
-  .line.attack path:not(.shade, .tip),
-  .line.target path:not(.shade, .tip) {
+  .game:not(.effects-off) .line.block path:not(.shade, .tip),
+  .game:not(.effects-off) .line.attack path:not(.shade, .tip),
+  .game:not(.effects-off) .line.target path:not(.shade, .tip) {
     stroke-dasharray: 10 5;
     animation: current-flow 1.2s infinite linear;
   }
@@ -425,3 +425,74 @@
     }
   }
 }
+.swap-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.swap-group {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.swap-group h3 {
+  margin-bottom: 10px;
+}
+.swap-group .bench-row button:first-child {
+  white-space: normal;
+}
+.collection-tools .row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.bench-body details {
+  margin: 12px 0;
+  line-height: 1.5;
+}
+.bench-body summary {
+  color: #ffe0a5;
+  cursor: pointer;
+}
+@media (max-width: 700px) {
+  .swap-columns {
+    grid-template-columns: 1fr;
+  }
+  .bench-row button:first-child {
+    white-space: normal;
+    word-break: break-word;
+  }
+}
+.skin-preview {
+  width: 54px;
+  height: 40px;
+  border-radius: 7px;
+  object-fit: cover;
+}
+.skin-preview[alt^='Portrait'] {
+  width: 40px;
+  border-radius: 50%;
+}
+.swatch[aria-pressed='true'] {
+  outline: 2px solid #ffd698;
+  outline-offset: 2px;
+}
+.stack-detail .view-seat:first-child {
+  border-color: #f7c778;
+}
+.command-stat .crest {
+  display: grid;
+  place-items: center;
+}
+.engine-status .build-info {
+  background: #89e6c60c;
+  border: 1px solid #89e6c63d;
+  border-radius: 14px;
+  padding: 14px;
+}
+.engine-status .row {display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+.engine-status .row p {flex:1 1 220px; margin:0}
+.engine-status input[type=search] {flex:1 1 220px; min-width:0}
+.engine-status label {display:inline-flex; align-items:center; gap:6px}
+.engine-status input[type=checkbox] {width:18px; height:18px; accent-color:#90eccd}
+.engine-status .checklist p {overflow-wrap:anywhere}

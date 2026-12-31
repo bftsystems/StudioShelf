@@ -1,10 +1,12 @@
+import { workshop } from './studio.js'
+import { sideboard, samePool } from './sideboard.js'
 import { checkDeck, reasonFor, strict } from './compat.js'
 import { historyDialog, watch } from './viewer.js'
 import { version } from './version.js'
 // The first page: pick who you play with, pick decks, sit down.
 import { $, el, btn, iconBtn, icon, read, save, plural, whose } from './text.js'
 import { Over } from './over.js'
-import { openLibrary, deckSheet, boxOf } from './library.js'
+import { openLibrary, deckSheet, boxOf, coverage } from './library.js'
 import * as lib from './decklib.js'
 import { prepare, blocker, files } from './engine.js'
 import { savedGame } from './host.js'
@@ -44,7 +46,10 @@ const seatsMax = () => (state.mode === 'commander' ? 4 : 2)
 async function seal() {
   if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return
   try {
-    const mine = await navigator.serviceWorker.register(new URL('../sw.js', import.meta.url), { scope: new URL('../', import.meta.url).pathname, updateViaCache: 'none' })
+    const mine = await navigator.serviceWorker.register(new URL('../sw.js', import.meta.url), {
+      scope: new URL('../', import.meta.url).pathname,
+      updateViaCache: 'none',
+    })
     if (self.crossOriginIsolated) return sessionStorage.removeItem('th2:sealing')
     const tries = Number(sessionStorage.getItem('th2:sealing')) || 0
     if (tries >= 2) return
@@ -75,7 +80,15 @@ const excuse = () => {
 
 // ---- drawing ---------------------------------------------------------------------
 const nameField = (value, set, label) =>
-  el('input.seat-name', { type: 'text', value, maxLength: 22, placeholder: label, 'aria-label': label, autocomplete: 'off', onchange: (e) => set(e.target.value.trim()) })
+  el('input.seat-name', {
+    type: 'text',
+    value,
+    maxLength: 22,
+    placeholder: label,
+    'aria-label': label,
+    autocomplete: 'off',
+    onchange: (e) => set(e.target.value.trim()),
+  })
 
 function seat({ who, deck, box, note, buttons = [], cls = '' }) {
   return el(
@@ -95,7 +108,10 @@ function seat({ who, deck, box, note, buttons = [], cls = '' }) {
 const small = (label, fn) => el('button.link', { type: 'button', onclick: fn }, label)
 
 async function changeDeck(current, keep) {
-  if (guest && keep === useMine) guest.unready()
+  if (guest && keep === useMine) {
+    guest.unready()
+    draw()
+  }
   const deck = await openLibrary(over, { mode: state.mode })
   if (!deck) return
   keep(deck)
@@ -120,22 +136,46 @@ const setName = (v) => {
   guest?.setName(state.name || 'Friend')
 }
 
+const boarding = () => room?.round || lobby?.round
+async function swapCards() {
+  const id = boarding(),
+    source = mine()
+  guest?.unready()
+  draw()
+  const deck = await sideboard(over, source, state.mode)
+  if (!deck || boarding() !== id || source !== mine() || game) return
+  state.decks[state.mode] = deck
+  if (room) {
+    room.seats[0].deck = deck
+    room.update()
+  }
+  draw()
+}
 function mySeat(extra = '') {
   const own = seat({
     who: nameField(state.name, setName, 'Your name'),
     deck: mine(),
-    note: extra,
-    buttons: [
-      small('Change deck', () => changeDeck(mine(), useMine)),
-      mine() &&
-        small('Look inside', async () => {
-          if (guest) guest.unready()
-          const got = await deckSheet(over, mine(), state.mode, { choose: 'Done' })
-          if (got === 'switch') return changeDeck(mine(), useMine)
-          if (got && got !== 'changed') useMine(got)
-          draw()
-        }),
-    ],
+    note: boarding() ? 'Rematch · ' + (mine()?.side?.length || 0) + ' in sideboard' : extra,
+    buttons: boarding()
+      ? [
+          small('Sideboard', swapCards),
+          room &&
+            small('Allow new decks', () => {
+              room.again()
+              draw()
+            }),
+        ]
+      : [
+          small('Change deck', () => changeDeck(mine(), useMine)),
+          mine() &&
+            small('Look inside', async () => {
+              if (guest) guest.unready()
+              const got = await deckSheet(over, mine(), state.mode, { choose: 'Done' })
+              if (got === 'switch') return changeDeck(mine(), useMine)
+              if (got && got !== 'changed') useMine(got)
+              draw()
+            }),
+        ],
     cls: 'mine',
   })
   const deck = mine(),
@@ -223,7 +263,9 @@ function draw() {
     el(
       'div.segments',
       { role: 'group', 'aria-label': label },
-      list.map(([k, t, i]) => el('button' + (current === k ? '.on' : ''), { type: 'button', 'aria-pressed': current === k, onclick: () => set(k) }, i && icon(i, 19), t)),
+      list.map(([k, t, i]) =>
+        el('button' + (current === k ? '.on' : ''), { type: 'button', 'aria-pressed': current === k, onclick: () => set(k) }, i && icon(i, 19), t),
+      ),
     )
   const setMode = (m) => {
     if (room || guest) return
@@ -321,7 +363,13 @@ function draw() {
       el(
         'nav',
         {},
-        btn('Decks', () => (guest?.unready(), openLibrary(over, { mode: state.mode, title: 'Decks' }).then((d) => d && (useMine(d), draw()))), {}, 'library'),
+        !boarding() &&
+          btn(
+            'Decks',
+            () => (guest?.unready(), guest && draw(), openLibrary(over, { mode: state.mode, title: 'Decks' }).then((d) => d && (useMine(d), draw()))),
+            {},
+            'library',
+          ),
         btn('How to play', help, {}, 'book'),
       ),
     ),
@@ -389,6 +437,10 @@ function draw() {
           el(
             'div.deskbar',
             {},
+            btn('My collection', () =>
+              workshop(over, mine() || { title: 'Collection', main: [], leaders: [], side: [] }, state.mode, null, 'Collection', true),
+            ),
+            btn('Rules & engine', () => coverage(over)),
             btn('Saved games & replays', () =>
               historyDialog(
                 over,
@@ -462,7 +514,7 @@ function hostView() {
           deck: s.deck,
           note: s.kind === 'bot' ? '' : !s.here ? 'Lost the connection' : s.problem ? 'Needs a different deck' : s.deck ? 'Ready' : 'Choosing a deck…',
           buttons: [
-            s.kind === 'bot' && small('Choose its deck', () => changeDeck(s.deck, (d) => ((s.deck = d), room.update()))),
+            !boarding() && s.kind === 'bot' && small('Choose its deck', () => changeDeck(s.deck, (d) => ((s.deck = d), room.update()))),
             small('Remove', () => room.remove(s.id)),
           ],
         }),
@@ -524,7 +576,12 @@ function hostView() {
                 'link',
               ),
               navigator.share &&
-                btn('Share', () => navigator.share({ title: 'Tidehall', text: `Join my table in Tidehall. Code ${room.code}`, url: link }).catch(() => {}), {}, 'share'),
+                btn(
+                  'Share',
+                  () => navigator.share({ title: 'Tidehall', text: `Join my table in Tidehall. Code ${room.code}`, url: link }).catch(() => {}),
+                  {},
+                  'share',
+                ),
               btn('Close the table', closeRoom),
             ),
             el('small', {}, 'Keep this page open while you play. Your browser runs the game for everyone.'),
@@ -546,7 +603,15 @@ function visit(code) {
     lobby: (m) => {
       const first = !lobby
       const mode = Object.hasOwn(lib.modes, m.mode) ? m.mode : 'commander'
-      lobby = { you: m.you, seats: (Array.isArray(m.seats) ? m.seats : []).slice(0, 4) }
+      const round = typeof m.round === 'string' ? m.round : null
+      if (round && lobby?.round !== round && m.pool) {
+        try {
+          state.decks[mode] = lib.tidy(m.pool)
+        } catch {
+          return endVisit('Could not restore your sideboard.')
+        }
+      }
+      lobby = { round, you: m.you, seats: (Array.isArray(m.seats) ? m.seats : []).slice(0, 4) }
       if (state.mode !== mode || first) {
         state.mode = mode
         ensureDeck()
@@ -607,7 +672,11 @@ function guestView() {
           : seat({
               who: String(s.name || 'Player').slice(0, 26),
               deck: s.size
-                ? { title: String(s.title || 'A deck').slice(0, 80), leaders: (Array.isArray(s.leaders) ? s.leaders : []).map((l) => String(l).slice(0, 200)), main: [] }
+                ? {
+                    title: String(s.title || 'A deck').slice(0, 80),
+                    leaders: (Array.isArray(s.leaders) ? s.leaders : []).map((l) => String(l).slice(0, 200)),
+                    main: [],
+                  }
                 : null,
               note: s.size ? '' : 'Choosing a deck…',
               box: s.size && !s.leaders?.length ? el('div.deck-box.shut', {}, el('div.sleeve')) : null,
@@ -691,7 +760,13 @@ async function deal() {
     initialDeck = mine(),
     initialWith = state.with
   const changed = () =>
-    room !== initialRoom || room?.rev !== revision || initialMode !== state.mode || initialDeck !== mine() || initialWith !== state.with || guest || (room && !room.ready)
+    room !== initialRoom ||
+    room?.rev !== revision ||
+    initialMode !== state.mode ||
+    initialDeck !== mine() ||
+    initialWith !== state.with ||
+    guest ||
+    (room && !room.ready)
   dealButton.now?.relabel()
   dealButton.now && (dealButton.now.disabled = true)
   try {
@@ -706,7 +781,10 @@ async function deal() {
     let seats
     if (room) seats = room.tableSeats()
     else if (state.with === 'here')
-      seats = [{ name: name(), kind: 'local', deck: mine() }, ...state.locals[mode].map((p, i) => ({ name: p.name || 'Player ' + (i + 2), kind: 'local', deck: p.deck }))]
+      seats = [
+        { name: name(), kind: 'local', deck: mine() },
+        ...state.locals[mode].map((p, i) => ({ name: p.name || 'Player ' + (i + 2), kind: 'local', deck: p.deck })),
+      ]
     else {
       const used = [mine().title]
       const foes = []
@@ -719,6 +797,8 @@ async function deal() {
     }
     for (const [i, s] of seats.entries()) {
       if (!s.deck) throw Error('Everyone must choose a deck first.')
+      const pool = room?.seats.find((p) => p.id === s.id)?.pool
+      if (pool && !samePool(pool, s.deck)) throw Error('The rematch must use the cards from the last game.')
       const report = await checkDeck(s.deck, mode)
       if (changed()) throw Error('The table changed. Please check seats and deal again.')
       if (!report.ok) {
@@ -756,22 +836,34 @@ async function deal() {
 }
 function start(table) {
   const session = new HostSession(table, room)
-  play(session, () => {
+  play(session, async (board = false) => {
+    const current = game
+    const next = session.table.seats.map((s) => ({ ...s }))
+    if (board && !room) {
+      for (const s of next) {
+        if (s.kind !== 'local') continue
+        if (session.locals.length > 1 && !confirm('Pass to ' + s.name + ' to review their sideboard.')) return
+        const revised = await sideboard(current.over, s.deck, table.mode, s.name)
+        if (!revised || current !== game) return
+        s.deck = revised
+      }
+    }
     // The same people and decks, a fresh shuffle.
     if (room) {
-      room.again()
+      state.decks[table.mode] = room.seats[0].deck
+      room.again(board)
       leaveGame(true)
       return draw()
     }
     leaveGame(true)
-    Promise.all(table.seats.map((s) => checkDeck(s.deck, table.mode)))
+    Promise.all(next.map((s) => checkDeck(s.deck, table.mode)))
       .then((reps) => {
         if (reps.some((r) => !r.ok)) {
           over.toast('Deck eligibility has changed. Check all decks again.')
           draw()
           return
         }
-        if (!game && !guest && !room) start({ mode: table.mode, seats: table.seats.map((s) => ({ ...s })) })
+        if (!game && !guest && !room) start({ mode: table.mode, seats: next })
       })
       .catch(() => {
         draw()
@@ -798,6 +890,7 @@ function play(session, onAgain) {
       draw()
     },
     onAgain,
+    onBoard: onAgain && session.table.mode !== 'commander' ? () => onAgain(true) : null,
   })
   game.session = session
   keepAwake(true)
@@ -825,6 +918,8 @@ async function carryOn() {
       const rep = await checkDeck(seat.deck, table.mode)
       if (!rep.ok) throw Error('Cannot resume with incompatible cards. ' + reasonFor(rep))
     }
+    state.mode = table.mode
+    state.decks[table.mode] = table.seats[0].deck
     if (table.code && table.seats.some((s) => s.kind === 'remote')) {
       state.mode = table.mode
       const seats = table.seats.map((s) => ({
@@ -870,6 +965,8 @@ addEventListener('beforeunload', (e) => {
 
 function help() {
   const rows = [
+    ['Decks and collection', 'Look inside a deck to see prices, edit cards or restore versions. My collection on the start page tracks copies you own.'],
+    ['Sideboarding', 'After a two-player game outside Commander, the host can choose Sideboard & rematch. Swap cards, confirm, then choose Ready online.'],
     ['Deck checks', 'Choose Replace card to see suggestions or search for another card. Every list must pass before the deal.'],
     ['Online', 'Guests choose Ready. Open Menu for voice, spectator links and playmats.'],
     ['Glowing gold', 'A card you can use right now. Tap it, or drag it onto the table.'],
@@ -894,7 +991,12 @@ function help() {
           {},
           rows.map(([a, b]) => [el('dt', {}, a), el('dd', {}, b)]),
         ),
-        el('p', {}, 'New to Magic? ', el('a', { href: 'https://magic.wizards.com/en/how-to-play', target: '_blank', rel: 'noopener' }, 'Wizards has a short guide.')),
+        el(
+          'p',
+          {},
+          'New to Magic? ',
+          el('a', { href: 'https://magic.wizards.com/en/how-to-play', target: '_blank', rel: 'noopener' }, 'Wizards has a short guide.'),
+        ),
         btn('Close', () => shut(), { kind: 'main' }),
       ),
     ),

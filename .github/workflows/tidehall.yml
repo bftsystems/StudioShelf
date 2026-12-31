@@ -8,6 +8,9 @@ on:
       - 'apps/tidehall/play/**'
       - 'apps/tidehall/engine/**'
       - 'apps/tidehall/tools/**'
+      - 'apps/tidehall/decks.js'
+      - 'apps/tidehall/traits.bin'
+      - 'apps/tidehall/lists.bin'
       - '.github/workflows/tidehall.yml'
 permissions:
   contents: read
@@ -26,8 +29,27 @@ jobs:
         with:
           node-version: 24
       - run: node play/release-checks.mjs
+      - name: Verify native Empower, opening choices and sideboards
+        run: node play/engine-checks.mjs
       - if: github.event_name != 'push'
+        name: Check upstream rules revisions
+        run: node tools/engine-audit.mjs
+        env:
+          TIDEHALL_ENGINE_REPORT: rules-revisions.json
+      - if: github.event_name != 'push' && !cancelled()
+        name: Check newly released cards
         run: node tools/set-audit.mjs
+        env:
+          TIDEHALL_REPORT: coverage.json
+      - if: github.event_name != 'push' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tidehall-coverage
+          path: |
+            apps/tidehall/coverage.json
+            apps/tidehall/rules-revisions.json
+          retention-days: 30
+          if-no-files-found: warn
       - run: node play/checks.mjs 1
       - run: node play/checks.mjs 1 --four
       - run: node play/checks.mjs 1 --four --practice

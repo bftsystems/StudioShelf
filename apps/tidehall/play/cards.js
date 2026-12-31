@@ -99,6 +99,8 @@ function shape(c) {
       modern: text(c.legalities?.modern, 12),
       pioneer: text(c.legalities?.pioneer, 12),
     },
+    foil: c.prices?.usd_foil == null ? null : Number(c.prices.usd_foil),
+    etched: c.prices?.usd_etched == null ? null : Number(c.prices.usd_etched),
     usd: c.prices?.usd == null ? null : Number(c.prices.usd),
     changer: c.game_changer === true,
     page: /^https:\/\/scryfall\.com\//.test(c.scryfall_uri || '') ? c.scryfall_uri.split('?')[0] : '',
@@ -237,6 +239,19 @@ const artKey = (name) => {
 
 // ---- asking for cards ----------------------------------------------------
 /** wants: [{ name, set?, number? }] */
+export async function quotes(requests) {
+  const list = new Map()
+  for (const { name, set, number } of requests) {
+    if (set && number) list.set(printKey(set, number), idOf.print(set, number))
+    else list.set(nameKey(name), idOf.name(name))
+  }
+  await ensure([...list])
+  return requests.map(({ name, set, number, finish }) => {
+    const card = memory.get(set && number ? printKey(set, number) : nameKey(name))
+    if (!card || key(card.name) !== key(name)) return null
+    return (finish === 'F' ? card.foil : finish === 'E' ? card.etched : card.usd) ?? null
+  })
+}
 export async function want(wants) {
   const list = new Map()
   for (const { name, set, number } of wants) {

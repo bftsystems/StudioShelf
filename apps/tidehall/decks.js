@@ -1,5 +1,6 @@
 // Only the fields needed for tabletop labels and card references survive import.
 // Fact order is type, cost, stats, colors, subtypes, printing, source and keyword tags.
+import { edition, notePrinting, printLines } from './play/copies.js'
 export const zones = ['main', 'leaders', 'side', 'planes', 'schemes', 'tokens']
 export const label = {
   main: 'Mainboard',
@@ -35,12 +36,12 @@ export function plain(d) {
       (k) =>
         label[k] +
         '\n' +
-        group(d[k])
+        (d.copies?.[k] ? printLines(d,k).join('\n') : group(d[k])
           .map(([s, n]) => {
             const print = d.facts?.[s]?.[5]?.match(/^([A-Z0-9_-]{2,10}) ([\w.★†/-]+)$/)
             return n + ' ' + s + (print ? ' (' + print[1] + ') ' + print[2] : '')
           })
-          .join('\n'),
+          .join('\n')),
     )
     .join('\n\n')
 }
@@ -64,6 +65,10 @@ export function clean(d) {
     if (k === 'tokens' && !d[k]) continue
     if (!Array.isArray(d[k]) || d[k].length > 500) throw Error('Invalid deck sections.')
     for (const s of d[k]) add(out, k, 1, s)
+    if (Array.isArray(d.copies?.[k])) {
+      out.copies ||= {}
+      out.copies[k] = out[k].map((_,i) => edition(d.copies[k][i]))
+    }
   }
   if (!total(out)) throw Error('This list has no playable cards.')
   if (d.facts && typeof d.facts === 'object') {
@@ -148,7 +153,11 @@ export function fromJson(x, title, url = '') {
       ].join(' · ')
       if (raw.some(Boolean) || keywords)
         d.facts[name] = [...raw, url || x.boards || x.data?.boards ? 'Moxfield' : 'Import', keywords]
-      add(d, key, Number(row?.quantity ?? row?.count ?? 1), name)
+      const qty = Number(row?.quantity ?? row?.count ?? 1)
+      const finish = String(row.finish || row.foilType || '').toLowerCase()
+      if (Number.isInteger(qty) && qty>0 && qty<=500)
+        notePrinting(d, key, qty, set, c.cn ?? c.collector_number ?? c.collectorNumber ?? c.number, finish.includes('etched') ? 'E' : finish==='foil'||row.isFoil||row.foil===true?'F':'')
+      add(d, key, qty, name)
     }
   }
   return clean(d)
@@ -193,8 +202,12 @@ export function parseList(str, title = '') {
     if (!match && (/^\d+\s*[xX]?$/.test(name) || /^\d+x\S+/.test(name)))
       throw Error('Use one card per line, such as “2 Island”.')
     const printing = line.match(/\s+\(([a-z\d_-]{2,10})\)\s+([\w.★†/-]+)/i)
-    if (printing)
-      d.facts[name] = ['', '', '', '', '', printing[1].toUpperCase() + ' ' + printing[2], 'Import']
+    const p = printing || line.match(/\s+\[([a-z\d_-]{2,10}):([\w.★†/-]+)\]/i)
+    const qty = Number(match?.[1] || 1)
+    if (qty>0 && qty<=500)
+      notePrinting(d, key, qty, p?.[1], p?.[2], line.match(/\*([FER])\*/i)?.[1]?.toUpperCase())
+    if (p)
+      d.facts[name] = ['', '', '', '', '', p[1].toUpperCase() + ' ' + p[2], 'Import']
     add(d, key, Number(match?.[1] || 1), name)
   }
   return clean(d)

@@ -97,6 +97,7 @@ self.addEventListener('fetch', (e) => {
   if (url.hostname === 'cards.scryfall.io' && request.mode === 'cors') return e.respondWith(picture(e))
   if (url.origin !== location.origin || !url.pathname.startsWith(base)) return
   const file = url.pathname.slice(base.length)
+  if (file === 'play/version.js' && url.searchParams.has('check')) return
   if (file.startsWith('engine/') && url.searchParams.has('v')) return e.respondWith(engine(e))
   // Every address of the front page is the same page.
   const front = file === '' || file === 'index.html'

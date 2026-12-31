@@ -177,7 +177,9 @@ export class Table {
     for (const c of hand) if (!this.order.includes(c.id)) this.order.push(c.id)
     const held = this.order.map((id) => hand.find((c) => c.id === id))
     if (this.lift >= held.length) this.lift = -1
-    fan(lay.hand, held.length, this.lift).forEach((at, i) => want.set(held[i].id, { ...at, z: 200 + i, card: held[i], zone: 'hand', owner: me, lifted: i === this.lift }))
+    fan(lay.hand, held.length, this.lift).forEach((at, i) =>
+      want.set(held[i].id, { ...at, z: 200 + i, card: held[i], zone: 'hand', owner: me, lifted: i === this.lift }),
+    )
     // Spells and abilities waiting to resolve.
     const seen = this.index
     const spots = pileUp(lay.stack, view.stack.length)
@@ -186,7 +188,8 @@ export class Table {
       const spell = !source
       const key = spell && !want.has(item.sourceId) ? item.sourceId : 'stack:' + item.id
       const known = source?.card || this.views.get(item.sourceId)?.card
-      const card = known && known.identity?.name === item.identity.name ? known : { id: item.sourceId, identity: item.identity, types: [], text: item.text, color: '' }
+      const card =
+        known && known.identity?.name === item.identity.name ? known : { id: item.sourceId, identity: item.identity, types: [], text: item.text, color: '' }
       want.set(key, {
         ...spots[i],
         z: 400 + i,
@@ -353,6 +356,7 @@ export class Table {
     view.players.forEach((p, i) => {
       let n = kids.get(p.id)
       if (!n) this.cloth.append((n = el('div.cloth', { data: { id: p.id, tone: p.id === this.me ? 'me' : String(i % 4) } })))
+      n.dataset.tone = p.id === this.me ? 'me' : String(i % 4)
       kids.delete(p.id)
       const m = lay.mats[p.id]
       n.style.cssText = `transform:translate(${m.x}px,${m.y}px);width:${m.w}px;height:${m.h}px`
@@ -488,7 +492,8 @@ export class Table {
               : !n && icon({ graveyard: 'grave', exile: 'exile', command: 'crown', library: 'library' }[zone], Math.min(26, w * 0.5)),
           ),
         )
-        if (zone !== 'command' && n) counts.push(el('span.count' + (s.small ? '.small' : ''), { style: `left:${s.x + w / 2}px;top:${s.y + h / 2}px` }, String(n)))
+        if (zone !== 'command' && n)
+          counts.push(el('span.count' + (s.small ? '.small' : ''), { style: `left:${s.x + w / 2}px;top:${s.y + h / 2}px` }, String(n)))
       }
     }
     this.piles.replaceChildren(...kids)

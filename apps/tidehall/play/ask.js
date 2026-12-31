@@ -570,6 +570,17 @@ export class Ask {
     }
     draw()
   }
+  on_chooseStartingPlayer(i) {
+    const { view, me } = this.ctx
+    this.#set({
+      title: 'Who goes first?',
+      keys: i.playerIds.map((id) => ({
+        label: id === me ? 'I’ll go first' : (view.players.find((p) => p.id === id)?.name || id) + ' goes first',
+        main: id === me,
+        run: () => this.reply({ type: 'chooseStartingPlayerDecision', playerId: id }),
+      })),
+    })
+  }
   on_mulligan(i) {
     const { view, me, prints, names } = this.ctx
     const hand = view.zones.find((z) => z.zone === 'hand' && z.ownerId === me)?.cards || []

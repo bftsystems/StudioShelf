@@ -3,8 +3,8 @@
 //   node tools/pack-engine.mjs <forge at the engine's commit> <newest forge> [engine source folder]
 //
 // Cards the engine shipped with keep their original scripts. Newer cards are
-// added when every word in their script is one this engine understands; a few new
-// mechanics are rewritten with older building blocks first (see adapt()).
+// added only when their script uses vocabulary already known to the engine.
+// Never substitute an approximation for an unsupported ability.
 // The rest are left out and listed in engine/left-out.json, so a deck check can
 // say plainly which cards the table cannot run yet.
 //
@@ -21,7 +21,7 @@ const [baseDir, newDir, sourceDir = baseDir] = process.argv.slice(2)
 const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'engine')
 function stamp() {
   const hash = crypto.createHash('sha256')
-  for (const f of ['forge.js', 'forge.bin', 'cards.bin', 'common.bin']) hash.update(fs.readFileSync(path.join(out, f)))
+  for (const f of ['forge.js', 'forge.bin', 'forge-tail.bin', 'cards.bin', 'common.bin', 'adapted.json', 'left-out.json']) hash.update(fs.readFileSync(path.join(out, f)))
   const version = hash.digest('hex').slice(0, 10)
   fs.writeFileSync(path.join(out, '..', 'play', 'version.js'), `// Written by tools/pack-engine.mjs\nexport const version = '${version}'\n`)
   return version
@@ -55,87 +55,6 @@ const oldCards = scripts(baseDir, 'cardsfolder'),
   newCards = scripts(newDir, 'cardsfolder')
 const oldTokens = scripts(baseDir, 'tokenscripts'),
   newTokens = scripts(newDir, 'tokenscripts')
-
-// Rewrites a script line with parameters: "SVar:X:DB$ Foo | A$ 1" and friends.
-const param = (line, key) => line.match(new RegExp('(?:^|[:|]) ?' + key + '\\$ ([^|]*?)(?: \\||$)'))?.[1]?.trim()
-const drop = (line, ...keys) =>
-  keys.reduce((l, k) => l.replace(new RegExp(' \\| ' + k + '\\$ [^|]*?(?= \\||$)'), ''), line)
-const jace = (type) => `Planeswalker.${type}+token+YouCtrl`
-
-export function adapt(text) {
-  let used = false
-  let n = 0
-  const extra = []
-  const lines = text.split('\n').map((line) => {
-    if (/^(?:Oracle|Name):/.test(line)) return line
-    if (/\b(?:DB|SP|AB)\$ TargetOnly\b/.test(line)) {
-      used = true
-      return line.replace(/\$ TargetOnly\b/, '$ Pump')
-    }
-    if (/\bAttachedByValid \w+/.test(line)) {
-      // Counting the attachments instead of the creatures that wear them.
-      used = true
-      return line.replace(/Creature\.Other\+YouCtrl\+AttachedByValid (\w+)/g, '$1.AttachedTo Creature.Other+YouCtrl')
-    }
-    if (/^K:Beam me up:/.test(line)) {
-      used = true
-      return line.replace(/^K:Beam me up:(.*)$/, 'K:Flashback:$1 Return<1/Creature>')
-    }
-    if (/^S:Mode\$ CantBeBeamedUp\b/.test(line)) {
-      used = true
-      return null
-    }
-    if (/\b(?:DB|SP|AB)\$ Empower\b/.test(line)) {
-      used = true
-      const type = param(line, 'Type'),
-        num = param(line, 'Num') || '1',
-        sub = param(line, 'SubAbility'),
-        next = 'TideEmpower' + ++n,
-        when = param(line, 'ConditionCheckSVar')
-      if (!/^\w+$/.test(type) || when) return line
-      extra.push(
-        `SVar:${next}:DB$ PutCounter | Choices$ ${jace(type)} | CounterType$ LOYALTY | CounterNum$ ${num}` +
-          (sub ? ` | SubAbility$ ${sub}` : ''),
-      )
-      return (
-        drop(line, 'Type', 'Num', 'SubAbility').replace(/\$ Empower\b/, '$ Token') +
-        ` | TokenScript$ u_empower_${type.toLowerCase()} | TokenOwner$ You | ConditionPresent$ ${jace(type)} | ConditionCompare$ EQ0 | SubAbility$ ${next}`
-      )
-    }
-    if (/\b(?:DB|SP|AB)\$ Assimilate\b/.test(line)) {
-      const zone = param(line, 'TgtZone')
-      const defined = param(line, 'Defined')
-      if (!zone && !defined) {
-        // Assimilating a creature already in play: take it, then change it in place.
-        used = true
-        const sub = param(line, 'SubAbility'),
-          a = 'TideAssimilate' + ++n,
-          b = 'TideAssimilate' + ++n
-        extra.push(
-          `SVar:${a}:DB$ PutCounter | Defined$ Targeted | CounterType$ P1P1 | CounterNum$ 1 | SubAbility$ ${b}`,
-          `SVar:${b}:DB$ Animate | Defined$ Targeted | Types$ Artifact,Creature,Borg | RemoveCreatureTypes$ True | Duration$ Permanent` +
-            (sub ? ` | SubAbility$ ${sub}` : ''),
-        )
-        return drop(line, 'SubAbility').replace(/\$ Assimilate\b/, '$ GainControl') + ` | SubAbility$ ${a}`
-      }
-      const origin = zone || (/Origin\$ Library|ChoiceZone\$ Library/.test(text) ? 'Library' : 'Exile')
-      used = true
-      if (!extra.some((l) => l.startsWith('SVar:TideBorg:')))
-        extra.push(
-          'SVar:TideBorg:Mode$ Continuous | Affected$ Card.IsRemembered | AddType$ Artifact & Creature & Borg | RemoveCreatureTypes$ True',
-        )
-      return (
-        drop(line, 'TgtZone').replace(/\$ Assimilate\b/, '$ ChangeZone') +
-        ` | Origin$ ${origin} | Destination$ Battlefield | GainControl$ True | WithCountersType$ P1P1 | WithCountersAmount$ 1 | StaticEffect$ TideBorg`
-      )
-    }
-    return line
-  })
-  if (!used) return text
-  const at = lines.findIndex((l) => l?.startsWith('Oracle:'))
-  lines.splice(at < 0 ? lines.length : at, 0, ...extra)
-  return lines.filter((l) => l !== null).join('\n')
-}
 
 // Every word in the engine's own source and in the scripts it shipped with.
 const known = new Set(),
@@ -203,7 +122,7 @@ const cards = new Map(oldCards),
 const spelled = new Set([...cards.keys()].map(fold))
 for (const [name, card] of newCards) {
   if (spelled.has(fold(name))) continue
-  const text = adapt(card.text)
+  const text = card.text
   const missing = unknown(text)
   const layout = text.match(/^AlternateMode: ?(\w+)/m)?.[1]
   if (layout && !layouts.has(layout)) missing.unshift('layout ' + layout)
@@ -212,7 +131,7 @@ for (const [name, card] of newCards) {
     continue
   }
   cards.set(name, { ...card, text })
-  ;(text === card.text ? added : adapted).push(name)
+  added.push(name)
 }
 const tokens = new Map(oldTokens)
 let newTokenCount = 0

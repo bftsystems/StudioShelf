@@ -19,20 +19,19 @@ Manabrew, which compiles Forge for the browser and talks to it
   GNU Affero General Public License 3 or later.
   https://github.com/witchesofthehill/manabrew
 
-  forge.bin    forge.wasm from the npm package @manabrew/forge-wasm 0.2.0,
-               compressed with gzip and otherwise unchanged
-  forge.js     the launcher from the same package, unchanged. Its runtime parts
-               are Copyright (c) 2025 Oracle, GNU General Public License 2 with
-               the Classpath exception.
-  cards.bin    Forge card scripts, repacked by tools/pack-engine.mjs. Scripts for
-  common.bin   cards newer than the engine come from a later Forge commit, and
-               that tool rewrites some of them for this engine.
+  forge.bin       Forge compiled with GraalVM Web Image. tools/package-wasm.mjs
+  forge-tail.bin  strips debug names, compresses with gzip and splits the file.
+  forge.js     Generated browser launcher. Its runtime parts are Copyright
+               (c) Oracle, GNU GPL 2 with the Classpath exception.
+  cards.bin    Forge scripts and supporting files packaged by
+  common.bin   tools/pack-engine.mjs. Unsupported additions stay excluded.
 
-  Complete source for the engine:
-  https://github.com/witchesofthehill/manabrew/tree/fdfd147e2ef604d6dcc4ef45e8c7dfa136ecd8bc
-  https://github.com/witchesofthehill/forge/tree/914f0162849b4ed701b0d7343fe719628c652c5c
-  Source for the newer card scripts:
-  https://github.com/Card-Forge/forge/tree/a1d3b25ee01381faec8902c6eb011a7ecc1ba7b4
+  Modified on 2026-12-31. Tidehall supplies files for the current match
+  through the worker. See tools/runtime-assets.py and tools/build-browser.sh
+  for the complete change to the upstream source. Build steps in ENGINE.md.
+  https://github.com/witchesofthehill/manabrew/tree/f76ebadfea513b8c9d603f1d48fa0d1a8fb7f764
+  https://github.com/witchesofthehill/forge/tree/829569983f1f2d79e6771c5c957c3c4b2515a547
+  https://github.com/Card-Forge/forge/tree/e13175b6b7ea8a11a4c34b7d9e69b922d3181498
   Licence texts: engine/LICENSE-AGPL-3.0.txt and engine/LICENSE-GPL-3.0.txt
 
 Because Tidehall is shared together with that engine, the rest of this folder is

@@ -84,6 +84,7 @@ console.log(`PASS ${shapes} table shapes, 320 to 2560 wide, two to four players`
 // ---- only offered choices get through --------------------------------------------------
 const c = (id) => ({ id, identity: { name: id } })
 const questions = [
+  { type: 'chooseStartingPlayer', playerIds: ['player-0', 'player-1'] },
   { type: 'mulligan' },
   { type: 'mulliganPutBack', count: 1, handCardIds: ['a', 'b'] },
   { type: 'chooseAction', actions: [{ id: 'x', type: 'cast' }] },

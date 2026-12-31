@@ -13,6 +13,9 @@ export class Voice {
     this.update = () => {}
     const connection = session.room || session.guest
     this.connection = connection
+    connection.restoreVoice = () => {
+      if (this.stream && this.peer?.open) this.announce(this.peer.id)
+    }
     connection.hearVoice = (list) => this.roster(list)
     this.stop = () => this.leave()
     window.addEventListener('pagehide', this.stop)
@@ -32,6 +35,10 @@ export class Voice {
         return
       }
       this.stream = stream
+      for (const track of stream.getAudioTracks())
+        track.onended = () => {
+          if (this.stream === stream) this.leave()
+        }
       const Peer = await loadPeer()
       if (!this.stream || this.dead) return
       const peer = (this.peer = new Peer('th-talk-' + crypto.randomUUID(), { secure: true, debug: 0 }))
@@ -98,10 +105,14 @@ export class Voice {
         this.update = () => {}
         shut()
       }
-    const shut = this.over.dialog('workbench', el('div.bench.simple', {}, el('header', {}, el('h2', {}, 'Voice chat'), iconBtn('close', 'Close', close)), area), {
-      label: 'Voice chat',
-      dismiss: close,
-    })
+    const shut = this.over.dialog(
+      'workbench',
+      el('div.bench.simple', {}, el('header', {}, el('h2', {}, 'Voice chat'), iconBtn('close', 'Close', close)), area),
+      {
+        label: 'Voice chat',
+        dismiss: close,
+      },
+    )
     this.update = () => {
       const track = this.stream?.getAudioTracks()[0]
       area.replaceChildren(
@@ -168,6 +179,7 @@ export class Voice {
     this.dead = true
     this.leave()
     this.connection.hearVoice = null
+    this.connection.restoreVoice = null
     window.removeEventListener('pagehide', this.stop)
   }
 }

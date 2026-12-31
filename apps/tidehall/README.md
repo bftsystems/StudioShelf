@@ -7,7 +7,7 @@ Play with friends or computer opponents in your browser. Tidehall checks decks a
 ## Start a game
 
 1. Choose who you play with: **The computer**, **Friends online** or **This device** (one screen, passed around).
-2. Choose **Commander** for two to four players or **60 cards**, **Standard**, **Pioneer** or **Modern** for two.
+2. Choose **Commander** for two to four players or **Casual · 60 cards**, **Standard**, **Pioneer** or **Modern** for two.
 3. Pick a deck with **Change deck**. There are over 180 ready-made Commander decks and over 600 with 60 cards, newest first.
 4. Online guests press **Ready** after checking their decks. The host checks every seat again before **Deal the cards**. Selecting a different deck clears readiness.
 
@@ -37,33 +37,47 @@ The game stops for you when you can answer a spell or an attack, and moves on wh
 
 If you are knocked out and only computers are left, the game ends for you there. With friends still in it, you can stay and watch.
 
-- **Stack** shows pending effects in resolution order and their targets. Open a player’s life total for commander damage by source. The log supports search.
+- **Stack** updates while open and shows pending effects in resolution order with their targets. Open a life total for commander damage by source, or use **Menu → Commander damage** for the whole table. The log supports search.
 - **Menu → Playmat & portraits** lets you use your own images on this browser. You can turn mana and combat effects off. Motion-sensitive effects respect reduced motion.
 - **Menu → Voice chat** is opt-in. Join to enable the microphone, mute yourself or individual players, and choose **Leave voice** to disconnect. Closing the panel leaves voice active.
 - Hosts can select **Menu → Invite spectators**. Share the separate link only with trusted viewers. It shows the public board without player controls, hands, library contents, voice or chat. **Spectator controls → Stop sharing** revokes the link. Reloading the host also stops the broadcast.
-- **Saved games & replays** lists games on the host device. Every new match has its own save. Delete requires confirmation. Select **Replay** to rebuild the public board from the game seed and recorded actions, then scrub or step through it. Replays require a compatible engine and exclude chat and audio. Browser storage can be cleared.
+- **Saved games & replays** lists games on the host device. Every new match has its own save. Delete requires confirmation. Select **Replay** to rebuild the public board from the game seed and recorded actions, then jump to a turn, scrub, step through it or play at 0.5× to 4× speed. Find a saved match by deck, player, format or status. Replays require a compatible engine and exclude chat and audio. Browser storage can be cleared.
 
 ## Your own decks
 
-**Decks → Bring in a deck** accepts a Moxfield URL, JSON export or text list. Put one quantity and card name per line under `Commander`, `Deck` or `Sideboard`. Set and collector numbers such as `(LCC) 5` preserve printing choices. If a site blocks a direct request, paste or open its export instead. Use **Export list** for a text backup.
+**Decks → Bring in a deck** accepts a Moxfield URL, JSON export or text list. Put one quantity and card name per line under `Commander`, `Deck` or `Sideboard`. Set and collector numbers such as `(LCC) 5` preserve printing choices. Multiple editions of the same card stay separate on export. The builder recognizes `*F*` for foil and `*E*` for etched copies. The battlefield displays one preferred printing per name and player. If a site blocks a direct request, paste or open its export instead. Use **Export list** for a text backup.
 
-**Build a deck** starts a new list. **Deck builder** edits an existing one. Filter by type, color, mana value, rarity or ownership. **Search Scryfall** runs a live query and shows matching supported results. Choose **Analysis** for the mana curve, color counts and estimated USD value of priced copies, **Opening hand** for sample draws, **Collection** for owned quantities or **Versions** to restore one of 12 previous edits. Collection counts and versions stay in this browser.
+Use **Build a deck** to start a list or **Deck builder** to edit one. Filter by type, color, mana value, rarity or ownership. Sort by name, cost or copies owned. **Search Scryfall** runs a live query and shows matching supported results. **Opening hand** deals practice draws. **Versions** restores any of the previous 12 saved edits as a draft. Save the draft to keep it.
 
-**Format checks.** Standard, Pioneer and Modern require current Scryfall legality (cached for at most a day), 60 or more main cards, up to 15 in the sideboard and copy limits across both sections. Rotation and bans follow that data. Offline or unverifiable lists cannot start these formats. The casual **60 cards** mode allows house rules. Commander gives deck-building warnings for size, duplicates, bans and colors. Compatibility blocks apply in every format. The editor preserves the sideboard. This release plays single games with the main deck and commanders. It does not run between-game sideboarding or support every effect that accesses a sideboard.
+**My collection** on the start page tracks quantities by name on this device. Export a JSON backup before importing counts on another browser. Import replaces the current counts after confirmation. **Analysis & prices** shows the mana curve, colors, missing copies, a printing breakdown and an estimated USD value. Unpriced copies are excluded. For mixed printings, owned quantities apply in list order.
 
-**Computer opponents.** Practice uses simple plays. Tactical adds blocking, target selection and spell priorities. These lightweight opponents use the engine’s legal prompts. Forge AI uses the engine’s own computer player. Strategy affects surprise deck selection and the lightweight opponents’ play style. It cannot change Forge’s internal decision logic.
+### Format checks
+
+- **Commander** checks 100 cards including commanders, known bans, singleton exceptions, color identity and compatible commander pairs. Checks use bundled metadata with available Scryfall updates. If a precon includes optional planes or schemes, choose **Set aside planes and schemes** to review it as a regular deck. Commander sideboards and companions are unavailable.
+- **Standard**, **Pioneer** and **Modern** require current Scryfall legality cached for at most 24 hours, at least 60 main cards, at most 15 in the sideboard, and copy limits across both sections. If current legality cannot be verified, the deal stays blocked.
+- **Casual · 60 cards** allows house rules with a minimum of 20 cards. Card compatibility checks apply in every format.
+
+### Sideboarding between games
+
+After a non-Commander game the host can select **Sideboard & rematch**. Online, each player selects **Sideboard** at their seat. Use **Board in** and **Board out**, then **Confirm deck**. Guests must press **Ready** again. The host verifies the combined card pool and rechecks each deck. **Allow new decks** ends the pool restriction. On one device, pass it to each player when prompted. Computer opponents keep their decks. Swaps leave saved lists unchanged.
+
+Outside Commander, the browser engine receives each player’s sideboard during play. The release test casts Burning Wish and checks that the selected card moves into the correct hand. Companion declaration is still unavailable. Move a companion out of the sideboard or replace it before starting.
+
+**Computer opponents.** Practice uses simple plays. Tactical considers opening lands, blocker survival, target ownership and spell priorities. These lightweight opponents use the engine’s legal prompts. Forge AI uses the engine’s own computer player. Strategy affects surprise deck selection and the lightweight opponents’ play style. It cannot change Forge’s internal decision logic.
 
 ## What it knows
 
 - **Pictures and wording** come from [Scryfall](https://scryfall.com) while you play, so new printings and changed wording show up by themselves. They are kept on your device after the first time.
-- **Rules** are played by [Forge](https://github.com/Card-Forge/forge), compiled for the browser by [Manabrew](https://github.com/witchesofthehill/manabrew). Tidehall ships its release from August 31, 2026.
-- The bundled pack has 34,544 names. [Missing scripts](engine/left-out.json) and [known approximations](engine/adapted.json) are tracked separately. The latter include Beam me up, Empower and Assimilate. Both categories block play.
-- New card images and text can arrive before engine support. Adding a new mechanic requires reviewing its scripts, rebuilding the pack and testing the result.
+- **Rules** run in [Forge](https://github.com/Card-Forge/forge) through a [Manabrew](https://github.com/witchesofthehill/manabrew) browser build. The winner of the opening roll chooses the starting player. No desktop service is needed.
+- **Rules & engine** shows the installed build and lets you search by card or keyword. Turn off **Blocked only** to include supported names. **Empower** shows coverage for the 35 paper cards in the December 31, 2026 check. The engine handles the keyword directly. Other print types appear separately in the results.
+- The pack contains 34,672 names, including alternate names. [Eight newer scripts](engine/left-out.json) were excluded during packing. The catalogue also contains names with no Forge script. Unknown names, missing rules and any [approximations](engine/adapted.json) still prevent a deal. Script coverage cannot guarantee every interaction.
+- **Check for updates** compares the published version and the source revisions on GitHub. It sends no deck data. The daily check reports candidates for testing. A new card can appear on Scryfall before Forge supports it.
+- Reload on both devices after an update. Your decks and collection stay in the browser. A saved match or replay needs its original engine. Games from older builds remain listed and cannot be resumed on the new engine.
 
 ## What you need
 
 - Chrome or Edge 119, Firefox 120, Safari 18.2 or newer. Older browsers can still join a friend's table.
-- About 19 MB for the rules plus the card index. Open the deck checker while online to cache the files for casual offline games.
+- About 20 MB for the rules plus the card index. Open the deck checker while online to cache the files for casual offline games.
 - A normal window. Private windows may block the storage that the rules need.
 
 ## Privacy and fair play
@@ -97,16 +111,8 @@ The rules engine is deterministic. The same seed and the same answers give the s
 
 **Checks.** `node apps/tidehall/play/checks.mjs` tests the layout, the answer checks and the deck library, then plays short games with the real rules engine. With `--every-card` it also hands every card to the engine once. `node apps/tidehall/checks.mjs` covers the open table. Both need Node.js 22 or newer.
 
-Run `node apps/tidehall/play/release-checks.mjs` for replacement, storage, format and spectator privacy checks. Use `node apps/tidehall/play/checks.mjs 1 --four` for a four-seat simulation and resume check. Add `--practice` or `--tactical` for alternative opponents and set `TIDEHALL_STEPS` for longer runs. The release audit (`node apps/tidehall/tools/set-audit.mjs`) compares recent paper releases to the local index. It reports gaps without downloading new rules or enabling unsupported cards.
+Run `node apps/tidehall/play/release-checks.mjs` for replacement, storage, format and spectator privacy checks. Use `node apps/tidehall/play/checks.mjs 1 --four` for a four-seat simulation and resume check. Add `--practice` or `--tactical` for alternative opponents and set `TIDEHALL_STEPS` for longer runs. The release audit (`node apps/tidehall/tools/set-audit.mjs`) compares recent paper releases to the local index. The [daily check](https://github.com/bftsystems/StudioShelf/actions/workflows/tidehall.yml) is scheduled for 11:41 UTC and looks back 14 days. The workflow summary lists gaps. The downloadable `tidehall-coverage` JSON report includes the engine version, sets, dates, reasons and keywords. Reports are kept for 30 days. New rules still require review and testing.
 
-**Newer cards.** `tools/pack-engine.mjs` rebuilds the card data from a Forge checkout. It takes over every new card whose script uses only words this engine understands and lists the rest:
-
-```sh
-git clone https://github.com/Card-Forge/forge newest
-git clone https://github.com/witchesofthehill/forge engine-forge && git -C engine-forge checkout 914f0162849b4ed701b0d7343fe719628c652c5c
-node apps/tidehall/tools/pack-engine.mjs engine-forge newest
-```
-
-**A newer engine.** Take `forge.wasm` and its launcher from [@manabrew/forge-wasm](https://www.npmjs.com/package/@manabrew/forge-wasm), put them in `engine/` as `forge.bin` (gzip) and `forge.js`, then pack the cards again from the matching Forge commit. Run the checks: the questions the engine asks can change between releases.
+Run `node apps/tidehall/play/engine-checks.mjs` to verify the version stamp, native Empower scripts, token creation, repeat loyalty increases and sideboard access. The [engine maintenance guide](ENGINE.md) covers source pins, updates, tests and rollback.
 
 **Ready-made decks** are in `lists.bin`. See [the open table](OPEN-TABLE.md#development) for how to refresh it.

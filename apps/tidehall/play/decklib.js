@@ -1,5 +1,6 @@
 // Decks: the ready-made ones that ship with Tidehall, the player's own, and
 // whether the rules engine and the format are happy with them.
+import { copyAt } from './copies.js'
 import { collection, bundled, openRow, clean, parseList, importLink } from '../decks.js'
 import { plural, read, save } from './text.js'
 import { checkDeck, strict, catalogue } from './compat.js'
@@ -12,7 +13,7 @@ export const modes = {
   standard: { name: 'Standard', life: 20 },
   pioneer: { name: 'Pioneer', life: 20 },
   modern: { name: 'Modern', life: 20 },
-  sixty: { name: '60 cards', life: 20 },
+  sixty: { name: 'Casual · 60 cards', life: 20 },
 }
 const sixty =
   /^(?:Challenger|Pioneer Challenger|Planeswalker|Event|Modern Event|Theme|Intro|Duel|World Championship|Starter|Arena Starter|Game Night|Guild|Clash|Premium|Spellslinger|Brawl)/
@@ -49,6 +50,11 @@ export function tidy(d) {
     const m = String(f?.[5] || '').match(/^([A-Z0-9_-]{2,8}) ([\w.★†/-]{1,10})$/i)
     if (m) prints[name] ||= [m[1].toLowerCase(), m[2]]
   }
+  for (const z of ['side', 'leaders', 'main'])
+    for (let i = deck[z].length - 1; i >= 0; i--) {
+      const p = copyAt(deck, z, i)
+      if (p) prints[deck[z][i]] = p.slice(0, 2)
+    }
   return { ...deck, url: deck.url || '', prints, id: d.id || '' }
 }
 export async function openReady(row) {
@@ -84,6 +90,7 @@ export function saveDeck(deck) {
     tokens: deck.tokens || [],
     url: deck.url || '',
     prints: deck.prints || {},
+    copies: deck.copies,
   }
   const previous = read('th:decks', []).find((x) => x.id === id)
   if (previous && JSON.stringify(previous.d) !== JSON.stringify(d)) {
@@ -101,7 +108,8 @@ export const removeDeck = (id) =>
 
 /** The deck this player used last, or a friendly one to start with. */
 export async function lastDeck(mode) {
-  const kept = read('th2:deck:' + mode) || (!strict(mode) && mode === 'commander' ? read('th:chosen-commander') : strict(mode) ? null : read('th:chosen-standard'))
+  const kept =
+    read('th2:deck:' + mode) || (!strict(mode) && mode === 'commander' ? read('th:chosen-commander') : strict(mode) ? null : read('th:chosen-standard'))
   if (kept)
     try {
       return tidy(kept)
@@ -154,7 +162,14 @@ export async function starter(color) {
   ]
   const pool = [...db.values()].filter(
     (r) =>
-      r.canonical === r.k && !r.reason && r.legal[0] === 'L' && r.id === color && r.type.includes('Creature') && !r.type.includes('Legendary') && r.mv > 0 && r.mv <= 5,
+      r.canonical === r.k &&
+      !r.reason &&
+      r.legal[0] === 'L' &&
+      r.id === color &&
+      r.type.includes('Creature') &&
+      !r.type.includes('Legendary') &&
+      r.mv > 0 &&
+      r.mv <= 5,
   )
   const main = Array(24).fill(land)
   for (const mv of [1, 1, 2, 2, 2, 3, 3, 4, 5]) {

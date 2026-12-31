@@ -1,4 +1,5 @@
 // One catalogue and one decision for the editor, the lobby and the host.
+import { editCopy } from './copies.js'
 import { platform, cardPack } from './engine.js'
 import { fold, front } from './names.js'
 import * as cards from './cards.js'
@@ -19,8 +20,8 @@ async function load() {
   const [raw, traits, left, changed] = await Promise.all([
     cardPack(),
     read('traits.bin').then((b) => unpack(b).json()),
-    json('engine/left-out.json'),
-    json('engine/adapted.json'),
+    json('engine/left-out.json?v=' + version),
+    json('engine/adapted.json?v=' + version),
   ])
   const blocked = new Map(
     Object.entries(left).map(([n, r]) => [key(n), 'Missing rule · ' + r.map((x) => x.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()).join(', ')]),
@@ -65,12 +66,36 @@ async function load() {
         const [k, , , , script] = row.split('\x01'),
           name = script.match(/^Name:(.*)$/m)?.[1].trim()
         if (!name) continue
-        const rec = index.get(k) || { name, k, type: script.match(/^Types:(.*)$/m)?.[1] || '', sub: '', id: '', cost: '', mv: 0, keywords: '', legal: '', rarity: '' }
+        const rec = index.get(k) || {
+          name,
+          k,
+          type: script.match(/^Types:(.*)$/m)?.[1] || '',
+          sub: '',
+          id: '',
+          cost: '',
+          mv: 0,
+          keywords: '',
+          legal: '',
+          rarity: '',
+        }
         rec.canonical = key(name)
         rec.approx = adapted.has(rec.canonical)
         const mechanic = script.match(/beam me up|beamed up|assimilate|empower/i)?.[0]
         rec.reason = rec.approx ? 'Approximate rule' + (mechanic ? ' · ' + mechanic.toLowerCase() : '') : blocked.get(k) || ''
-        rec.leader = /Legendary.*Creature/.test(rec.type) || /can be your commander/i.test(script)
+        if (/\b(?:SP|AB|DB)\$ Empower\b/.test(script) && !/empower/i.test(rec.keywords)) rec.keywords = [rec.keywords, 'Empower Jace'].filter(Boolean).join(' · ')
+        const first = script.split(/^ALTERNATE/m)[0]
+        const types = first.match(/^Types:(.*)/m)?.[1] || rec.type
+        rec.leader =
+          (/Legendary/.test(types) && (/\bCreature\b/.test(types) || (/\bArtifact\b/.test(types) && /^PT:.+\/.+/m.test(first)))) ||
+          /can be your commander/i.test(first)
+        rec.background = /Legendary.*Enchantment.*Background/.test(types)
+        rec.partner = first.match(/^K:Partner with:([^:\n]+)/im)?.[1]
+        rec.pair = first.match(/^K:(Partner(?:[^\n]*)|Choose a Background|Doctor's companion|Friends forever)$/im)?.[1]?.toLowerCase()
+        rec.doctor = /Time Lord Doctor/.test(types)
+        rec.choice = /is your commander, choose a color/i.test(first)
+        if (!rec.pair && /friends forever/i.test(rec.keywords)) rec.pair = 'friends forever'
+        // Sideboard cards can be accessed by spells. Companion declaration is separate.
+        rec.companion = /^K:Companion[:\n]|^Oracle:Companion\b/im.test(script)
         rec.basic = /\bBasic\b.*Land/.test(rec.type)
         const n = script.match(/up to (\w+) cards named/i)?.[1]
         rec.limit =
@@ -94,18 +119,45 @@ const allowed = (r, mode) => {
   if (live) return live === 'legal'
   return (mode === 'commander' ? r.legal[1] : mode === 'standard' ? r.legal[0] : 'L') === 'L'
 }
+export function compatiblePair(a, b) {
+  if (!a || !b || a.canonical === b.canonical) return false
+  if ((a.pair === 'choose a background' && b.background) || (b.pair === 'choose a background' && a.background)) return true
+  if (!a.leader || !b.leader) return false
+  if (a.partner || b.partner) return !!a.partner && !!b.partner && key(a.partner) === b.canonical && key(b.partner) === a.canonical
+  if ((a.pair === "doctor's companion" && b.doctor) || (b.pair === "doctor's companion" && a.doctor)) return true
+  return a.pair === b.pair && (a.pair === 'friends forever' || /^partner(?:$|[ :])/.test(a.pair))
+}
+function sideCheck(r, mode, zone, hasSide) {
+  if (mode === 'commander' || !hasSide) return ''
+  if (zone === 'side' && r.companion) return 'Companion access is unavailable in this engine. Move it to the main deck or replace it.'
+  return ''
+}
 export function inspect(deck, mode, db, { requireLive = false } = {}) {
   const issues = [],
     errors = [],
     counts = new Map(),
     commander = mode === 'commander'
+  const leaders = deck.leaders.map((n) => db.get(key(n)))
+  const colors = new Set(leaders.flatMap((r) => [...(r?.id || '')]))
+  const wild = leaders.filter((r) => r?.choice).length
+  const checkedLeaders = leaders.length && leaders.every((r) => r && !r.reason)
+  if (commander) {
+    const size = deck.main.length + deck.leaders.length
+    if (size !== 100) errors.push('Commander needs 100 cards including commanders. ' + (size < 100 ? 'Add ' : 'Remove ') + Math.abs(100 - size) + '.')
+    if (deck.leaders.length > 2) errors.push('Choose one commander or a compatible pair.')
+    if (deck.side?.length) errors.push('Remove the sideboard for Commander. Companions are not supported by this table.')
+    if (wild) {
+      const extra = new Set(deck.main.flatMap((n) => [...(db.get(key(n))?.id || '')]).filter((c) => !colors.has(c)))
+      if (extra.size > wild) errors.push('Your commander can choose only ' + wild + ' additional color(s).')
+    }
+  }
   if (!deck.main.length) errors.push('Add cards to the main deck.')
   if (commander && !deck.leaders.length) errors.push('Choose your commander.')
   if (!commander && deck.leaders.length) errors.push('Move your commander to the main deck or play Commander.')
   if (strict(mode)) {
     if (deck.main.length < 60) errors.push('Add ' + (60 - deck.main.length) + ' more to reach 60 main cards.')
     if ((deck.side || []).length > 15) errors.push('Choose at most 15 sideboard cards.')
-  } else if (deck.main.length + deck.leaders.length < 20) errors.push('Choose at least 20 cards for this table.')
+  } else if (!commander && deck.main.length + deck.leaders.length < 20) errors.push('Choose at least 20 cards for this table.')
   if ((deck.planes || []).length || (deck.schemes || []).length) errors.push('Remove planes and schemes. These sections require the open table.')
   for (const zone of zones) {
     for (const [i, name] of (deck[zone] || []).entries()) {
@@ -115,11 +167,21 @@ export function inspect(deck, mode, db, { requireLive = false } = {}) {
       counts.set(id, count)
       let reason = r?.reason ?? 'Unknown name or missing script',
         kind = r?.approx ? 'Approximate' : 'Unsupported'
+      if (!reason) reason = sideCheck(r, mode, zone, deck.side?.length)
+      if (!reason && commander) {
+        kind = 'Format'
+        if (!allowed(r, mode)) reason = 'Not legal in Commander'
+        else if (zone === 'leaders' && leaders.length === 1 && !r.leader) reason = 'Choose an eligible commander'
+        else if (zone === 'leaders' && leaders.length === 2 && checkedLeaders && !compatiblePair(...leaders)) reason = 'These commanders cannot lead together'
+        else if (zone === 'main' && checkedLeaders && !wild && [...r.id].some((c) => !colors.has(c))) reason = 'Outside the commander’s color identity'
+        else if (count > (r.limit || 1)) reason = 'Too many copies for Commander'
+      }
       if (!reason && strict(mode)) {
         kind = 'Format'
         const c = cards.find(name)
         if (requireLive && (!c?.legal?.[mode] || Date.now() - c.at > 864e5)) reason = 'Could not verify current legality. Retry online.'
-        else if (c?.legal?.[mode] ? c.legal[mode] !== 'legal' : !allowed(r, mode)) reason = c?.legal?.[mode] === 'banned' ? 'Banned in ' + mode : 'Outside ' + mode
+        else if (c?.legal?.[mode] ? c.legal[mode] !== 'legal' : !allowed(r, mode))
+          reason = c?.legal?.[mode] === 'banned' ? 'Banned in ' + mode : 'Outside ' + mode
         else if (count > (r.limit || 4)) reason = 'Too many copies across deck and sideboard'
       }
       if (reason) issues.push({ name, zone, i, reason, kind })
@@ -129,6 +191,13 @@ export function inspect(deck, mode, db, { requireLive = false } = {}) {
 }
 export async function checkDeck(deck, mode) {
   const db = await catalogue()
+  if (mode === 'commander') {
+    const disputed = allNames(deck).filter((n) => {
+      const r = db.get(key(n))
+      return r && !r.reason && !allowed(r, mode)
+    })
+    if (disputed.length) await cards.want(disputed.map((name) => ({ name })))
+  }
   if (strict(mode)) await cards.want([...new Set(allNames(deck))].map((name) => ({ name })))
   return inspect(deck, mode, db, { requireLive: true })
 }
@@ -138,12 +207,9 @@ export function reasonFor(report) {
 export function replaceCard(deck, issue, name) {
   const { zone, i } = issue
   if (deck[zone]?.[i] !== issue.name) throw Error('The deck changed. Check it again.')
-  const d = { ...deck, [zone]: deck[zone].slice(), prints: { ...deck.prints } }
-  d[zone][i] = name
-  if (!allNames(d).includes(issue.name)) delete d.prints[issue.name]
-  return d
+  return editCopy(deck, zone, i, name)
 }
-const major = (r) => r?.type.match(/Creature|Land|Instant|Sorcery|Artifact|Enchantment|Planeswalker|Battle/)?.[0]
+const major = (r) => r?.type?.match(/Creature|Land|Instant|Sorcery|Artifact|Enchantment|Planeswalker|Battle/)?.[0]
 export function options(db, deck, mode, issue, filter = {}, owned = {}) {
   const current = db.get(key(issue?.name || '')),
     commander = mode === 'commander'
@@ -165,13 +231,16 @@ export function options(db, deck, mode, issue, filter = {}, owned = {}) {
   for (const r of db.values()) {
     if (r.reason || !r.canonical || !r.type || r.k !== r.canonical || excluded.has(r.canonical)) continue
     if (issue && r.k === key(issue.name)) continue
+    if (issue && sideCheck(r, mode, issue.zone, deck.side?.length)) continue
     if (commander) {
-      if (leader && !r.leader) continue
-      if (leader && [...palette].some((c) => !identity.has(c) && !r.id.includes(c))) continue
-      if (!leader && deck.leaders.length && [...r.id].some((c) => !identity.has(c))) continue
+      const other = leader && deck.leaders.find((_, i) => i !== issue.i)
+      if (leader && (other ? !compatiblePair(r, db.get(key(other))) : !r.leader)) continue
+      if (leader && !r.choice && !deck.leaders.some((n) => db.get(key(n))?.choice) && [...palette].some((c) => !identity.has(c) && !r.id.includes(c))) continue
+      if (!leader && !filter.addLeader && deck.leaders.length && !deck.leaders.some((n) => db.get(key(n))?.choice) && [...r.id].some((c) => !identity.has(c)))
+        continue
       if (!allowed(r, mode)) continue
     }
-    if (strict(mode) && !allowed(r, mode)) continue
+    if (strict(mode) && cards.find(r.name)?.legal?.[mode] && !allowed(r, mode)) continue
     if ((used.get(r.canonical) || 0) >= (r.limit || (commander ? 1 : strict(mode) ? 4 : Infinity))) continue
     if (
       (filter.type && !r.type.includes(filter.type)) ||

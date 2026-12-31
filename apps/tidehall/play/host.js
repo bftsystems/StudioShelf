@@ -84,6 +84,8 @@ export class Host {
     const { variant, life } = variants[this.table.mode] || variants.commander
     return {
       gameId: 'tidehall',
+      // Bot searches use a work budget so a faster CPU cannot change a replay.
+      forgeAiPolicy: 'deterministic-v1',
       variant,
       startingLife: this.table.life || life,
       seed: this.table.seed,
@@ -91,6 +93,7 @@ export class Host {
         name: s.name,
         ai: s.kind === 'bot' && !coached(s),
         deck: [...s.deck.main, ...s.deck.leaders].map((name) => ({ name: front(name) })),
+        sideboard: variant === 'Commander' ? [] : (s.deck.side || []).map((name) => ({ name: front(name) })),
         commanderNames: variant === 'Commander' ? s.deck.leaders.map(front) : [],
       })),
     }
@@ -111,11 +114,13 @@ export class Host {
   }
   /** Clears the table down to these answers. */
   #reset(journal) {
+    this.bots = this.table.seats.map((s) => (coached(s) ? pilot(s) : null))
     this.journal = journal
     this.cost.length = Math.min(this.cost.length, journal.length)
     this.view = []
     this.pending = []
     this.done = false
+    this.winner = null
     this.out = 0
     this.looks = this.most = 0
   }
@@ -159,6 +164,7 @@ export class Host {
     if (type === 'gameOver') {
       if (this.replay) this.#caughtUp()
       this.done = true
+      this.winner = p.input.winner || this.view.find(Boolean)?.gameView?.winnerId || null
       this.pending = []
       this.shadow?.stop()
       this.#send(seat, m)
@@ -289,6 +295,7 @@ export class Host {
   }
   #finish(how) {
     this.done = true
+    this.winner = how.winner || null
     this.pending = []
     this.engine?.stop()
     this.shadow?.stop()
@@ -399,7 +406,16 @@ export class Host {
     const { seats, mode, life, seed, code } = this.table
     return ask('readwrite', (s) =>
       s.put(
-        { v: 1, version, finished, at: Date.now(), table: { saveId: this.saveId, seats, mode, life, seed, code }, journal: this.journal, turn: state?.turn || 0 },
+        {
+          v: 1,
+          version,
+          finished,
+          winner: this.winner,
+          at: Date.now(),
+          table: { saveId: this.saveId, seats, mode, life, seed, code },
+          journal: this.journal,
+          turn: state?.turn || 0,
+        },
         this.saveId,
       ),
     )
