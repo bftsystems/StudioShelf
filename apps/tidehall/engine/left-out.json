@@ -19,10 +19,6 @@
   "Kind",
   "Tickets"
  ],
- "Andromedan Automatons": [
-  "namedAndromedan",
-  "Automatons"
- ],
  "Baaallerina": [
   "PutSticker",
   "Kind",
@@ -117,9 +113,6 @@
  "Done for the Day": [
   "PutSticker"
  ],
- "Dr. Leonard \"Bones\" McCoy": [
-  "nonDoctor"
- ],
  "Eldrazi Guacamole Tightrope": [
   "keyword StickerSheet",
   "Kind",
@@ -130,9 +123,6 @@
   "keyword StickerSheet",
   "Kind",
   "Tickets"
- ],
- "Elvish Impersonation Contest": [
-  "Impersonators"
  ],
  "Eternal Acrobat Toast": [
   "keyword StickerSheet",
@@ -170,9 +160,6 @@
   "keyword StickerSheet",
   "Kind",
   "Tickets"
- ],
- "Gift of Perfection": [
-  "Assimilate"
  ],
  "Glitterflitter": [
   "PutSticker"
@@ -317,9 +304,6 @@
  "Providence of Night": [
   "CostsHybridMana"
  ],
- "Quintorius, Fate Splitter": [
-  "nonQuintorius"
- ],
  "Raiders' Allegiance": [
   "ConditionGEMaxPoints"
  ],
@@ -400,9 +384,6 @@
   "keyword StickerSheet",
   "Kind",
   "Tickets"
- ],
- "Starfleet Communicator": [
-  "AttachedByValid"
  ],
  "Sticky Kavu Daredevil": [
   "keyword StickerSheet",

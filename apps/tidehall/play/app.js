@@ -3,7 +3,7 @@ import { $, el, btn, iconBtn, icon, read, save, plural, whose } from './text.js'
 import { Over } from './over.js'
 import { openLibrary, deckSheet, boxOf } from './library.js'
 import * as lib from './decklib.js'
-import { prepare, blocker } from './engine.js'
+import { prepare, blocker, files } from './engine.js'
 import { savedGame, dropSavedGame } from './host.js'
 import { HostSession } from './session.js'
 import { GameScreen } from './game.js'
@@ -39,14 +39,20 @@ const seatsMax = () => (state.mode === 'sixty' ? 2 : 4)
 async function seal() {
   if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return
   try {
-    await navigator.serviceWorker.register(new URL('../sw.js', import.meta.url), { scope: new URL('../', import.meta.url).pathname, updateViaCache: 'none' })
+    const mine = await navigator.serviceWorker.register(new URL('../sw.js', import.meta.url), { scope: new URL('../', import.meta.url).pathname, updateViaCache: 'none' })
     if (self.crossOriginIsolated) return sessionStorage.removeItem('th2:sealing')
     const tries = Number(sessionStorage.getItem('th2:sealing')) || 0
     if (tries >= 2) return
-    await navigator.serviceWorker.ready
-    if (!navigator.serviceWorker.controller) await new Promise((r) => (navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }), setTimeout(r, 2500)))
+    // The rest of Studio Shelf has a service worker too; wait for this one.
+    const worker = mine.installing || mine.waiting || mine.active
+    await new Promise((done) => {
+      const look = () => /^(?:activated|redundant)$/.test(worker.state) && done()
+      worker.addEventListener('statechange', look)
+      setTimeout(done, 8000)
+      look()
+    })
     sessionStorage.setItem('th2:sealing', tries + 1)
-    if (navigator.serviceWorker.controller) {
+    if (mine.active) {
       location.reload()
       await new Promise(() => {})
     }
@@ -154,7 +160,7 @@ function draw() {
             },
           },
           el('h3', {}, 'Join a friend'),
-          el('p', {}, 'Type the six letters from their screen, or just open their link.'),
+          el('p', {}, 'Type the code from their screen, or just open their link.'),
           el('div.row', {}, el('input', { name: 'code', type: 'text', maxLength: 9, placeholder: 'ABC234', 'aria-label': 'Table code', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, value: state.code }), btn('Join', null, { type: 'submit' })),
         ),
       )
@@ -263,7 +269,7 @@ function closeRoom() {
   draw()
 }
 function visit(code) {
-  if (!validCode(code)) return over.toast('A table code has six letters and numbers.')
+  if (!validCode(code)) return over.toast('A table code has six letters or numbers.')
   if (room || guest) return
   state.code = code
   lobby = null
@@ -529,6 +535,13 @@ else {
   else if (hash === 'decks') app.querySelector('nav button')?.click()
   else if (hash === 'rules') help()
   // Fetch the engine quietly while decks are being chosen.
-  if (!blocker() && !navigator.connection?.saveData) prepare((s) => ((share = s), dealing && dealButton.now?.relabel())).catch(() => {})
+  if (!blocker() && !navigator.connection?.saveData)
+    prepare((s) => ((share = s), dealing && dealButton.now?.relabel()))
+      .then(() => {
+        // The last pieces a game needs, so the next visit works without a connection.
+        const at = (f) => new URL('../' + f, import.meta.url)
+        for (const f of [files.worker, files.launcher, at('art/chart.svg'), at('type/alegreya-sans-latin-400-normal.woff2')]) fetch(f).catch(() => {})
+      })
+      .catch(() => {})
   document.addEventListener('pointerdown', () => sfx.play('none'), { once: true })
 }

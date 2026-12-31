@@ -4,7 +4,7 @@
 
 Studio Shelf brings **42 tools** together in your browser. Design a printable part from measurements, plan a room, turn photos into a model, transcribe a recording or play cards with friends. Open the catalog and search by task or tool name. Star the tools you use often to find them under **Favorites**.
 
-You can start without an account, API key or installation. [Generative 3D on Windows](#formcast-ai-for-windows) and [automated matches with Forge Web](#play-cards-with-friends) have separate setup steps.
+You can start without an account, API key or installation. [Generative 3D on Windows](#formcast-ai-for-windows) has separate setup steps.
 
 ## Find a tool
 
@@ -21,7 +21,7 @@ You can start without an account, API key or installation. [Generative 3D on Win
 | Art & light | Create layered and backlit designs | [ShadowBox Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#shadow) · [Cylindrical Lithophane Studio](https://bftsystems.github.io/StudioShelf/apps/cylindrical-lithophane/index.html) · [Story Lantern Studio](https://bftsystems.github.io/StudioShelf/apps/story-lantern/index.html) |
 | Art & light | Turn images and patterns into parts | [LineForge](https://bftsystems.github.io/StudioShelf/workshop/index.html#line) · [Relief Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#relief) · [PatternSmith](https://bftsystems.github.io/StudioShelf/workshop/index.html#pattern) · [PuzzleForge](https://bftsystems.github.io/StudioShelf/workshop/index.html#puzzle) |
 | Music | Transcribe, practice and plan acoustics | [Partwright](https://bftsystems.github.io/StudioShelf/apps/partwright/index.html) · [Vocal Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#vocal) · [Rhythm Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#rhythm) · [Acoustic Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#acoustic) |
-| Games | Set up a card table | [Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/index.html) |
+| Games | Play Magic with the computer or friends | [Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/index.html) |
 
 See the [tool reference](STUDIO-SHELF.md#tool-reference) for supported inputs, measurement tips and limitations.
 
@@ -58,14 +58,15 @@ If an older installer reports `No module named 'start'`, follow the [one-file re
 
 ### Play cards with friends
 
-For a browser-only Commander or Standard table, open Tidehall and choose **Host online → Open lobby → Copy link**. Share the invite privately and keep the host tab open. Your friend joins in a browser. Neither player needs a camera or a local server.
+[Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/) deals real Magic cards and plays the full rules in your browser. Choose a deck, choose **The computer**, **Friends online** or **This device**, then **Deal the cards**.
 
-- **Choose a deck.** Browse preconstructed lists or load a public Moxfield URL. If the site cannot retrieve a deck, paste its text export.
-- **Check the list.** Tidehall checks decks on selection, on import and before dealing. **View report** shows missing names, unfamiliar or changed keyword labels and individual format warnings. **Refresh from Scryfall** checks current card data. You can opt into automatic lookups for missing names.
-- **Review a warning.** Choose another deck, save the report or copy an update request for review. You can also continue with the selected turn mode. The [deck check](apps/tidehall/README.md#check-a-deck-in-the-browser) cannot certify deck legality or every card interaction.
-- **Play together.** Players resolve card effects and combat. Assisted turns handle untapping and drawing. Manual turns leave those actions to the players.
+- **Play the computer.** One to three opponents in Commander, or one with 60-card decks. Take back a move, close the page and carry on later.
+- **Play friends.** **Friends online → Open a table** gives you a link and a code. Your friends open it in a browser and sit down. Keep your page open while you play.
+- **Bring your deck.** Over 180 Commander precons are ready to play. **Decks → Bring in a deck** takes a pasted list from Moxfield, Archidekt or MTG Arena.
 
-[Beacon Run](https://bftsystems.github.io/StudioShelf/apps/tidehall/#beacon) is an original game with built-in bots. For automated Commander or Standard play, [Forge Web](apps/tidehall/README.md#forge-web) requires a separately installed host that both players can reach. See the [Tidehall guide](apps/tidehall/README.md) for hosting, reconnecting, tabletop controls and optional external services.
+It needs Chrome or Edge 119, Firefox 120, Safari 18.2 or newer. See the [Tidehall guide](apps/tidehall/README.md) for what the rules engine knows and where its cards come from.
+
+The earlier table without rules is still there as [the open table](https://bftsystems.github.io/StudioShelf/apps/tidehall/open.html), together with [Beacon Run](https://bftsystems.github.io/StudioShelf/apps/tidehall/open.html#beacon), an original game with bots. Its [guide](apps/tidehall/OPEN-TABLE.md) covers the deck check, Forge Web and the external tools.
 
 ## Save, reopen and work offline
 
@@ -73,12 +74,12 @@ For a browser-only Commander or Standard table, open Tidehall and choose **Host 
 | --- | --- | --- |
 | Workshop designs | **Save → Save copy** stores a named project in this browser. **Download file** creates a portable `.shelf` file. | **Projects** opens saved copies and imports `.shelf` files. |
 | Formcast models | **Studio → Save .formcast** preserves the editable project, including working images. | **Studio → Open project** works in the browser and Windows companion. |
-| Tidehall decks | Choose **Save** in a deck preview or download the list as text. | Open **Decks → My decks** or import the exported list. |
+| Tidehall decks and games | **Save to my decks** in a deck view. Games are saved after every move. | Open **Decks → My decks**, or choose **Carry on** on the first page. |
 
 Browser storage is specific to the browser profile and site address. The public site, a local preview and the Windows companion each have separate storage. Download backups before changing devices or clearing site data.
 
 - **Offline use.** Let the first online visit finish caching the site. Supported browsers can install it from their browser menu. Live deck and rules lookups, online rooms, new terrain tiles and model downloads need a connection.
-- **Data sharing.** Browser-based Formcast processes photos locally and Partwright analyzes recordings on the device. Online Tidehall hosts receive the players’ decks and manage private hands. Play with trusted hosts. Scryfall refreshes send card names, including custom names, to Scryfall.
+- **Data sharing.** Browser-based Formcast processes photos locally and Partwright analyzes recordings on the device. Online Tidehall hosts receive the players’ decks and manage private hands. Play with trusted hosts. Tidehall sends card names to Scryfall to fetch pictures and wording.
 
 ## Run and maintain the site
 
@@ -94,9 +95,9 @@ Open [the local catalog](http://127.0.0.1:8123/). On Windows, substitute `py` fo
 | --- | --- |
 | Catalog and navigation | [index.html](index.html), [workshop/catalog.js](workshop/catalog.js) and [workshop/home.js](workshop/home.js). Keep tool IDs stable for bookmarks and saved projects. |
 | Workshop editors and geometry | [workshop/workbench.js](workshop/workbench.js) and [worker source and rebuild instructions](workshop/source/README.md). |
-| Standalone apps | [apps/](apps/). Run `node apps/tidehall/checks.mjs` with Node.js 22 or newer to check Tidehall’s bundled lists, imports and room logic. |
+| Standalone apps | [apps/](apps/). With Node.js 22 or newer, run `node apps/tidehall/play/checks.mjs` for Tidehall and its rules engine and `node apps/tidehall/checks.mjs` for the open table. |
 | Downloads | Keep the [Windows package files](downloads/README.md) together. The download page assembles and verifies the ZIP in the browser. The [Tidehall host kit](apps/tidehall/host-kit/README.txt) has its own launcher. |
-| Offline assets | Update the cache version and URL list in [sw.js](sw.js) when changing cached files. Keep paths relative to the project root under `/StudioShelf/`. |
+| Offline assets | Update the cache version and URL list in [sw.js](sw.js) when changing cached files. Keep paths relative to the project root under `/StudioShelf/`. Tidehall has its own [service worker](apps/tidehall/sw.js) and needs no list. |
 
 Before publishing, check desktop and phone layouts, save and reopen a project, and test an offline reload. Keep personal projects, model weights and local runtime files out of the repository. The site publishes from the root of `main`. Check [Pages deployment](https://github.com/bftsystems/StudioShelf/actions) and verify the [live catalog](https://bftsystems.github.io/StudioShelf/) after a release.
 

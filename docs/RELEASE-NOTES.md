@@ -2,19 +2,30 @@
 
 [Open the site](https://bftsystems.github.io/StudioShelf/) · [Get Formcast AI](https://bftsystems.github.io/StudioShelf/downloads/) · [Return to the README](../README.md)
 
+## Tidehall plays by the rules · December 2026
+
+[Tidehall](../apps/tidehall/README.md) is now a table where the rules are played for you. Pick a deck, pick an opponent and deal. It shows the real cards with their current wording, taps your lands, stops when you can answer, and plays the computer's turns.
+
+- One to three computer opponents in Commander, or one with 60-card decks. Friends join with a link. One device can be passed around.
+- Take a move back, close the page and carry on later. Online, everyone gets their seat back after a dropped connection.
+- 34,546 cards, up to December 30, 2026. A deck view says which cards the rules cannot play yet.
+- Works on phones in both directions, with touch, mouse or keyboard. After the first visit a game against the computer works offline.
+
+The earlier table is now [the open table](../apps/tidehall/OPEN-TABLE.md). Its invitations and links keep working, and it shows card pictures too.
+
 ## Tidehall update · December 2026
 
-[Tidehall’s browser deck check](../apps/tidehall/README.md#check-a-deck-in-the-browser) scans selected and imported lists, then checks each seat before a built-in match. You can search keyword labels, refresh card information from Scryfall, copy an update request and switch decks when the check finds a problem. The report checks card data only. Players resolve card effects.
+[Tidehall’s browser deck check](../apps/tidehall/OPEN-TABLE.md#check-a-deck-in-the-browser) scans selected and imported lists, then checks each seat before a built-in match. You can search keyword labels, refresh card information from Scryfall, copy an update request and switch decks when the check finds a problem. The report checks card data only. Players resolve card effects.
 
-[Forge Web setup](../apps/tidehall/README.md#forge-web) connects Tidehall to a player-hosted Forge Web installation. The [host kit](../downloads/Tidehall-Forge-Host.zip) includes startup scripts and a private table page with deck transfer, invitation and focus controls. The host runs Forge and both players need a network route to that server. The existing manual and assisted tables remain available.
+[Forge Web setup](../apps/tidehall/OPEN-TABLE.md#forge-web) connects Tidehall to a player-hosted Forge Web installation. The [host kit](../downloads/Tidehall-Forge-Host.zip) includes startup scripts and a private table page with deck transfer, invitation and focus controls. The host runs Forge and both players need a network route to that server. The existing manual and assisted tables remain available.
 
-[Tidehall](../apps/tidehall/README.md) is the 42nd Studio Shelf tool. **Host online**, **Join a table** and **Play locally** open the built-in table. Room members can arrange and stack cards with a mouse or by touch, inspect cards, track counters and aim target arrows. The players resolve effects together. See the [table controls](../apps/tidehall/README.md#on-the-playmat).
+[Tidehall](../apps/tidehall/OPEN-TABLE.md) is the 42nd Studio Shelf tool. **Host online**, **Join a table** and **Play locally** open the built-in table. Room members can arrange and stack cards with a mouse or by touch, inspect cards, track counters and aim target arrows. The players resolve effects together. See the [table controls](../apps/tidehall/OPEN-TABLE.md#on-the-playmat).
 
 New local games default to **Assisted** turns. Passing prepares the next seat by untapping and drawing a card. Local players can switch to Manual in match options. The offline Scryfall snapshot adds card attributes, alternate face details and format checks. The table leaves individual effects and combat to players.
 
 The deck viewer now opens cards in place. Imports support more Moxfield response formats and can reopen a saved copy when a public URL fails. The playmat uses 41 original illustrations. **Card faces** accepts personal images and text. Choose a visible card to share its custom face with the room. **Rules** can search a personal text file in the current tab.
 
-Tab sharing and Moxgate launches remain available under **Optional external tools**. Read the [setup and privacy notes](../apps/tidehall/README.md#two-players-with-moxfield) before sharing a browser tab.
+Tab sharing and Moxgate launches remain available under **Optional external tools**. Read the [setup and privacy notes](../apps/tidehall/OPEN-TABLE.md#two-players-with-moxfield) before sharing a browser tab.
 
 ## What changed in the original v3 release
 

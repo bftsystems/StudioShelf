@@ -53,7 +53,7 @@ export function forgePage(mode, deck, guest, change) {
       <h3>Use a private network</h3>
       <p>Both players need a route to the host. A home Wi-Fi address won’t work across states on its own. Use a shared VPN and choose its IPv4 address in the Forge console.</p>
       <p class="hint">Keep the link private. Set a host password in Forge. Anyone with the link and network access can connect. The launcher doesn’t change firewall or router settings.</p>
-      ${external(play,'Forge network guide')} · ${external('https://github.com/bftsystems/StudioShelf/blob/main/apps/tidehall/README.md#forge-web','Setup notes')}
+      ${external(play,'Forge network guide')} · ${external('https://github.com/bftsystems/StudioShelf/blob/main/apps/tidehall/OPEN-TABLE.md#forge-web','Setup notes')}
     </section></aside></div></section>`
   const input=$('#forgeUrl'), status=$('#forgeAddress'), go=$('#goForge')
   const initial='Use the console link with its token. Tidehall does not save it.'

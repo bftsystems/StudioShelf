@@ -72,6 +72,11 @@ export function adapt(text) {
       used = true
       return line.replace(/\$ TargetOnly\b/, '$ Pump')
     }
+    if (/\bAttachedByValid \w+/.test(line)) {
+      // Counting the attachments instead of the creatures that wear them.
+      used = true
+      return line.replace(/Creature\.Other\+YouCtrl\+AttachedByValid (\w+)/g, '$1.AttachedTo Creature.Other+YouCtrl')
+    }
     if (/^K:Beam me up:/.test(line)) {
       used = true
       return line.replace(/^K:Beam me up:(.*)$/, 'K:Flashback:$1 Return<1/Creature>')
@@ -114,7 +119,6 @@ export function adapt(text) {
         return drop(line, 'SubAbility').replace(/\$ Assimilate\b/, '$ GainControl') + ` | SubAbility$ ${a}`
       }
       const origin = zone || (/Origin\$ Library|ChoiceZone\$ Library/.test(text) ? 'Library' : 'Exile')
-      if (origin === 'Library') return line
       used = true
       if (!extra.some((l) => l.startsWith('SVar:TideBorg:')))
         extra.push(
@@ -163,7 +167,8 @@ function* words(text) {
         yield ['param', m[1]]
         if (prose.test(m[1])) continue
       }
-      for (const w of (m ? m[2] : part).match(/[A-Za-z][A-Za-z0-9_]*/g) || [])
+      // "named Something" is a card's name, not a word the engine has to know.
+      for (const w of (m ? m[2] : part).replace(/\bnamed[^+|$,]+/g, 'named').match(/[A-Za-z][A-Za-z0-9_]*/g) || [])
         yield ['word', w.replace(/^((?:counters|cmc|power|toughness|baseLoyalty|loyalty)_?(?:GE|LE|EQ|GT|LT|NE))\w*?(?:_[A-Z0-9]+)?$/, '$1')]
     }
   }
@@ -185,7 +190,7 @@ function unknown(text) {
     if (k === 'var') continue
     if (k === 'keyword') {
       if (!keywords.has(w) && ![...keywords].some((x) => w.startsWith(x + ' ') && x.length > 3)) missing.add('keyword ' + w)
-    } else if (!known.has(w) && !mine.has(w)) missing.add(w)
+    } else if (!known.has(w) && !mine.has(w) && !(/^non[A-Z]/.test(w) && known.has(w.slice(3)))) missing.add(w)
   }
   return [...missing]
 }
@@ -237,6 +242,15 @@ walk(path.join(res(newDir), 'editions'), (p) => {
     if (!prior || date < prior.date) first.set(name, { index, date, line: `${m[1]} ${m[2]} ${m[3].trim()}` })
   }
 })
+// The same card under its other printed name, such as Universes Within versions.
+let aliases = 0
+for (const [name, { file, text }] of [...cards])
+  for (const [, other] of text.matchAll(/^Variant:[^:\n]*:FlavorName:(.+)$/gm)) {
+    const alias = other.trim()
+    if (cards.has(alias)) continue
+    aliases++
+    cards.set(alias, { file: file.replace(/\.txt$/, `_as_${aliases}.txt`), text: text.replace(/^Variant:.*\n/gm, '').replaceAll(name, alias) })
+  }
 let homeless = 0
 const shards = Array.from({ length: SHARDS }, () => [])
 for (const [name, { file, text }] of cards) {
@@ -273,6 +287,7 @@ console.log({
   added: added.length,
   adapted: adapted.length,
   leftOut: Object.keys(leftOut).length,
+  otherNames: aliases,
   tokens: tokens.size,
   newTokens: newTokenCount,
   sets: sets.length,
