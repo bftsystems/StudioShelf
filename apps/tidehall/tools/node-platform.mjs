@@ -12,6 +12,7 @@ v8.setFlagsFromString('--liftoff-only')
 
 platform.read = async (url) => new Uint8Array(fs.readFileSync(fileURLToPath(url)))
 platform.isolated = () => true
+platform.roomy = () => false
 platform.spawn = (url) => {
   const worker = new Worker(new URL('node-worker.cjs', import.meta.url), { workerData: url, argv: ['--serve'] })
   const page = { postMessage: (m) => worker.postMessage(m), terminate: () => worker.terminate() }

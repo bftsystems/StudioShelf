@@ -2,6 +2,7 @@
 // GuestSession (net.js) passes everything to and from the host's device.
 import { Host, newSeed, dropSavedGame } from './host.js'
 import { key } from './cards.js'
+import { roughly } from './text.js'
 
 /** Printings a deck list asks for, by card name. */
 export function printsOf(deck) {
@@ -47,6 +48,7 @@ export class HostSession {
         this.room?.broadcast({ t: 'note', text: 'The rules engine got stuck. The host can take the last move back.' })
       },
       stalled: () => this.on.stalled?.(),
+      rewind: () => this.on.rewind?.(),
       log: (level, text) => level === 'error' && /exception|error/i.test(text) && !/network log/.test(text) && console.debug('[engine]', text),
     })
   }
@@ -72,9 +74,13 @@ export class HostSession {
   canUndo(seat) {
     return !this.host.done && this.host.undoPoint(seat) >= 0
   }
+  undoTime(seat) {
+    return this.host.undoTime(seat)
+  }
   async undo(seat) {
+    const wait = this.undoTime(seat)
     // With friends online, everyone has to agree first.
-    if (this.online && !(await this.room.agree(this.seats[seat].name + ' would like to take a move back.', seat))) {
+    if (this.online && !(await this.room.agree(`${this.seats[seat].name} would like to take a move back.${wait > 8 ? ` That takes about ${roughly(wait)}.` : ''}`, seat))) {
       this.on.note('The table said no.')
       return 'no'
     }

@@ -28,11 +28,14 @@ const loadPeer = () =>
 
 /** One connection. Messages are compressed and always arrive in order. */
 class Wire {
-  constructor(conn, onMessage, onClose) {
+  /** onFaint(true) says the other side went quiet, onFaint(false) that it is back. */
+  constructor(conn, onMessage, onClose, onFaint) {
     this.conn = conn
     this.out = Promise.resolve()
     this.in = Promise.resolve()
+    this.heard = performance.now()
     conn.on('data', (d) => {
+      this.heard = performance.now()
       this.in = this.in.then(async () => {
         try {
           const bytes = d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : null
@@ -45,10 +48,20 @@ class Wire {
         }
       })
     })
-    conn.on('close', () => this.#gone(onClose))
-    conn.on('error', () => this.#gone(onClose))
-    // A closed laptop lid never says goodbye.
-    conn.on('iceStateChanged', (s) => (s === 'failed' || s === 'closed') && this.#gone(onClose))
+    this.lost = () => this.#gone(onClose)
+    conn.on('close', this.lost)
+    conn.on('error', this.lost)
+    // A closed laptop lid never says goodbye. The browser notices after some
+    // seconds, but only in the state of the whole connection, not PeerJS's.
+    const line = conn.peerConnection
+    line?.addEventListener('connectionstatechange', () => {
+      const s = line.connectionState
+      if (s === 'failed' || s === 'closed') this.lost()
+      else if (!this.closed && s !== 'connecting' && s !== 'new') {
+        const faint = s === 'disconnected'
+        if (faint !== !!this.faint) onFaint?.((this.faint = faint))
+      }
+    })
   }
   #gone(tell) {
     if (this.closed) return
@@ -119,7 +132,8 @@ export class RoomHost {
       clearTimeout(slow)
       this.state = 'open'
       this.reason = ''
-      this.on.status?.('')
+      if (this.session) this.#presence(true)
+      else this.on.status?.('')
       this.on.change?.()
     })
     peer.on('connection', (c) => this.#greet(c))
@@ -185,6 +199,7 @@ export class RoomHost {
           this.wires.set(seat.id, wire)
           old?.close()
           seat.here = true
+          seat.faint = false
           if (this.session) this.#rejoin(seat)
           else this.#lobby()
           this.on.change?.()
@@ -196,7 +211,8 @@ export class RoomHost {
         clearTimeout(quiet)
         if (!seat || this.wires.get(seat.id) !== wire || this.dead) return
         this.wires.delete(seat.id)
-        seat.here = false
+        seat.here = seat.faint = false
+        this.#silent(seat)
         if (this.session) this.#presence()
         else {
           // Give a friend whose phone slept a moment before freeing the seat.
@@ -205,11 +221,18 @@ export class RoomHost {
         }
         this.on.change?.()
       },
+      (faint) => {
+        if (!seat || this.wires.get(seat.id) !== wire || this.dead) return
+        seat.faint = faint
+        if (faint) this.#silent(seat)
+        if (this.session) this.#presence()
+      },
     )
     const quiet = setTimeout(() => !seat && wire.close(), 15000)
   }
   #hear(seat, m) {
-    if (m.t === 'deck' && !this.session) {
+    if (m.t === 'hi') this.wires.get(seat.id)?.send({ t: 'hi' })
+    else if (m.t === 'deck' && !this.session) {
       try {
         seat.deck = { ...clean(m.deck), prints: cleanPrints(m.deck.prints) }
         seat.missing = Array.isArray(m.missing) ? m.missing.length : 0
@@ -224,12 +247,14 @@ export class RoomHost {
       this.on.change?.()
     } else if (m.t === 'leave') {
       this.wires.get(seat.id)?.close()
-      if (!this.session) this.remove(seat.id)
-      else {
-        seat.left = true
-        this.on.note?.(`${seat.name} left the table.`)
-        this.session.concede(this.at(seat))
-      }
+      this.wires.delete(seat.id)
+      if (!this.session) return this.remove(seat.id)
+      seat.here = false
+      seat.left = true
+      this.#silent(seat)
+      this.on.note?.(`${seat.name} left the table.`)
+      this.session.concede(this.at(seat))
+      this.#presence()
     } else if (m.t === 'chat') {
       const text = trim(m.text, 240)
       if (!text) return
@@ -284,7 +309,7 @@ export class RoomHost {
   attach(session) {
     this.session = session
     for (const s of this.seats) if (s.kind === 'friend') this.#start(s)
-    this.#presence()
+    this.#presence(true)
   }
   #start(s) {
     this.wires.get(s.id)?.send({
@@ -296,13 +321,16 @@ export class RoomHost {
   #rejoin(seat) {
     this.#start(seat)
     this.session.host.resend(this.at(seat))
-    this.on.status?.('')
     this.on.note?.(`${seat.name} is back.`)
     this.#presence()
+    this.wires.get(seat.id)?.send({ t: 'away', names: this.away })
   }
-  #presence() {
-    const gone = this.seats.filter((s) => s.kind === 'friend' && !s.here && !s.left)
+  /** Tells everyone who is missing, when that changed. */
+  #presence(again = false) {
+    const gone = this.seats.filter((s) => s.kind === 'friend' && (!s.here || s.faint) && !s.left)
     const away = gone.map((s) => s.name)
+    if (!again && away.join() === this.away?.join()) return
+    this.away = away
     this.on.status?.(away.length ? `Waiting for ${away.join(' and ')} to reconnect…` : '', {
       label: 'Play on without them',
       run: () => {
@@ -314,6 +342,10 @@ export class RoomHost {
       },
     })
     this.broadcast({ t: 'away', names: away })
+  }
+  /** Nobody should wait for the vote of someone who is not there. */
+  #silent(seat) {
+    for (const reply of [...this.questions.values()]) reply(seat.id, true)
   }
   deliver(seat, m) {
     const s = this.session.seats[seat]
@@ -347,7 +379,7 @@ export class RoomHost {
         if (s.kind === 'host') {
           waiting.add(s.id)
           this.on.ask(text).then((yes) => reply(s.id, yes))
-        } else if (this.wires.has(s.id)) {
+        } else if (this.wires.has(s.id) && !s.faint) {
           waiting.add(s.id)
           this.wires.get(s.id).send({ t: 'ask', id, text })
         }
@@ -358,6 +390,8 @@ export class RoomHost {
   /** Back to the seats, with everyone still here. */
   again() {
     this.session = null
+    this.seats = this.seats.filter((s) => s.here || !s.left)
+    for (const s of this.seats) s.left = false
     this.broadcast({ t: 'again' })
     this.#lobby()
   }
@@ -394,14 +428,39 @@ export class Guest {
       this.ticket = random(24)
     }
     this.tries = 0
+    const wake = () => document.hidden || this.#wake()
+    document.addEventListener('visibilitychange', wake)
+    addEventListener('online', wake)
+    this.unhook = () => {
+      document.removeEventListener('visibilitychange', wake)
+      removeEventListener('online', wake)
+    }
     this.#connect()
+  }
+  /** After sleep or a change of network a connection can be dead without knowing it. */
+  #wake() {
+    const { wire } = this
+    if (this.dead) return
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = 0
+      this.#connect()
+    } else if (wire && this.linked) {
+      const asked = performance.now()
+      wire.send({ t: 'hi' })
+      setTimeout(() => this.wire === wire && wire.heard < asked && wire.lost(), 3500)
+    }
   }
   async #connect() {
     let Peer
     try {
       Peer = await loadPeer()
     } catch (e) {
-      return this.on.error(e.message)
+      if (!this.seen) {
+        this.close()
+        return this.on.error(e.message)
+      }
+      return this.#again(e.message)
     }
     if (this.dead) return
     this.peer?.destroy()
@@ -437,6 +496,12 @@ export class Guest {
           clearTimeout(slow)
           this.#again(was ? 'The connection dropped.' : blocked)
         },
+        (faint) => {
+          if (this.dead || this.wire !== wire) return
+          this.#status(faint ? 'Connection lost. Reconnecting…' : '')
+          // A fresh connection is quicker than waiting for this one to give up.
+          if (faint) setTimeout(() => wire.faint && this.wire === wire && wire.lost(), 4000)
+        },
       )
       this.wire = wire
       conn.on('open', () => {
@@ -455,13 +520,16 @@ export class Guest {
       return this.on.error(reason)
     }
     this.tries++
-    if (this.tries > 60) {
+    if (this.tries > 150) {
       this.close()
       return this.on.error('The table could not be reached again.')
     }
     this.#status(this.seen ? 'Connection lost. Reconnecting…' : 'Looking for the table…')
     clearTimeout(this.timer)
-    this.timer = setTimeout(() => !this.dead && this.#connect(), Math.min(6000, 700 * this.tries))
+    this.timer = setTimeout(() => {
+      this.timer = 0
+      if (!this.dead) this.#connect()
+    }, Math.min(this.tries > 40 ? 10000 : 6000, 700 * this.tries))
   }
   #status(text) {
     this.on.status?.(text)
@@ -502,6 +570,7 @@ export class Guest {
   close(say = false) {
     if (say) this.wire?.send({ t: 'leave' })
     this.dead = true
+    this.unhook()
     clearTimeout(this.timer)
     const { peer } = this
     setTimeout(() => peer?.destroy(), 400)

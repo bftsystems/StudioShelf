@@ -38,6 +38,8 @@ export const platform = {
   },
   spawn: (url) => new Worker(url),
   isolated: () => self.crossOriginIsolated === true && typeof SharedArrayBuffer === 'function',
+  /** Is there room for a second copy of a running game? Phones are better off without. */
+  roomy: () => (navigator.hardwareConcurrency || 2) >= 4 && (navigator.deviceMemory || 8) >= 8 && !matchMedia('(pointer: coarse)').matches,
 }
 
 // Garbage-collected WebAssembly: Chrome 119, Firefox 120, Safari 18.2.
@@ -138,8 +140,18 @@ export async function typeLines(names) {
   return out
 }
 
+// Kept for the next start: a take-back needs exactly the same files again.
+let last = { key: '' }
+function assetsFor(names) {
+  const key = names.join('\n')
+  if (last.key !== key) {
+    last = { key, files: gather(names) }
+    last.files.catch(() => (last = { key: '' }))
+  }
+  return last.files
+}
 /** The files the engine reads at start: shared data, this game's cards and their sets. */
-async function assetsFor(names) {
+async function gather(names) {
   const { base } = await prepare()
   const { found, missing } = await findCards(names)
   if (missing.length) throw Error('The rules engine does not know: ' + missing.join(', '))
@@ -172,8 +184,8 @@ async function assetsFor(names) {
 const encoder = new TextEncoder()
 /** One running game. `people` seats come first; the engine plays the others itself. */
 export class Game {
-  constructor({ onMessage, onOver, onCrash, onLog }) {
-    Object.assign(this, { onMessage, onOver, onCrash, onLog })
+  constructor({ onMessage, onOver, onCrash, onLog, onPulse }) {
+    Object.assign(this, { onMessage, onOver, onCrash, onLog, onPulse })
     this.seats = []
     this.dead = false
   }
@@ -206,7 +218,8 @@ export class Game {
         })
       else if (data.type === 'seats')
         this.seats = data.buffers.map((b) => ({ signal: new Int32Array(b, 0, 2), data: new Uint8Array(b, 8) }))
-      else if (data.type === 'message') this.onMessage(data.seat, JSON.parse(data.json))
+      else if (data.type === 'message') this.onMessage(data.seat, JSON.parse(data.json), data.looks)
+      else if (data.type === 'pulse') this.onPulse?.(data.looks)
       else if (data.type === 'log') this.onLog?.(data.level, data.text)
       else if (data.type === 'over') this.onOver?.()
       else if (data.type === 'crash') this.#crash(data)

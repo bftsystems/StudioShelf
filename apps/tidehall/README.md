@@ -22,9 +22,11 @@ Magic at a table in your browser: real card pictures, the full rules, and an opp
 | **Read a card** | Point at it, or hold your finger on it. The close look has the current wording, the rulings and **Change art**. |
 | **The big button** | Always says what happens next. The space bar presses it. |
 | **Paying** | Lands are tapped for you. Tap them yourself first if it matters which. |
-| **The curved arrow** | Takes back your last move. Online, the others are asked first. |
+| **The curved arrow** | Takes back your last move. Online, the others are asked first. In a long game with several computers this can take a while on a phone, and Tidehall tells you how long. |
 
 The game stops for you when you can answer a spell or an attack, and moves on when you cannot. **Menu → Where to stop** adds more stops, and **Stop at every chance to act** gives you full control. The same menu sets the pace of the other players and the card sounds.
+
+If you are knocked out and only computers are left, the game ends for you there. With friends still in it, you can stay and watch.
 
 Games are saved after every move on the device that runs them. Close the page and pick the game up later from the first page.
 
@@ -70,12 +72,12 @@ There is no build step. Serve the repository root over HTTP and open `/apps/tide
 | --- | --- |
 | First page, decks, lobby | `play/app.js`, `library.js`, `decklib.js`, `home.css` |
 | The table | `play/game.js` runs the screen, `table.js` draws it, `layout.js` works out where everything goes, `ask.js` puts questions to the player, `auto.js` decides which ones they never need to see, `story.js` writes the log, `over.js` holds the dialogs |
-| Running a game | `play/host.js` keeps the list of answers, `engine.js` loads the rules, `worker.js` runs them, `answers.js` checks every answer |
+| Running a game | `play/host.js` keeps the list of answers, `engine.js` loads the rules, `worker.js` runs them, `answers.js` checks every answer, `danger.js` works out when a player was knocked out |
 | Online | `play/net.js` |
 | Pictures and wording | `play/cards.js`, `face.js` |
 | The rules themselves | `engine/` |
 
-The rules engine is deterministic. The same seed and the same answers give the same game, so a take-back, a reload and a reconnect all replay the answers so far.
+The rules engine is deterministic. The same seed and the same answers give the same game, so a take-back, a reload and a reconnect all replay the answers so far. On a computer with room for it, `shadow.js` keeps a second copy of a long game a few moves behind, so a take-back is quick there.
 
 **Checks.** `node apps/tidehall/play/checks.mjs` tests the layout, the answer checks and the deck library, then plays short games with the real rules engine. With `--every-card` it also hands every card to the engine once. `node apps/tidehall/checks.mjs` covers the open table. Both need Node.js 22 or newer.
 

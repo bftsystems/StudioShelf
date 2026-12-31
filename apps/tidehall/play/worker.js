@@ -10,6 +10,9 @@ for (const level of ['log', 'warn', 'error'])
   console[level] = (...args) => post('log', { level, text: args.map(String).join(' ').slice(0, 2000) })
 
 const seats = []
+// The computers look at the clock for every card they consider. Counting that
+// tells the page how much they did since anybody was last asked something.
+let looks = 0
 const decoder = new TextDecoder()
 const wake = Atomics.notify.bind(Atomics)
 // The engine writes a message, sets the signal to 1 and notifies. Pass the text
@@ -20,7 +23,8 @@ Atomics.notify = (array, index, count) => {
     const { signal, data } = seats[seat]
     const json = decoder.decode(data.slice(0, Atomics.load(signal, 1)))
     Atomics.store(signal, 0, 3)
-    post('message', { seat, json })
+    post('message', { seat, json, looks })
+    looks = 0
   }
   return wake(array, index, count)
 }
@@ -32,8 +36,17 @@ function useModule(module) {
   const file = {}
   self.fetch = async () => ({ ok: true, arrayBuffer: async () => file })
   const instantiate = WebAssembly.instantiate.bind(WebAssembly)
+  const counted = (imports) => {
+    const now = imports.interop?.['performance.now']
+    if (typeof now !== 'function') return imports
+    const look = () => {
+      if (++looks % 100 === 0) post('pulse', { looks })
+      return now()
+    }
+    return { ...imports, interop: { ...imports.interop, 'performance.now': look } }
+  }
   WebAssembly.instantiate = async (source, imports) =>
-    source === file ? { module, instance: await instantiate(module, imports) } : instantiate(source, imports)
+    source === file ? { module, instance: await instantiate(module, counted(imports)) } : instantiate(source, imports)
 }
 
 async function start({ launcher, module, assets, request, people }) {

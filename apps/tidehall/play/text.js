@@ -159,6 +159,8 @@ export function save(key, value) {
   }
 }
 /** Possessive: Halle’s, Ahoy Mateys’ */
+/** A length of time in words: "40 seconds", "2 minutes". */
+export const roughly = (s) => (s < 75 ? `${Math.ceil(s / 10) * 10} seconds` : plural(Math.round(s / 60), 'minute'))
 export const whose = (name) => (name || 'A player') + (/s$/i.test(name || '') ? '’' : '’s')
 /** Negative numbers get a real minus sign. */
 export const num = (n) => String(n).replace('-', '−')

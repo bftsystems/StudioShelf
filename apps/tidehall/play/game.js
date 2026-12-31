@@ -1,6 +1,6 @@
 // The table screen: takes what the engine says, lets it play out at a pace a
 // person can follow, and asks the player only what matters.
-import { el, btn, iconBtn, pip, symbols, plural, num, whose, read, save } from './text.js'
+import { el, btn, iconBtn, pip, symbols, plural, num, whose, roughly, read, save } from './text.js'
 import { Table, indexView, zoneOf, zoneNames } from './table.js'
 import { Over, still } from './over.js'
 import { Ask, ownerOf } from './ask.js'
@@ -12,6 +12,7 @@ import * as sfx from './sfx.js'
 import * as cards from './cards.js'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const isOver = (m) => m.kind === 'prompt' && m.prompt.input.type === 'gameOver'
 export function loadSettings() {
   const s = read('th2:settings', {}) || {}
   return { ...defaults, ...s, stops: { ...defaults.stops, ...s.stops } }
@@ -74,6 +75,7 @@ export class GameScreen {
       waiting: (who) => this.waiting(who),
       status: (s) => this.status(s),
       stalled: () => this.stalled(),
+      rewind: () => (this.ask.close(), this.ask.calm('Taking that back…')),
       over: () => {},
     })
   }
@@ -108,6 +110,11 @@ export class GameScreen {
 
   // ---- messages from the engine --------------------------------------------
   receive(seat, m) {
+    // The end of a game never waits behind a question nobody needs to answer any more.
+    if (isOver(m)) {
+      this.queue = this.queue.filter(([, x]) => x.kind === 'state')
+      this.ask.current = null
+    }
     this.queue.push([seat, m])
     this.#pump()
   }
@@ -117,11 +124,12 @@ export class GameScreen {
     try {
       while (this.queue.length && !this.dead) {
         // On a shared device one player finishes before the next is asked.
-        if (this.queue[0][1].kind === 'prompt' && this.ask.current) break
+        if (this.queue[0][1].kind === 'prompt' && this.ask.current && !isOver(this.queue[0][1])) break
         const [seat, m] = this.queue.shift()
         clearTimeout(this.thinking)
         if (m.kind === 'state') this.#state(seat, m)
         else if (m.kind === 'prompt') await this.#prompt(seat, m.prompt)
+        else if (m.kind === 'out') this.out()
       }
     } finally {
       this.pumping = false
@@ -135,6 +143,8 @@ export class GameScreen {
     this.views[seat] = view
     if (seat !== this.seat) return
     if (m.jump) {
+      this.isOut = this.outShut = null
+      this.table.resting = false
       this.queue = this.queue.filter(([s, x]) => s !== seat || x.kind !== 'prompt')
       this.ask.close()
       this.over.closeAll()
@@ -153,6 +163,9 @@ export class GameScreen {
     if (story.turn) this.#announce(view)
     this.undoBtn.disabled = !this.session.canUndo(this.seat)
     if (!before) this.#gather(view)
+    // Knocked out while other people play on. The very end of a game follows right behind.
+    const status = (v) => v?.players.find((p) => p.id === this.me)?.status
+    if (!m.jump && this.session.locals.length === 1 && status(before) === 'playing' && status(view) !== 'playing') setTimeout(() => this.out(true), 1500)
   }
   #announce(view) {
     const mine = view.activePlayerId === this.me
@@ -164,7 +177,8 @@ export class GameScreen {
   }
   async #prompt(seat, p) {
     const type = p.input.type
-    if (type === 'gameOver') return this.finish(p.input.winner)
+    if (type === 'gameOver') return this.finish(p.input.winner, p.input.out)
+    if (this.isOut === 'silent') this.#backIn()
     const view = this.views[seat]
     if (this.session.locals.length > 1 && (type === 'diceRolled' || type === 'revealCards')) {
       // Everyone around one device sees the dice and the shown cards together.
@@ -229,7 +243,7 @@ export class GameScreen {
   #think() {
     clearTimeout(this.thinking)
     this.thinking = setTimeout(() => {
-      if (this.dead || this.ask.current || this.ended) return
+      if (this.dead || this.ask.current || this.ended || this.isOut === 'silent') return
       const bots = this.session.seats.map((s, i) => [s, i]).filter(([s]) => s.kind === 'bot')
       const active = this.session.seats[+this.view?.activePlayerId?.slice(7)]
       const who = this.waitFor && this.waitFor !== this.me ? this.session.seats[+this.waitFor.slice(7)]?.name : bots.length === 1 ? bots[0][0].name : active?.kind === 'bot' ? active.name : bots.length ? 'The others' : ''
@@ -265,10 +279,10 @@ export class GameScreen {
   zone(owner, zone) {
     if (this.ask.zone(owner, zone)) return
     const z = zoneOf(this.view, owner, zone)
-    const whose = owner === this.me ? 'Your' : whose(this.name(owner))
-    if (zone === 'library') return this.over.toast(`${whose} library has ${plural(z?.count || 0, 'card')}.`)
+    const belongs = owner === this.me ? 'Your' : whose(this.name(owner))
+    if (zone === 'library') return this.over.toast(`${belongs} library has ${plural(z?.count || 0, 'card')}.`)
     const can = new Set((z?.cards || []).filter((c) => this.ask.current?.actionsFor?.(c.id).length).map((c) => c.id))
-    this.over.browse({ title: `${whose} ${zoneNames[zone].toLowerCase()}`, list: (z?.cards || []).slice().reverse(), prints: this.prints, can, onCard: (c) => this.inspect(c.id) })
+    this.over.browse({ title: `${belongs} ${zoneNames[zone].toLowerCase()}`, list: (z?.cards || []).slice().reverse(), prints: this.prints, can, onCard: (c) => this.inspect(c.id) })
   }
   /** Creature types in my deck, most common first. */
   kinds() {
@@ -313,8 +327,10 @@ export class GameScreen {
     else if (e.key === 'z') this.undo()
     else if (e.key === 'l') this.toggleLog()
   }
-  async undo() {
+  async undo(sure) {
     if (!this.session.canUndo(this.seat) || this.rewinding) return
+    const wait = this.session.undoTime?.(this.seat) || 0
+    if (wait > 8 && sure !== true && !this.session.online) return this.confirm('Take your last move back?', `The game has to be played out again up to that point. That takes about ${roughly(wait)}.`, 'Take it back', () => this.undo(true))
     this.rewinding = true
     try {
       const ok = await this.session.undo(this.seat)
@@ -515,11 +531,60 @@ export class GameScreen {
       { label: 'The rules engine got stuck' },
     )
   }
-  finish(by) {
+  /**
+   * Knocked out while the others play on. `watching` when there is still something to see:
+   * once only computers are left, the rules engine says no more until their game is over.
+   */
+  out(watching = false) {
+    if (this.dead || this.ended || this.isOut) return
+    this.isOut = watching ? 'watch' : 'silent'
+    const left = (this.view?.players || []).filter((p) => p.status === 'playing' && !this.session.locals.includes(+p.id.slice(7))).map((p) => p.name)
+    const names = left.length > 1 ? left.slice(0, -1).join(', ') + ' and ' + left.at(-1) : left[0] || 'The others'
+    const title = this.session.locals.length > 1 ? 'The computers win' : 'You’re out of the game'
+    if (!watching) {
+      this.ask.close()
+      this.ask.calm('')
+      this.table.rest()
+      this.#panelOver(title)
+      this.#write([title])
+    }
+    sfx.play('lose')
+    const end = () => {
+      this.outShut?.()
+      this.outShut = null
+    }
+    this.outShut = this.over.dialog(
+      'ending',
+      el(
+        'div',
+        {},
+        el('h2', {}, title),
+        el('p', {}, `${plural(this.view?.turn || 0, 'turn')}. ${names} ${left.length === 1 ? 'plays' : 'play'} on without you.`),
+        el(
+          'div.acts',
+          {},
+          btn(watching ? 'Stay and watch' : 'Look at the table', end, watching ? { kind: 'main' } : {}),
+          watching ? btn('Leave the table', () => (end(), this.leave())) : btn('Change decks', () => this.onLeave(true)),
+          !watching && this.onAgain && btn('Play again', () => this.onAgain(), { kind: 'main' }),
+        ),
+      ),
+      { dismiss: end, label: title },
+    )
+  }
+  /** Still in the game after all: a computer was only thinking for a long time. */
+  #backIn() {
+    this.isOut = null
+    this.outShut?.()
+    this.outShut = null
+    this.table.resting = false
+  }
+  finish(by, out) {
     if (this.ended) return
     this.ended = true
+    this.outShut?.()
+    this.outShut = null
     const v = this.view
-    const best = v?.winnerId || by
+    const best = out ? null : v?.winnerId || by
     const won = best === this.me
     const winner = v?.players.find((p) => p.id === best)
     this.ask.close()
@@ -529,7 +594,7 @@ export class GameScreen {
     sfx.play(won ? 'win' : 'lose')
     const minutes = Math.max(1, Math.round((Date.now() - this.started) / 60000))
     const local = this.session.locals.length > 1
-    const title = local && winner ? `${winner.name} wins` : won ? 'You win' : winner ? `${winner.name} wins` : 'A draw'
+    const title = out ? 'The computers win' : local && winner ? `${winner.name} wins` : won ? 'You win' : winner ? `${winner.name} wins` : 'A draw'
     this.#write([title])
     const shut = this.over.dialog(
       'ending' + (won ? '.won' : ''),
@@ -537,9 +602,9 @@ export class GameScreen {
       { dismiss: () => shut(), label: title },
     )
   }
-  #panelOver() {
+  #panelOver(title = 'The game is over') {
     this.askNode.classList.remove('waiting')
-    this.askNode.replaceChildren(el('div.say', {}, el('p.title', {}, 'The game is over')), el('div.keys', { data: { n: 2 } }, el('button.quiet', { type: 'button', onclick: () => this.onLeave(true) }, el('span', {}, 'Change decks')), this.onAgain && el('button.main', { type: 'button', onclick: () => this.onAgain() }, el('span', {}, 'Play again'))))
+    this.askNode.replaceChildren(el('div.say', {}, el('p.title', {}, title)), el('div.keys', { data: { n: 2 } }, el('button.quiet', { type: 'button', onclick: () => this.onLeave(true) }, el('span', {}, 'Change decks')), this.onAgain && el('button.main', { type: 'button', onclick: () => this.onAgain() }, el('span', {}, 'Play again'))))
   }
   /** Fetches pictures for everything both decks can put on the table. */
   async #gather() {
