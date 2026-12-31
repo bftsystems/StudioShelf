@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import '../tools/node-platform.mjs'
 import { catalogue, inspect, checkDeck, options, replaceCard } from './compat.js'
+import { Guest } from './net.js'
 import { publicFrame } from './viewer.js'
 import { key } from './cards.js'
 const memory = new Map()
@@ -48,6 +49,25 @@ const candidates = options(db, cmd, 'commander', inspect(cmd, 'commander', db).i
 assert.equal(candidates.length, 5)
 assert(candidates.every((x) => /^[GU]*$/.test(x.id)))
 console.log('PASS strict compatibility', allProblems.length, 'exceptions across three zones, five replacements, original deck preserved')
+const sent = []
+const guest = Object.assign(Object.create(Guest.prototype), { linked: true, wire: { send: (m) => sent.push(m) } })
+assert(!(await guest.confirmDeck(deck, 'sixty')).ok)
+assert.equal(sent.length, 0)
+const canceled = guest.confirmDeck(fixed, 'sixty')
+guest.unready()
+assert.equal(await canceled, null)
+const stale = guest.confirmDeck(fixed, 'sixty')
+guest.wire = { send: (m) => sent.push(m) }
+assert.equal(await stale, null)
+assert.deepEqual(sent.map((m) => m.t), ['unready'])
+assert((await guest.confirmDeck(fixed, 'sixty')).ok)
+assert.equal(guest.deck, fixed)
+assert.deepEqual(sent.at(-1).deck.side, fixed.side)
+guest.unready()
+assert.equal(guest.deck, null)
+assert((await guest.confirmDeck(fixed, 'sixty')).ok)
+assert.deepEqual(sent.map((m) => m.t), ['unready', 'deck', 'unready', 'deck'])
+console.log('PASS guest Ready, cancellation, reconnect and card verification')
 const saved = lib.saveDeck(fixed)
 const next = lib.tidy(lib.parseList(listText(saved), 'Edited'))
 assert.deepEqual(next.side, saved.side)

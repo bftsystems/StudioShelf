@@ -591,10 +591,9 @@ async function sendDeck() {
   const who = guest,
     deck = mine()
   try {
-    const report = await checkDeck(deck, state.mode)
-    if (guest !== who || deck !== mine() || guest.preparing !== request) return
+    const report = await who.confirmDeck(deck, state.mode)
+    if (!report || guest !== who || deck !== mine()) return
     if (!report.ok) return review(deck, useMine)
-    guest.setDeck(deck)
     draw()
   } catch {
     over.toast('Could not verify this deck. Reconnect and check again.')

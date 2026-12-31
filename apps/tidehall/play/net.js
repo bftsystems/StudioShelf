@@ -641,6 +641,17 @@ export class Guest {
     this.deck = null
     this.wire?.send({ t: 'unready' })
   }
+  async confirmDeck(deck, mode) {
+    // Never publish an old deck check after editing, reconnecting or leaving.
+    const wire = this.wire
+    if (!wire || !this.linked || this.dead || this.started) return null
+    const request = (this.preparing = {})
+    const report = await checkDeck(deck, mode)
+    if (this.preparing !== request || wire !== this.wire || !this.linked || this.dead || this.started) return null
+    this.preparing = null
+    if (report.ok) this.setDeck(deck)
+    return report
+  }
   setDeck(deck, missing = []) {
     this.deck = deck
     this.missing = missing
