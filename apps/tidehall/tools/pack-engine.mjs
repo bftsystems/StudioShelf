@@ -195,14 +195,18 @@ function unknown(text) {
   return [...missing]
 }
 
+const layouts = new Set([...oldCards.values()].map(({ text }) => text.match(/^AlternateMode: ?(\w+)/m)?.[1]))
 const cards = new Map(oldCards),
   added = [],
   adapted = [],
   leftOut = {}
+const spelled = new Set([...cards.keys()].map(fold))
 for (const [name, card] of newCards) {
-  if (cards.has(name)) continue
+  if (spelled.has(fold(name))) continue
   const text = adapt(card.text)
   const missing = unknown(text)
+  const layout = text.match(/^AlternateMode: ?(\w+)/m)?.[1]
+  if (layout && !layouts.has(layout)) missing.unshift('layout ' + layout)
   if (missing.length) {
     leftOut[name] = missing.slice(0, 6)
     continue
@@ -249,14 +253,43 @@ for (const [name, { file, text }] of [...cards])
     const alias = other.trim()
     if (cards.has(alias)) continue
     aliases++
-    cards.set(alias, { file: file.replace(/\.txt$/, `_as_${aliases}.txt`), text: text.replace(/^Variant:.*\n/gm, '').replaceAll(name, alias) })
+    cards.set(alias, { file, text: text.replace(/^Variant:.*\n/gm, '').replaceAll(name, alias) })
   }
-let homeless = 0
+// The engine finds a script by its file name, and works that out from the card's
+// name the same way as this. Some files in Forge are misspelt and would be missed.
+export function fileFor(name) {
+  let out = ''
+  for (const c of name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()) {
+    if (c === "'") continue
+    if (/[a-z0-9]/.test(c)) out += c
+    else if (!out.endsWith('_') && !(c === ',' && out)) out += '_'
+  }
+  return 'res/cardsfolder/' + out.replace(/_$/, '') + '.txt'
+}
+// Cards that bring other cards into the game by name: spellbooks, meld pairs,
+// copies of a named card. Those travel along with them.
+function mentions(name, text) {
+  const list = new Set()
+  for (const [, key, value] of text.matchAll(/(?:^MeldPair|\b(?:Spellbook|Names?|ChooseFromList|DefinedName)\$)( ?)([^|\n]*)/gm)) {
+    const whole = (key + value).replace(/^[: ]+/, '').trim()
+    for (const part of [whole, ...whole.split(',')]) {
+      const other = part.trim().replaceAll(';', ',')
+      if (other !== name && cards.has(other)) list.add(other)
+    }
+  }
+  // A second half that is another card in full, such as a prepared spell.
+  for (const [, half] of text.matchAll(/^CopyFaceFrom:(.+)$/gm)) if (cards.has(half.trim())) list.add(half.trim())
+  return [...list]
+}
+let homeless = 0,
+  linked = 0
 const shards = Array.from({ length: SHARDS }, () => [])
-for (const [name, { file, text }] of cards) {
+for (const [name, { text }] of cards) {
   const f = first.get(name)
   if (!f) homeless++
-  shards[shardOf(name)].push([fold(name), file, f ? f.index : '', f ? f.line : '', text.trimEnd() + '\n'].join('\x01'))
+  const others = mentions(name, text)
+  if (others.length) linked++
+  shards[shardOf(name)].push([fold(name), fileFor(name), f ? f.index : '', f ? f.line : '', text.trimEnd() + '\n', others.join('\x03')].join('\x01'))
 }
 const gz = (s) => zlib.gzipSync(s, { level: 9 })
 const blobs = shards.map((s) => gz(s.join('\x02')))
@@ -288,6 +321,7 @@ console.log({
   adapted: adapted.length,
   leftOut: Object.keys(leftOut).length,
   otherNames: aliases,
+  bringOthers: linked,
   tokens: tokens.size,
   newTokens: newTokenCount,
   sets: sets.length,

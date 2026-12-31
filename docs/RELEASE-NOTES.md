@@ -8,7 +8,7 @@
 
 - One to three computer opponents in Commander, or one with 60-card decks. Friends join with a link. One device can be passed around.
 - Take a move back, close the page and carry on later. Online, everyone gets their seat back after a dropped connection.
-- 34,546 cards, up to December 30, 2026. A deck view says which cards the rules cannot play yet.
+- 34,544 cards, up to December 30, 2026. A deck view says which cards the rules cannot play yet.
 - Works on phones in both directions, with touch, mouse or keyboard. After the first visit a game against the computer works offline.
 
 The earlier table is now [the open table](../apps/tidehall/OPEN-TABLE.md). Its invitations and links keep working, and it shows card pictures too.

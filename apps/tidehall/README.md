@@ -38,7 +38,7 @@ The deck view tells you about cards outside your commander's colors, extra copie
 
 - **Pictures and wording** come from [Scryfall](https://scryfall.com) while you play, so new printings and changed wording show up by themselves. They are kept on your device after the first time.
 - **Rules** are played by [Forge](https://github.com/Card-Forge/forge), compiled for the browser by [Manabrew](https://github.com/witchesofthehill/manabrew). Tidehall ships its release from August 31, 2026.
-- **Cards**: 34,546, including the sets that came out after that release, up to December 30, 2026. The 136 it leaves out are listed with the reason in [engine/left-out.json](engine/left-out.json). Two thirds are sticker cards from Unfinity; most of the others are from the newest sets.
+- **Cards**: 34,544, including the sets that came out after that release, up to December 30, 2026. The 137 it leaves out are listed with the reason in [engine/left-out.json](engine/left-out.json). Two thirds are sticker cards from Unfinity; most of the others are from the newest sets.
 - A few mechanics from the newest sets are played with the closest older rules: Beam me up works like flashback with returning a creature as an extra cost, Empower puts loyalty counters on or makes the token, and Assimilate puts the creature onto your side as a Borg with a counter. "Can't be beamed up" has no effect.
 - **Bans** come from Scryfall's current Commander legality.
 
@@ -77,7 +77,7 @@ There is no build step. Serve the repository root over HTTP and open `/apps/tide
 
 The rules engine is deterministic. The same seed and the same answers give the same game, so a take-back, a reload and a reconnect all replay the answers so far.
 
-**Checks.** `node apps/tidehall/play/checks.mjs` tests the layout, the answer checks and the deck library, then plays short games with the real rules engine. `node apps/tidehall/checks.mjs` covers the open table. Both need Node.js 22 or newer.
+**Checks.** `node apps/tidehall/play/checks.mjs` tests the layout, the answer checks and the deck library, then plays short games with the real rules engine. With `--every-card` it also hands every card to the engine once. `node apps/tidehall/checks.mjs` covers the open table. Both need Node.js 22 or newer.
 
 **Newer cards.** `tools/pack-engine.mjs` rebuilds the card data from a Forge checkout. It takes over every new card whose script uses only words this engine understands and lists the rest:
 

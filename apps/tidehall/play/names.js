@@ -1,7 +1,8 @@
 // Card names are looked up without accents, case or typographic quotes, so a
 // pasted "Lim-Dul's Vault" still finds the card.
 export const SHARDS = 256
-export const front = (name) => String(name).split(/\s*\/\/?\s*/)[0].trim()
+// "Fire // Ice" goes by its first half. Two cards have a slash in the name itself.
+export const front = (name) => (/^(?:sp\/\/dr|summon: choco\/mog)/i.test(name) ? String(name).trim() : String(name).split(/\s*\/\/?\s*/)[0].trim())
 export const fold = (name) =>
   String(name)
     .normalize('NFKD')

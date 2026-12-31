@@ -119,8 +119,8 @@ export async function findCards(names) {
       for (const row of text.split('\x02')) {
         const key = row.slice(0, row.indexOf('\x01'))
         if (!want.has(key)) continue
-        const [, file, set, line, script] = row.split('\x01')
-        found.set(key, { file, set: set === '' ? -1 : Number(set), line, script, name: script.match(/^Name:(.*)$/m)[1].trim() })
+        const [, file, set, line, script, others] = row.split('\x01')
+        found.set(key, { file, set: set === '' ? -1 : Number(set), line, script, name: script.match(/^Name:(.*)$/m)[1].trim(), others: others ? others.split('\x03') : [] })
       }
     }),
   )
@@ -143,6 +143,12 @@ async function assetsFor(names) {
   const { base } = await prepare()
   const { found, missing } = await findCards(names)
   if (missing.length) throw Error('The rules engine does not know: ' + missing.join(', '))
+  // Cards these can bring into the game, and what those can bring in turn.
+  for (let round = 0, ask = found; round < 3 && ask.size; round++) {
+    const wanted = [...ask.values()].flatMap((c) => c.others).filter((n) => !found.has(fold(n)))
+    ask = wanted.length ? (await findCards([...new Set(wanted)])).found : new Map()
+    for (const [key, card] of ask) found.set(key, card)
+  }
   const lines = new Map()
   const parts = [base.text]
   for (const { file, set, line, script } of found.values()) {

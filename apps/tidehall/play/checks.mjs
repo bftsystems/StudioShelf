@@ -1,10 +1,12 @@
-// Run with: node apps/tidehall/play/checks.mjs [number of games]
+// Run with: node apps/tidehall/play/checks.mjs [number of games] [--every-card]
 // Checks the table's layout, the answer filter, the deck library, and then plays
 // short games with the real rules engine: the same seed must give the same game,
 // and a take-back or a resumed game must land on exactly the same table.
+// --every-card also hands each card to the engine once, which takes some minutes.
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import '../tools/node-platform.mjs'
 import { plan, fan, arrange, pileUp, RATIO } from './layout.js'
 import { check, fallback } from './answers.js'
@@ -101,6 +103,39 @@ for (const mode of ['commander', 'sixty']) {
 }
 if (gaps.size) console.log('     with cards the rules cannot play yet: ' + [...gaps].map(([id, m]) => `${id} (${m.join(', ')})`).join('; '))
 
+// ---- every card loads --------------------------------------------------------------------------
+// The engine drops a card it cannot load from the deck and says so before the first hand.
+const dropped = (p) => (p.input.type === 'revealCards' && /^Removed from [^:]*: (.*)$/.exec(p.input.presentation?.title || '')?.[1]) || ''
+if (process.argv.includes('--every-card')) {
+  const file = readFileSync(new URL('../engine/cards.bin', import.meta.url))
+  const shards = file.readUInt32LE(4)
+  const all = []
+  for (let i = 0, at = 8 + 4 * shards; i < shards; i++) {
+    const n = file.readUInt32LE(8 + 4 * i)
+    for (const row of gunzipSync(file.subarray(at, at + n)).toString().split('\x02')) if (row) all.push(row.split('\x01')[4].match(/^Name:(.*)$/m)[1].trim())
+    at += n
+  }
+  for (let at = 0; at < all.length; at += 1000)
+    await new Promise((done, fail) => {
+      const lands = { title: '', main: Array(60).fill('Island'), leaders: [] }
+      const host = new Host(
+        { mode: 'sixty', seed: 7, seats: [{ name: 'Reader', kind: 'local', deck: { ...lands, main: all.slice(at, at + 1000) } }, { name: 'Computer', kind: 'bot', deck: lands }] },
+        {
+          crash: (e) => fail(Error(`cards ${at} to ${at + 1000}: ${e.message}`)),
+          message(seat, m) {
+            if (m.kind !== 'prompt') return
+            assert.equal(dropped(m.prompt), '', 'cards the engine cannot load')
+            if (!['mulligan', 'gameOver'].includes(m.prompt.input.type)) return void host.answer(seat, m.prompt.promptId, fallback(m.prompt.input))
+            host.close()
+            done()
+          },
+        },
+      )
+      host.start()
+    })
+  console.log(`PASS all ${all.length} cards load in the rules engine`)
+}
+
 // ---- real games -----------------------------------------------------------------------------
 /** Plays lands and spells, attacks with everything, and takes the first choice it is given. */
 function player() {
@@ -140,6 +175,7 @@ function play(table, stop, answer = player()) {
       message(seat, m) {
         if (m.kind === 'state') return void (last = m.state)
         const p = m.prompt
+        assert.equal(dropped(p), '', 'cards the engine cannot load')
         if (p.input.type === 'gameOver' || ++n > stop) return done({ host, state: last, prompt: p, seat })
         assert(host.answer(seat, p.promptId, answer(p, last.gameView)), 'refused ' + p.input.type)
       },

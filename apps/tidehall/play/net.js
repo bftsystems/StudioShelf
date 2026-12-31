@@ -406,7 +406,9 @@ export class Guest {
     if (this.dead) return
     this.peer?.destroy()
     const peer = (this.peer = new Peer({ secure: true, debug: 0 }))
-    const slow = setTimeout(() => this.peer === peer && !this.linked && this.#again('Could not reach the table.'), 15000)
+    let met = false
+    const blocked = 'The table is there, but your networks would not connect to each other. Work, school and hotel networks often block this. A phone hotspot usually works.'
+    const slow = setTimeout(() => this.peer === peer && !this.linked && this.#again(met ? blocked : reasons.network), 18000)
     peer.on('error', (e) => {
       if (this.dead || this.peer !== peer || (this.linked && e.type !== 'peer-unavailable')) return
       clearTimeout(slow)
@@ -414,6 +416,7 @@ export class Guest {
     })
     peer.on('open', () => {
       if (this.peer !== peer) return
+      met = true
       const conn = peer.connect(prefix + this.code, { reliable: true, serialization: 'binary' })
       const wire = new Wire(
         conn,
@@ -429,8 +432,10 @@ export class Guest {
         },
         () => {
           if (this.dead || this.wire !== wire) return
+          const was = this.linked
           this.linked = false
-          this.#again('The connection dropped.')
+          clearTimeout(slow)
+          this.#again(was ? 'The connection dropped.' : blocked)
         },
       )
       this.wire = wire

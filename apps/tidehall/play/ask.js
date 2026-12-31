@@ -1,7 +1,7 @@
 // Puts the engine's questions to the player. Whatever can be answered by
 // touching the cards on the table is answered there; lists and piles open over
 // it. There is always one main button, and Space presses it.
-import { el, symbols, plural, whose, costText, pip } from './text.js'
+import { el, symbols, plural, whose, costText, pip, read, save } from './text.js'
 import { spread } from './answers.js'
 import { isPlay, couldAttack } from './auto.js'
 import { indexView } from './table.js'
@@ -143,8 +143,11 @@ export class Ask {
     const index = indexView(view)
     const act = (a) => {
       mem.endTurn = null
+      if (a.type === 'cast' && first) save('th2:knows', true)
       this.reply({ type: 'act', actionId: a.id })
     }
+    // Until the first card is played, say how.
+    const first = !read('th2:knows')
     const pass = (extra) => {
       Object.assign(mem, extra)
       this.reply({ type: 'pass', exhaustStack: false })
@@ -199,7 +202,7 @@ export class Ask {
       const attack = view.step === 'main1' && couldAttack(view, me)
       title = view.step === 'main1' ? 'Your turn' : 'After combat'
       const lands = [...plays.keys()].some((id) => index.get(id)?.card.types?.includes('Land') && index.get(id)?.zone === 'hand')
-      text = lands ? 'You can still play a land.' : plays.size ? 'Play a card, or move on.' : attack ? 'Nothing left to cast.' : 'Nothing left to do this turn.'
+      text = first && plays.size ? `Cards with a gold edge can be played. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} one, or drag it onto the table.` : lands ? 'You can still play a land.' : plays.size ? 'Play a card, or move on.' : attack ? 'Nothing left to cast.' : 'Nothing left to do this turn.'
       keys = attack ? [{ label: 'End turn', run: () => pass({ endTurn: view.turn }) }, { label: 'Go to combat', main: true, run: () => pass() }] : [{ label: 'End turn', main: true, run: () => pass({ endTurn: view.turn }) }]
     } else {
       const names = { untap: 'untap step', upkeep: 'upkeep', draw: 'draw step', main1: 'main phase', combatBegin: 'combat', combatDeclareAttackers: 'attack', combatDeclareBlockers: 'blocks', combatFirstStrikeDamage: 'first-strike damage', combatDamage: 'combat damage', combatEnd: 'end of combat', main2: 'second main phase', endOfTurn: 'end step', cleanup: 'cleanup' }
