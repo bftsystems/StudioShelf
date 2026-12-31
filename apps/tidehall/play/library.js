@@ -200,7 +200,7 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
             })
           : '',
       )
-    const shut = over.dialog('sheet', el('div.sheet-in', {}, el('div.cover-side', {}, boxOf(deck), el('h2', {}, deck.title), el('p', {}, plural(lib.size(deck), 'card')), tools, flags), list, iconBtn('close', 'Close', () => done(null))), { dismiss: () => done(null), label: deck.title })
+    const shut = over.dialog('deckview', el('div.deckview-in', {}, el('div.cover-side', {}, boxOf(deck), el('h2', {}, deck.title), el('p', {}, plural(lib.size(deck), 'card')), tools, flags), list, iconBtn('close', 'Close', () => done(null))), { dismiss: () => done(null), label: deck.title })
     const off = cards.onCards(() => {
       draw()
       clearTimeout(late)

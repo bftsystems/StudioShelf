@@ -160,4 +160,6 @@ export function save(key, value) {
 }
 /** Possessive: Halle’s, Ahoy Mateys’ */
 export const whose = (name) => (name || 'A player') + (/s$/i.test(name || '') ? '’' : '’s')
+/** Negative numbers get a real minus sign. */
+export const num = (n) => String(n).replace('-', '−')
 export const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many)

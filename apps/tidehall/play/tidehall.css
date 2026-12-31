@@ -115,7 +115,7 @@ button:disabled {
   cursor: default;
 }
 :focus-visible {
-  outline: 3px solid var(--lamp);
+  outline: 3px solid var(--foam);
   outline-offset: 2px;
 }
 a {
@@ -935,13 +935,12 @@ a {
 }
 /* A readable stand-in while the picture loads */
 .drawn {
-  container-type: inline-size;
   position: absolute;
   inset: 0;
   display: grid;
   grid-template-rows: auto 1fr auto auto;
-  gap: 3cqw;
-  padding: 5cqw;
+  gap: calc(var(--w) * 0.03);
+  padding: calc(var(--w) * 0.05);
   color: #1d1922;
   background: var(--paper, #d5cfc6);
   font-size: calc(var(--w) * 0.066);
@@ -961,28 +960,28 @@ a {
   display: grid;
   grid-auto-flow: column;
   place-content: center;
-  border-radius: 3cqw;
+  border-radius: calc(var(--w) * 0.03);
   background: #0002;
   font-size: calc(var(--w) * 0.24);
-  min-height: 26cqw;
+  min-height: calc(var(--w) * 0.26);
 }
 .drawn .type {
   font-weight: 700;
 }
 .drawn .words {
-  max-height: 46cqw;
+  max-height: calc(var(--w) * 0.46);
   overflow: hidden;
   white-space: pre-line;
 }
 .drawn .box {
   position: absolute;
-  right: 5cqw;
-  bottom: 4cqw;
-  padding: 0 3cqw;
+  right: calc(var(--w) * 0.05);
+  bottom: calc(var(--w) * 0.04);
+  padding: 0 calc(var(--w) * 0.03);
   font-weight: 800;
   font-size: calc(var(--w) * 0.1);
   background: #fff8;
-  border-radius: 3cqw;
+  border-radius: calc(var(--w) * 0.03);
 }
 .ink-W {
   --paper: linear-gradient(#f7f1d8, #e6dcb6);

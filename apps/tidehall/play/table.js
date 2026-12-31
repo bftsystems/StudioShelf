@@ -2,10 +2,10 @@
 // that lives for as long as the card does and glides from place to place, so a
 // drawn card really leaves the library and a dead creature really goes to the
 // graveyard.
-import { el, icon, whose } from './text.js'
+import { el, icon, num, whose } from './text.js'
 import { plan, fan, arrange, pileUp, RATIO } from './layout.js'
 import { createCard, paint, lookUp } from './face.js'
-import { onCards } from './cards.js'
+import { onCards, want as fetchCards, wantTokens, find, key as nameKey, status } from './cards.js'
 import * as sfx from './sfx.js'
 
 export const zoneNames = { library: 'Library', graveyard: 'Graveyard', exile: 'Exile', command: 'Command zone', hand: 'Hand', battlefield: 'Battlefield' }
@@ -32,6 +32,7 @@ export class Table {
     this.marks = {}
     this.lines = []
     this.prints = {}
+    this.asked = new Set()
     this.cloth = el('div.cloths')
     this.beam = el('div.beam')
     this.piles = el('div.piles')
@@ -157,12 +158,29 @@ export class Table {
     })
     this.root.classList.toggle('stacked', view.stack.length > 0)
     this.#place(want)
+    this.#lookFor(want)
     this.#cloths()
     this.#strips()
     this.#phase()
     this.#pileLabels()
     this.applyMarks()
     this.drawLines()
+  }
+  /** Pictures for cards nobody mentioned before, such as a friend's deck. */
+  #lookFor(want) {
+    const list = []
+    for (const { card, down } of want.values()) {
+      const name = card.identity?.name
+      if (!name || down || card.identity.isToken || this.asked.has(name)) continue
+      this.asked.add(name)
+      const [set, number] = this.prints[card.ownerId]?.get(nameKey(name)) || []
+      if (!find(name, set, number)) list.push({ name, set, number })
+    }
+    if (!list.length) return
+    fetchCards(list).then(() => {
+      if (status.offline) setTimeout(() => list.forEach((c) => this.asked.delete(c.name)), 45000)
+      else wantTokens(list.map((c) => find(c.name, c.set, c.number)))
+    })
   }
   anchor(owner, zone) {
     const { lay } = this
@@ -324,9 +342,9 @@ export class Table {
       s.node.classList.toggle('priority', view.priorityPlayerId === p.id)
       s.node.classList.toggle('out', p.status !== 'playing')
       if (s.shown !== p.life) {
-        if (s.shown !== undefined && this.before) this.#ripple(at || lay.strip[this.focus], p.life - s.shown)
+        if (s.shown !== undefined && this.before) this.#ripple(at || lay.strip[this.focus], p.life - s.shown, at?.stand && lay.form === 'wide' ? 82 : 44)
         s.shown = p.life
-        s.life.textContent = p.life
+        s.life.textContent = num(p.life)
         s.life.classList.toggle('low', p.life <= 10 && p.life > 5)
         s.life.classList.toggle('critical', p.life <= 5)
       }
@@ -352,10 +370,11 @@ export class Table {
       }
     }
   }
-  #ripple(at, change) {
+  /** Floats the change beside the life total, never over it. */
+  #ripple(at, change, dial) {
     if (!at || !change) return
     const n = el('b.delta' + (change < 0 ? '.minus' : '.plus'), {}, (change > 0 ? '+' : '−') + Math.abs(change))
-    n.style.left = at.x + 26 + 'px'
+    n.style.left = at.x + dial + 34 + 'px'
     n.style.top = at.y + at.h / 2 + 'px'
     this.float.append(n)
     setTimeout(() => n.remove(), 1500)
@@ -464,10 +483,26 @@ export class Table {
     const p = this.places.get(id) || this.places.get('stack:' + id)
     return p && !p.hide ? { x: p.x, y: p.y, r: p.w * 0.42 } : null
   }
+  /** An attack on a player stops at the edge of their mat, clear of the life total. */
+  #front(from, id) {
+    const { lay } = this
+    const a = this.places.get(from)
+    const m = lay.mats[id]
+    if (!a || a.hide) return null
+    if (lay.hidden.includes(id)) return this.#end(id)
+    const inside = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
+    const y = a.y > m.y + m.h ? m.y + m.h - 8 : a.y < m.y ? m.y + 8 : m.y + m.h * 0.5
+    return { x: inside(a.x, m.x + 36, m.x + m.w - 36), y, r: 0 }
+  }
+  /** The game is over: put the pointing away. */
+  rest() {
+    this.resting = true
+    this.drawLines()
+  }
   drawLines() {
     if (!this.lay || !this.view) return
     const { view } = this
-    const lines = this.lines.slice()
+    const lines = this.resting ? [] : this.lines.slice()
     for (const item of view.stack) {
       const from = this.places.has('stack:' + item.id) ? 'stack:' + item.id : item.sourceId
       for (const t of item.targets || []) lines.push({ from, to: t.id, kind: 'target' })
@@ -477,9 +512,12 @@ export class Table {
     const blocked = new Set((view.combatAssignments || []).map((b) => b.attackerId))
     for (const { card } of attackers) if (!blocked.has(card.id)) lines.push({ from: card.id, to: card.attackTargetId, kind: 'attack' })
     const parts = []
-    for (const { from, to, kind } of lines) {
+    for (const { from, to, kind } of this.resting ? [] : lines) {
+      const player = /^player-\d$/.test(to)
+      // With one opponent there is only one place an attack can go.
+      if (kind === 'attack' && player && this.others.length === 1) continue
       const a = this.#end(from),
-        b = this.#end(to)
+        b = kind === 'attack' && player ? this.#front(from, to) : this.#end(to)
       if (!a || !b || from === to) continue
       const dx = b.x - a.x,
         dy = b.y - a.y,

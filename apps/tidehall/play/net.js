@@ -233,7 +233,7 @@ export class RoomHost {
     } else if (this.session) {
       const at = this.at(seat)
       if (m.t === 'a') {
-        if (!this.session.answer(at, m.id, m.o)) this.session.host.resend(at)
+        if (!this.session.answer(at, m.id, m.o, m.auto === true)) this.session.host.resend(at)
       } else if (m.t === 'concede') this.session.concede(at)
       else if (m.t === 'undo') this.session.undo(at)
     }
@@ -315,6 +315,7 @@ export class RoomHost {
         clearTimeout(timer)
         this.questions.delete(id)
         this.broadcast({ t: 'asked', id })
+        this.on.asked?.()
         resolve(yes)
       }
       const reply = (who, yes) => {
@@ -487,8 +488,9 @@ export class Guest {
 class GuestSession {
   constructor(guest, { seat, seats }) {
     this.guest = guest
+    seat = Number.isInteger(seat) && seat >= 0 && seat < 8 ? seat : 0
     this.seats = (Array.isArray(seats) ? seats : []).slice(0, 8).map((s, i) => ({ name: trim(s.name, 26) || 'Player', kind: i === seat ? 'local' : s.kind === 'bot' ? 'bot' : 'remote', deck: { title: trim(s.title, 80) } }))
-    if (this.seats[seat] && guest.deck) this.seats[seat].deck = guest.deck
+    if (this.seats[seat] && (guest.deck || guest.own)) this.seats[seat].deck = guest.deck || guest.own
     this.locals = [seat]
     this.online = true
     this.early = []
@@ -511,8 +513,8 @@ class GuestSession {
     else if (m.t === 'ask') this.guest.on.ask(trim(m.text, 200), m.id).then((yes) => this.guest.wire?.send({ t: 'reply', id: m.id, yes }))
     else if (m.t === 'asked') this.guest.on.asked?.(m.id)
   }
-  answer(seat, id, o) {
-    this.guest.wire?.send({ t: 'a', id, o })
+  answer(seat, id, o, auto) {
+    this.guest.wire?.send({ t: 'a', id, o, auto })
     return true
   }
   concede() {

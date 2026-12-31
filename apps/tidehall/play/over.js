@@ -85,7 +85,7 @@ export class Over {
   /** Opens a dialog. `dismiss` runs when the player taps outside or presses Escape. */
   dialog(kind, body, { dismiss, label = '', peek = false } = {}) {
     const box = el('div.box.' + kind, { role: 'dialog', 'aria-modal': 'true', 'aria-label': label, tabIndex: -1 }, body)
-    const wrap = el('div.over.' + kind + '-over', { onclick: (e) => e.target === wrap && dismiss?.() }, box)
+    const wrap = el('div.over.' + kind.split('.')[0] + '-over', { onclick: (e) => e.target === wrap && dismiss?.() }, box)
     if (peek) {
       const b = btn('See the table', () => {
         const away = wrap.classList.toggle('away')

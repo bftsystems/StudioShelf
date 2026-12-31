@@ -29,7 +29,7 @@ let game = null
 let share = 0
 let resume = null
 
-const name = () => state.name || 'Player 1'
+const name = () => state.name || (room || state.with === 'friends' ? 'Host' : state.with === 'here' ? 'Player 1' : 'You')
 const mine = () => state.decks[state.mode]
 const seatsMax = () => (state.mode === 'sixty' ? 2 : 4)
 
@@ -90,7 +90,7 @@ const setName = (v) => {
     room.seats[0].name = name()
     room.update()
   }
-  guest?.setName(name())
+  guest?.setName(state.name || 'Friend')
 }
 
 function mySeat(extra = '') {
@@ -181,7 +181,7 @@ function draw() {
     el(
       'main',
       {},
-      el('div.intro', {}, el('h1', {}, room || guest ? 'The table is set' : 'Sit down and play'), el('p', {}, room || guest ? '' : 'Real Magic cards and the full rules, right here. Nothing to install.')),
+      el('div.scene-top' + (room || guest ? '.low' : ''), {}, el('h1', {}, room || guest ? 'The table is set' : 'Sit down and play'), el('p', {}, room || guest ? '' : 'Real Magic cards and the full rules, right here. Nothing to install.')),
       resume && !room && !guest
         ? el('section.resume', {}, el('p', {}, el('b', {}, resume.turn > 0 ? `Turn ${resume.turn}` : 'A game'), ` with ${resume.table.seats.filter((s, i) => i).map((s) => s.name).join(', ')} is waiting for you.`), el('div.row', {}, btn('Put it away', async () => (await dropSavedGame(), (resume = null), draw())), btn('Carry on', carryOn, { kind: 'main', disabled: !!no })))
         : null,
@@ -221,6 +221,7 @@ const roomHooks = {
   status: (t) => (game ? game.status(t) : t && over.toast(t)),
   note: (t) => (game ? game.over.toast(t) : over.toast(t)),
   ask: (text) => askTable(text),
+  asked: () => settle?.(),
 }
 function openRoom() {
   room = new RoomHost({ name: name(), mode: state.mode, deck: mine() }, roomHooks)
@@ -266,7 +267,7 @@ function visit(code) {
   if (room || guest) return
   state.code = code
   lobby = null
-  guest = new Guest(code, name(), {
+  guest = new Guest(code, state.name || 'Friend', {
     lobby: (m) => {
       const first = !lobby
       const mode = m.mode === 'sixty' ? 'sixty' : 'commander'
@@ -286,12 +287,17 @@ function visit(code) {
       draw()
     },
     ask: (text) => askTable(text),
-    asked: () => over.closeAll(),
+    asked: () => settle?.(),
   })
-  if (location.hash) history.replaceState(null, '', location.pathname)
+  // Until the host answers, the last deck used is the best guess for pictures.
+  guest.own = mine()
+  // The code stays in the address, so reloading the page finds the same seat.
+  history.replaceState(null, '', '#table=' + code)
   draw()
 }
+const clearAddress = () => location.hash && history.replaceState(null, '', location.pathname)
 function endVisit(text) {
+  clearAddress()
   guest?.close()
   guest = null
   lobby = null
@@ -320,10 +326,19 @@ function guestView() {
   const host = lobby?.seats[0]?.name
   return { seats, side: el('div.join', {}, el('section', {}, el('p', {}, lobby ? `You are at ${whose(String(host).slice(0, 26))} table. Pick your deck. ${String(host).slice(0, 26)} deals when everyone is ready.` : `Looking for table ${guest.code}…`), el('div.row', {}, btn('Leave', () => (guest.close(true), endVisit('')))))), action: null }
 }
+/** Someone wants a take-back. The question goes away by itself when it is settled. */
+let settle = null
 function askTable(text) {
+  settle?.()
   return new Promise((resolve) => {
-    const o = game?.over || over
-    const shut = o.dialog('chooser', el('div.choose-in', {}, el('div', {}, el('h2', {}, 'A question for the table'), el('p', {}, text), el('div.acts', {}, btn('No', () => (shut(), resolve(false))), btn('That’s fine', () => (shut(), resolve(true)), { kind: 'main' })))), { label: 'A question for the table' })
+    const end = (yes) => {
+      if (settle !== close) return
+      settle = null
+      shut()
+      resolve(yes)
+    }
+    const close = (settle = () => end(false))
+    const shut = (game?.over || over).dialog('chooser', el('div.choose-in', {}, el('div', {}, el('h2', {}, 'A question for the table'), el('p', {}, text), el('div.acts', {}, btn('No', () => end(false)), btn('That’s fine', () => end(true), { kind: 'main' })))), { label: 'A question for the table' })
   })
 }
 
@@ -397,7 +412,10 @@ function play(session, onAgain) {
       const wasRoom = room
       session.leave(finished || !session.resumable)
       room = null
-      if (guest) guest = lobby = null
+      if (guest) {
+        guest = lobby = null
+        clearAddress()
+      }
       leaveGame()
       if (wasRoom || !finished) savedGame().then((g) => ((resume = g?.journal?.length ? g : null), draw()))
       draw()
@@ -484,18 +502,32 @@ async function ensureDeck() {
   draw()
 }
 
+// Handy in the browser console when something looks wrong at the table.
+globalThis.tidehall = { get game() { return game }, get room() { return room || guest } }
+
 const hash = location.hash.slice(1)
 // Links from the earlier version of Tidehall still belong to the open table.
-if (/^(?:join=|forge|beacon|commander$|standard$|duel=|pair=|play=)/.test(hash)) location.replace('open.html#' + hash)
+if (/^(?:join=|duel=|practice=|forge(?:-join)?$|beacon$|commander$|standard$)/.test(hash)) location.replace('open.html#' + hash)
 else {
   draw()
   await seal()
-  const code = hash.match(/^table=([A-Za-z0-9]{6})$/)?.[1]
+  const tableIn = (h) => h.match(/^#?table=([A-Za-z0-9]{6})$/)?.[1]
+  const code = tableIn(hash)
+  // A second invitation opened in the same tab.
+  addEventListener('hashchange', () => {
+    const next = tableIn(location.hash)
+    if (!next || guest?.code === tidyCode(next)) return
+    if (game || room || guest) return over.toast('Leave this table first, then open the link again.')
+    state.with = 'friends'
+    visit(tidyCode(next))
+  })
   if (code) state.with = 'friends'
   const saved = await savedGame()
   if (saved?.journal?.length && saved.v === 1) resume = saved
   await ensureDeck()
   if (code) visit(tidyCode(code))
+  else if (hash === 'decks') app.querySelector('nav button')?.click()
+  else if (hash === 'rules') help()
   // Fetch the engine quietly while decks are being chosen.
   if (!blocker() && !navigator.connection?.saveData) prepare((s) => ((share = s), dealing && dealButton.now?.relabel())).catch(() => {})
   document.addEventListener('pointerdown', () => sfx.play('none'), { once: true })

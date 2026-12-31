@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0b1322" />
+    <meta
+      name="description"
+      content="A shared tabletop with no rules enforced. Move any cards you like, alone or with a friend, or race for the beacons in Beacon Run."
+    />
+    <title>Open table · Tidehall · Studio Shelf</title>
+    <link rel="manifest" href="../../manifest.webmanifest" />
+    <link rel="icon" href="compass.svg" />
+    <link rel="stylesheet" href="table.css" />
+    <link rel="stylesheet" href="mat.css" />
+    <link rel="stylesheet" href="felt.css" />
+    <link rel="stylesheet" href="forge.css" />
+    <script defer src="../../register.js"></script>
+    <script defer src="peerjs.min.js"></script>
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header><div class="shell" id="nav"></div></header>
+    <main class="shell" id="main"><p class="hint">Opening Tidehall…</p></main>
+    <footer class="shell">
+      <a href="../../">← Studio Shelf</a
+      ><span>Unofficial Fan Content, not approved or endorsed by Wizards. Card pictures from Scryfall. No affiliation with Moxfield.</span
+      ><a href="NOTICE.txt" target="_blank" rel="noopener">Credits</a>
+    </footer>
+    <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <noscript>This card table needs JavaScript.</noscript>
+  </body>
+</html>

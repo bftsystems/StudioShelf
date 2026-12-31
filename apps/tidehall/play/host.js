@@ -145,6 +145,7 @@ export class Host {
   }
   #caughtUp() {
     this.hooks.busy?.(null)
+    this.#saveSoon()
     this.view.forEach((state, seat) => state && this.#send(seat, { kind: 'state', state, jump: true }))
   }
   #send(seat, m) {
@@ -155,8 +156,8 @@ export class Host {
     if (this.view[seat]) this.#send(seat, { kind: 'state', state: this.view[seat], jump: true })
     if (this.pending[seat]) this.#send(seat, { kind: 'prompt', prompt: this.pending[seat] })
   }
-  /** Returns false when the answer was late or not one of the choices. */
-  answer(seat, promptId, output) {
+  /** Returns false when the answer was late or not one of the choices. `auto` marks the ones nobody pressed. */
+  answer(seat, promptId, output, auto = false) {
     const p = this.pending[seat]
     if (!p || p.promptId !== promptId || this.done) return false
     const clean = check(p.input, output)
@@ -164,7 +165,7 @@ export class Host {
     this.pending[seat] = null
     const type = p.input.type
     if (!quiet.has(type)) {
-      this.journal.push([seat, type, clean])
+      this.journal.push(auto ? [seat, type, clean, 1] : [seat, type, clean])
       this.#saveSoon()
     }
     this.engine.answer(seat, promptId, type, clean)
@@ -181,25 +182,39 @@ export class Host {
   /** The engine listens to one player at a time, so conceding may wait a moment. */
   concede(seat) {
     if (this.done) return
-    if (this.pending[seat]) this.#concede(seat)
-    else this.leaving.add(seat)
+    if (this.pending[seat]) return this.#concede(seat)
+    this.leaving.add(seat)
+    // With only one player left there is nothing to wait for.
+    const players = this.view.find(Boolean)?.gameView?.players || []
+    const still = players.filter((p) => p.status === 'playing' && !this.leaving.has(Number(p.id.slice(7))))
+    if (players.length > 1 && still.length === 1) this.#walkover(still[0].id)
+  }
+  #walkover(winner) {
+    this.done = true
+    this.pending = []
+    this.engine?.stop()
+    dropSavedGame()
+    for (let seat = 0; seat < this.people; seat++) this.#send(seat, { kind: 'prompt', prompt: { promptId: -1, input: { type: 'gameOver', winner } } })
   }
   /** Where a take-back for this seat would land, or -1. */
   undoPoint(seat) {
     let choice = -1
     for (let i = this.journal.length - 1; i >= 0; i--) {
-      const [s, type, out] = this.journal[i]
+      const [s, type, out, auto] = this.journal[i]
       if (s !== seat) continue
       if (type === '!') return -1
       if (type === 'mulligan' || type === 'mulliganPutBack') return i
       if (type === 'chooseAction') {
         if (out.type === 'act') return i
         if (choice >= 0) return choice
+        // Moving on is a move too, when the player pressed the button for it.
+        if (!auto) return i
         continue
       }
       if (type === 'chooseAttackers' || type === 'chooseBlockers') {
         if (out.assignments.length) return i
         if (choice >= 0) return choice
+        if (!auto) return i
         continue
       }
       choice = i

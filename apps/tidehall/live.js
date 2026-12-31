@@ -310,7 +310,7 @@ function exit(e) {
     'Leave',
     () => {
       link.close()
-      location.replace('./')
+      location.replace('open.html')
     },
   )
 }

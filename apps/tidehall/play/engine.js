@@ -125,6 +125,17 @@ export async function findCards(names) {
   return { found, missing: [...wanted].filter(([key]) => !found.has(key)).map(([, name]) => name) }
 }
 
+/** What kind of card each one is, by the engine's own data: "Creature Merfolk Scout". */
+export async function typeLines(names) {
+  const { found } = await findCards(names)
+  const out = new Map()
+  for (const n of names) {
+    const t = found.get(fold(front(n)))?.script.match(/^Types:(.*)$/m)?.[1]
+    if (t) out.set(n, t)
+  }
+  return out
+}
+
 /** The files the engine reads at start: shared data, this game's cards and their sets. */
 async function assetsFor(names) {
   const { base } = await prepare()

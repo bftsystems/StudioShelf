@@ -1,7 +1,7 @@
 // Compares two moments of a game and tells what happened in between: lines for
 // the log, sounds, and how long to pause so a person can follow along.
 import { indexView } from './table.js'
-import { whose } from './text.js'
+import { num, whose } from './text.js'
 
 const list = (names) => (names.length < 2 ? names : names.flatMap((n, i) => (i ? [i === names.length - 1 ? ' and ' : ', ', n] : [n])))
 const group = (cards) => {
@@ -121,7 +121,7 @@ export function tell(before, after, me) {
     if (!o) continue
     const d = p.life - o.life
     if (d) {
-      say(names[p.id], does(p.id, d < 0 ? ' lost ' : ' gained ', d < 0 ? ' loses ' : ' gains '), Math.abs(d) + ' life', ` (${p.life})`)
+      say(names[p.id], does(p.id, d < 0 ? ' lost ' : ' gained ', d < 0 ? ' loses ' : ' gains '), Math.abs(d) + ' life', ` (${num(p.life)})`)
       out.sounds.push(d < 0 ? 'hit' : 'heal')
       wait(620)
     }

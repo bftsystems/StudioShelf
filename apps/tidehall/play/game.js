@@ -1,12 +1,13 @@
 // The table screen: takes what the engine says, lets it play out at a pace a
 // person can follow, and asks the player only what matters.
-import { el, btn, iconBtn, pip, symbols, plural, whose, read, save } from './text.js'
+import { el, btn, iconBtn, pip, symbols, plural, num, whose, read, save } from './text.js'
 import { Table, indexView, zoneOf, zoneNames } from './table.js'
 import { Over, still } from './over.js'
 import { Ask, ownerOf } from './ask.js'
 import { tell } from './story.js'
 import { decide, defaults, speeds } from './auto.js'
 import { fallback } from './answers.js'
+import { typeLines } from './engine.js'
 import * as sfx from './sfx.js'
 import * as cards from './cards.js'
 
@@ -20,8 +21,8 @@ export class GameScreen {
   /**
    * session: { seats, locals, online, answer, concede, undo, canUndo, leave, chat, listen }
    */
-  constructor(root, session, { onLeave, onAgain, wrap }) {
-    Object.assign(this, { root, session, onLeave, onAgain, wrap })
+  constructor(root, session, { onLeave, onAgain }) {
+    Object.assign(this, { root, session, onLeave, onAgain })
     this.settings = loadSettings()
     this.seat = session.locals[0]
     this.views = []
@@ -136,6 +137,7 @@ export class GameScreen {
       this.ask.calm()
       this.mem[seat] = {}
       this.table.before = undefined
+      this.#rewind(view.turn)
     }
     const story = m.jump ? { lines: [], sounds: [], beat: 0 } : tell(before, view, this.me)
     for (const l of story.lines) this.#write(l)
@@ -158,27 +160,28 @@ export class GameScreen {
   }
   async #prompt(seat, p) {
     const type = p.input.type
-    if (type === 'gameOver') return this.finish()
+    if (type === 'gameOver') return this.finish(p.input.winner)
     const view = this.views[seat]
     if (type === 'revealCards' && !p.input.cards.length) {
       const t = p.input.presentation?.title || ''
       if (t && !/^AI can't play/.test(t)) {
-        this.over.toast(t)
+        // On a wide table the list beside the cards already says it.
+        if (this.table.lay?.form !== 'wide') this.over.toast(t)
         this.#write([t])
       }
     }
     // Searching a library shows all of it first; the choice that follows is enough.
-    if (type === 'revealCards' && p.input.zone === 'library' && p.input.cards.length > 12) return this.session.answer(seat, p.promptId, { type: 'revealCardsAcknowledged' })
+    if (type === 'revealCards' && p.input.zone === 'library' && p.input.cards.length > 12) return this.session.answer(seat, p.promptId, { type: 'revealCardsAcknowledged' }, true)
     if (type === 'revealCards' && p.input.cards.length && p.input.cards.length <= 3 && ownerOf(p.input) !== 'player-' + seat) {
       await this.#spotlight(p.input)
-      if (!this.dead) this.session.answer(seat, p.promptId, { type: 'revealCardsAcknowledged' })
+      if (!this.dead) this.session.answer(seat, p.promptId, { type: 'revealCardsAcknowledged' }, true)
       return
     }
     const choice = decide(p, view, 'player-' + seat, this.settings, this.mem[seat])
     if (choice) {
       if (choice.wait === 'beat') await sleep(Math.max(0, this.until - performance.now()))
       if (this.dead) return
-      if (!this.session.answer(seat, p.promptId, choice.output)) this.session.answer(seat, p.promptId, fallback(p.input))
+      if (!this.session.answer(seat, p.promptId, choice.output, true)) this.session.answer(seat, p.promptId, fallback(p.input), true)
       return
     }
     if (seat !== this.seat) await this.handover(seat)
@@ -261,9 +264,9 @@ export class GameScreen {
     const map = new Map()
     const deck = this.session.seats[this.seat]?.deck
     for (const name of [...(deck?.main || []), ...(deck?.leaders || [])]) {
-      const f = cards.faceOf(cards.find(name), name)
-      if (!/Creature|Kindred/.test(f?.type || '')) continue
-      for (const t of (f.type.split(' — ')[1] || '').split(' ')) if (t) map.set(t.toLowerCase(), (map.get(t.toLowerCase()) || 0) + 1)
+      const type = this.types?.get(name) || cards.faceOf(cards.find(name), name)?.type || ''
+      if (!/Creature|Kindred/.test(type)) continue
+      for (const t of type.split(' ')) if (t && !/^(?:Legendary|Snow|Basic|World|Artifact|Creature|Land|Enchantment|Kindred|Instant|Sorcery|Planeswalker|Battle|—)$/.test(t)) map.set(t.toLowerCase(), (map.get(t.toLowerCase()) || 0) + 1)
     }
     return map
   }
@@ -305,6 +308,7 @@ export class GameScreen {
     try {
       const ok = await this.session.undo(this.seat)
       if (ok === false) this.over.toast('Nothing to take back.')
+      else if (ok === 'no') return
       else if (ok === 'asked') this.over.toast('Asked the table for a take-back.')
       else this.#write([(this.session.locals.length > 1 ? this.session.seats[this.seat].name : 'You') + ' took a move back'])
     } finally {
@@ -322,6 +326,14 @@ export class GameScreen {
       this.logList.append(this.#line(line))
       this.logList.scrollTop = 1e9
     }
+  }
+  /** After a take-back, later turns never happened. */
+  #rewind(turn) {
+    const at = this.log.findIndex((l) => l.turn > turn)
+    if (at < 0) return
+    this.log.length = at
+    this.feed.replaceChildren(...this.log.slice(-18).map((l) => this.#line(l)))
+    this.logList?.replaceChildren(...this.log.map((l) => this.#line(l)))
   }
   #line(line) {
     if (line.turn) return el('li.newturn', {}, `Turn ${line.turn}. ${line.who}`)
@@ -377,7 +389,7 @@ export class GameScreen {
     const deck = this.session.seats[+id.slice(7)]
     const shut = this.over.dialog(
       'chooser',
-      el('div.choose-in', {}, el('div', {}, el('h2', {}, p.name + (id === this.me && !this.session.online ? '' : '')), deck?.deck?.title && el('p', {}, deck.deck.title), el('p', {}, `${p.life} life. ${zones.join(', ')}.`), rows.length ? [el('h3', {}, 'Commander damage'), el('ul', {}, rows)] : null, c.length ? [el('h3', {}, 'Counters'), el('ul', {}, c)] : null, btn('Close', () => shut(), { kind: 'main' }))),
+      el('div.choose-in', {}, el('div', {}, el('h2', {}, p.name), deck?.deck?.title && el('p', {}, deck.deck.title), el('p', {}, `${num(p.life)} life. ${zones.join(', ')}.`), rows.length ? [el('h3', {}, 'Commander damage'), el('ul', {}, rows)] : null, c.length ? [el('h3', {}, 'Counters'), el('ul', {}, c)] : null, btn('Close', () => shut(), { kind: 'main' }))),
       { dismiss: () => shut(), label: p.name },
     )
   }
@@ -473,14 +485,16 @@ export class GameScreen {
       { label: 'The rules engine got stuck' },
     )
   }
-  finish() {
+  finish(by) {
     if (this.ended) return
     this.ended = true
     const v = this.view
-    const won = v?.winnerId === this.me
-    const winner = v?.players.find((p) => p.id === v.winnerId)
+    const best = v?.winnerId || by
+    const won = best === this.me
+    const winner = v?.players.find((p) => p.id === best)
     this.ask.close()
     this.ask.calm('')
+    this.table.rest()
     this.#panelOver()
     sfx.play(won ? 'win' : 'lose')
     const minutes = Math.max(1, Math.round((Date.now() - this.started) / 60000))
@@ -489,7 +503,7 @@ export class GameScreen {
     this.#write([title])
     const shut = this.over.dialog(
       'ending' + (won ? '.won' : ''),
-      el('div', {}, el('h2', {}, title), el('p', {}, `${plural(v?.turn || 0, 'turn')}, ${plural(minutes, 'minute')}.`), el('div.scores', {}, (v?.players || []).map((p) => el('span' + (p.id === v.winnerId ? '.best' : ''), {}, p.name, el('b', {}, String(p.life))))), el('div.acts', {}, btn('Look at the table', () => shut()), btn('Change decks', () => this.onLeave(true)), this.onAgain && btn('Play again', () => this.onAgain(), { kind: 'main' }))),
+      el('div', {}, el('h2', {}, title), el('p', {}, `${plural(v?.turn || 0, 'turn')}, ${plural(minutes, 'minute')}.`), el('div.scores', {}, (v?.players || []).map((p) => el('span' + (p.id === best ? '.best' : ''), {}, p.name, el('b', {}, num(p.life))))), el('div.acts', {}, btn('Look at the table', () => shut()), btn('Change decks', () => this.onLeave(true)), this.onAgain && btn('Play again', () => this.onAgain(), { kind: 'main' }))),
       { dismiss: () => shut(), label: title },
     )
   }
@@ -501,6 +515,8 @@ export class GameScreen {
   async #gather() {
     const wants = this.session.seats.flatMap((s) => (s.deck ? [...new Set([...(s.deck.main || []), ...(s.deck.leaders || [])])].map((name) => ({ name, set: s.prints?.get(cards.key(name))?.[0], number: s.prints?.get(cards.key(name))?.[1] })) : []))
     if (!wants.length) return
+    const own = this.session.locals.flatMap((i) => [...(this.session.seats[i].deck?.main || []), ...(this.session.seats[i].deck?.leaders || [])])
+    if (this.session.host) typeLines([...new Set(own)]).then((t) => (this.types = t)).catch(() => {})
     await cards.want(wants)
     const mine = this.session.seats[this.seat]?.deck
     await cards.wantTokens(wants.map((w) => cards.find(w.name, w.set, w.number)))

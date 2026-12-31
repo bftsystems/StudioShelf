@@ -3,6 +3,7 @@
 import { esc, icon } from './ui.js'
 import { custom } from './faces.js'
 import { CardIndex, edition } from './deck-check.js'
+import * as scans from './play/cards.js'
 export const catalog = new CardIndex()
 export const loaded = fetch('traits.bin', { signal: AbortSignal.timeout(15000) })
   .then(async (response) => {
@@ -111,6 +112,23 @@ function pips(cost) {
     .map((c) => `<i class="pip ${/^[{][WUBRG][}]$/.test(c) ? 'pip' + c[1] : ''}">${esc(c.slice(1, -1))}</i>`)
     .join('')
 }
+// Real card pictures, looked up a batch at a time as cards come into view.
+const wanted = new Set()
+let gathering = 0
+function scan(name) {
+  const record = scans.find(name)
+  if (record) return scans.faceOf(record, name)?.img?.normal || ''
+  if (!wanted.has(name)) {
+    wanted.add(name)
+    clearTimeout(gathering)
+    gathering = setTimeout(async () => {
+      const list = [...wanted].filter((n) => !scans.find(n))
+      await scans.want(list.map((name) => ({ name })))
+      if (list.some((n) => scans.find(n))) document.dispatchEvent(new Event('tidehall-faces'))
+    }, 40)
+  }
+  return ''
+}
 export const back = () => `<span class="etch">${icon('compass', 40)}</span>`
 export function face(c, large = false) {
   const f = info(c)
@@ -124,6 +142,9 @@ export function face(c, large = false) {
   const supplied = custom(c)
   if (supplied?.whole && supplied.image)
     return `<span class="paper fullScan"><img draggable="false" alt="${esc(c.name)}" src="${esc(supplied.image)}"></span>`
+  const printed = supplied || c.token || c.name === 'Face down' ? '' : scan(c.name)
+  if (printed)
+    return `<span class="paper fullScan"><img draggable="false" crossorigin="anonymous" referrerpolicy="no-referrer" alt="${esc(c.name)}" src="${esc(printed)}"></span>`
   const art = supplied?.image
     ? `<img draggable="false" class="scene" alt="" src="${esc(supplied.image)}">`
     : `<span class="scene" style="${picture(f.art)}"></span>`
@@ -136,6 +157,7 @@ export function face(c, large = false) {
  <span class="foot"><em>${esc(f.type || (c.token ? 'Token' : 'Card'))}</em>${f.stats ? `<strong>${esc(f.stats)}</strong>` : ''}</span></span>
  </span>`
 }
+const printedNote = (c) => (!c.token && !c.down && scans.find(c.name)?.faces[0].img ? 'Picture from Scryfall' : 'Tidehall illustration')
 export function statline(c) {
   const supplied = custom(c)
   const f = info(c)
@@ -160,7 +182,7 @@ export function statline(c) {
  ${f.cost ? '<span>Cost · ' + esc(f.cost) + '</span>' : ''}
  ${f.tags ? '<span class="keywords">' + esc(f.tags) + '</span>' : ''}
  ${f.stats ? '<span>Base stats · ' + esc(f.stats) + '</span>' : ''}
- ${metadata}<small>${esc([f.source, f.print].filter(Boolean).join(' · ') || (c.token ? 'Custom token' : c.down ? 'Hidden' : 'Details unavailable'))} · ${supplied?.image ? 'Player image' : 'Tidehall illustration'}</small></div>`
+ ${metadata}<small>${esc([f.source, f.print].filter(Boolean).join(' · ') || (c.token ? 'Custom token' : c.down ? 'Hidden' : 'Details unavailable'))} · ${supplied?.image ? 'Player image' : printedNote(c)}</small></div>`
 }
 
 // Inspection shares the same queue, rate limit and data projection as deck checks.

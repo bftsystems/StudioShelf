@@ -626,7 +626,7 @@ export class Ask {
     })
   }
   on_chooseFromSelection(i) {
-    let title = this.heading(i, 'Choose one')
+    let title = this.heading(i, 'Choose one').replace(/^Choose an? (Creature|Card|Land|Basic Land)( Type)?$/i, (_, k) => `Choose a ${k.toLowerCase()} type`)
     if (title === 'Choose') title = i.options.length > 1 && i.options.every((o) => /\.$/.test(clean(o.label))) ? 'Which applies first?' : 'Choose one'
     const text = this.body(i, title)
     const kinds = i.options.length > 30 ? this.ctx.kinds?.() : null

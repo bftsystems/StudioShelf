@@ -60,8 +60,8 @@ export class HostSession {
     this.on.waiting(who)
     this.room?.broadcast({ t: 'waiting', who })
   }
-  answer(seat, promptId, output) {
-    const ok = this.host.answer(seat, promptId, output)
+  answer(seat, promptId, output, auto) {
+    const ok = this.host.answer(seat, promptId, output, auto)
     if (ok) queueMicrotask(() => this.#waiting())
     return ok
   }
@@ -75,7 +75,7 @@ export class HostSession {
     // With friends online, everyone has to agree first.
     if (this.online && !(await this.room.agree(this.seats[seat].name + ' would like to take a move back.', seat))) {
       this.on.note('The table said no.')
-      return true
+      return 'no'
     }
     return this.host.undo(seat)
   }
