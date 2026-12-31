@@ -1,0 +1,602 @@
+{
+ "A Good Day to Pie": [
+  "StickerPlaced",
+  "StickerKind"
+ ],
+ "Aerialephant": [
+  "PutSticker"
+ ],
+ "All Good Things . . .": [
+  "SharesCardTypes"
+ ],
+ "Ambassador Blorpityblorpboop": [
+  "PutSticker",
+  "StickerPower",
+  "StickerToughness"
+ ],
+ "Ancestral Hot Dog Minotaur": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Andromedan Automatons": [
+  "namedAndromedan",
+  "Automatons"
+ ],
+ "Baaallerina": [
+  "PutSticker",
+  "Kind",
+  "stickeredWith"
+ ],
+ "Bala, Hammer of Halsia": [
+  "Schooling"
+ ],
+ "Banescale Serpent": [
+  "RememberedPlayer_Library"
+ ],
+ "Big Winner": [
+  "stickered"
+ ],
+ "Bioluminary": [
+  "PutSticker"
+ ],
+ "Captain Benjamin Sisko": [
+  "YouFaceDilemmaThisTurn"
+ ],
+ "Carnival Carnivore": [
+  "PutSticker"
+ ],
+ "Carnival Elephant Meteor": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Change the Narrative": [
+  "Prismatic"
+ ],
+ "Chicken Troupe": [
+  "PutSticker"
+ ],
+ "Chira, All In": [
+  "FlippedCoinOnce"
+ ],
+ "Circus of the Sun": [
+  "TriggerObjectsSources"
+ ],
+ "Clam-I-Am": [
+  "RollDiceReroll"
+ ],
+ "Clandestine Chameleon": [
+  "PutSticker",
+  "GainsStickerAbilitiesOf"
+ ],
+ "Command Performance": [
+  "PutSticker"
+ ],
+ "Command the Stage": [
+  "HasPropertywasDealtNonCombatDamageLastTurn"
+ ],
+ "Contortionist Otter Storm": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Cool Fluffy Loxodon": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Costume Shop": [
+  "PutSticker"
+ ],
+ "Croakid Amphibonaut": [
+  "stickered"
+ ],
+ "Cursed Firebreathing Yogurt": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Deep-Fried Plague Myr": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Deepwater Prowler": [
+  "Dives"
+ ],
+ "Demonic Tourist Laser": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets",
+  "TK"
+ ],
+ "Desperate Futurescribe": [
+  "YouScryThisTurn"
+ ],
+ "Done for the Day": [
+  "PutSticker"
+ ],
+ "Dr. Leonard \"Bones\" McCoy": [
+  "nonDoctor"
+ ],
+ "Eldrazi Guacamole Tightrope": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets",
+  "Statics"
+ ],
+ "Elemental Time Flamingo": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Elvish Impersonation Contest": [
+  "Impersonators"
+ ],
+ "Eternal Acrobat Toast": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Familiar Beeble Mascot": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Fight the _____ Fight": [
+  "PutSticker",
+  "Kind",
+  "StickersPlaced",
+  "CardStickers",
+  "NameMinLetters"
+ ],
+ "Finishing Move": [
+  "PutSticker"
+ ],
+ "Fluros of Myra's Marvels": [
+  "baseLoyaltyEQ"
+ ],
+ "Geek Lotus Warrior": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Ghirapur Grand Prix": [
+  "PlayerCountDefinedRemembered",
+  "EQPlayerCount"
+ ],
+ "Giant Mana Cake": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Gift of Perfection": [
+  "Assimilate"
+ ],
+ "Glitterflitter": [
+  "PutSticker"
+ ],
+ "Goblin Airbrusher": [
+  "StickerPlaced",
+  "StickerKind"
+ ],
+ "Goblin Blastronauts": [
+  "InvertValidSA"
+ ],
+ "Goblin Coward Parade": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Grabby Tabby": [
+  "stickered"
+ ],
+ "Grim Repriser": [
+  "HasPropertywasDealtNonCombatDamageThisTurn"
+ ],
+ "H.M.S. Bounty, Unlikely Timeship": [
+  "YourExtraTurns"
+ ],
+ "Happy Dead Squirrel": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Jetpack Death Seltzer": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "La Forge, Thoughtful as Ever": [
+  "countersReceivedThisTurn_GE1_Any_You"
+ ],
+ "Last Voyage of the _____": [
+  "PutSticker",
+  "Kind",
+  "CardStickers",
+  "NameMaxLetters"
+ ],
+ "Lineprancers": [
+  "PutSticker",
+  "Kind",
+  "stickeredWith"
+ ],
+ "Loot, the Anomaly": [
+  "CombatDamageNegatePower"
+ ],
+ "Make a _____ Splash": [
+  "PutSticker",
+  "Kind",
+  "StickerPlaced",
+  "CardStickers",
+  "NameLetter"
+ ],
+ "Minotaur de Force": [
+  "PutSticker"
+ ],
+ "Misunderstood Trapeze Elf": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets",
+  "TriggeredManaCostGeneric"
+ ],
+ "Mojave Desert": [
+  "Bookkeeping"
+ ],
+ "Mystic Doom Sandwich": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Narrow-Minded Baloney Fireworks": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Night Brushwagg Ringmaster": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Notorious Sliver War": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets",
+  "numCreatureTypesGE2"
+ ],
+ "Nylea's Oracle": [
+  "GTStartingSize",
+  "StartingLibrarySize"
+ ],
+ "Opulent Clomper": [
+  "ExcludeColorsFrom"
+ ],
+ "Park Bleater": [
+  "PutSticker"
+ ],
+ "Phyrexian Midway Bamboozle": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets",
+  "TK"
+ ],
+ "Pin Collection": [
+  "PutSticker",
+  "Kind",
+  "MaxTickets",
+  "NoTicketCost",
+  "GainsStickerAbilitiesOfDefined"
+ ],
+ "Pippa, Duchess of Dice": [
+  "StoreDieResult",
+  "RollDiceReroll",
+  "NewRoller"
+ ],
+ "Playable Delusionary Hydra": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Primal Elder Kitty": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Prize Wall": [
+  "PutSticker"
+ ],
+ "Proctor of Potential": [
+  "YouScryThisTurn"
+ ],
+ "Proficient Pyrodancer": [
+  "PutSticker",
+  "Kind",
+  "stickeredWith"
+ ],
+ "Providence of Night": [
+  "CostsHybridMana"
+ ],
+ "Quintorius, Fate Splitter": [
+  "nonQuintorius"
+ ],
+ "Raiders' Allegiance": [
+  "ConditionGEMaxPoints"
+ ],
+ "Robo-Piñata": [
+  "PutSticker"
+ ],
+ "Roxi, Publicist to the Stars": [
+  "stickeredWith",
+  "PutSticker",
+  "Kind"
+ ],
+ "Ruric Thar, Magecrusher": [
+  "dealtCombatDamagetoAny"
+ ],
+ "Sanctum Lurker": [
+  "IgnorePlaneswalkerZeroLoyaltyRule"
+ ],
+ "Sanguine Sipper": [
+  "stickered"
+ ],
+ "Sassy Gremlin Blood": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Scampire": [
+  "PutSticker",
+  "stickered"
+ ],
+ "Scared Stiff": [
+  "stickered"
+ ],
+ "Scotty, Miracle Worker": [
+  "Beam"
+ ],
+ "Slimy Burrito Illusion": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Snazzy Aether Homunculus": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Snickering Squirrel": [
+  "RollDiceIncrement",
+  "CantDecrement"
+ ],
+ "Socketed Sprocketer": [
+  "RemoveStoredRoll",
+  "RollDiceReplace",
+  "NewResult"
+ ],
+ "Space Fungus Snickerdoodle": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Spooky Clown Mox": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Squid Fire Knight": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Squirrel-Powered Scheme": [
+  "RollDiceIncrement",
+  "ByAmount",
+  "ModsLimitPerEvent",
+  "AsManyAsPossible",
+  "CantDecrement"
+ ],
+ "Squishy Sphinx Ninja": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Starfleet Communicator": [
+  "AttachedByValid"
+ ],
+ "Sticky Kavu Daredevil": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Stiltstrider": [
+  "PutSticker"
+ ],
+ "Sulu, Space Swashbuckler": [
+  "ThisTurnEntered_Battlefield_Equipment"
+ ],
+ "Surveillance Phantasm": [
+  "YouScryThisTurn"
+ ],
+ "Svega, the Unconventional": [
+  "PlaneswalkerType"
+ ],
+ "Sword-Swallowing Seraph": [
+  "PutSticker",
+  "Kind",
+  "stickeredWith"
+ ],
+ "Tam, the Possibility": [
+  "PlaneswalkerType"
+ ],
+ "The Bloodbile Swarm": [
+  "Prismatic"
+ ],
+ "The Caretaker": [
+  "YouFaceDilemmaThisTurn"
+ ],
+ "Ticketomaton": [
+  "PutSticker"
+ ],
+ "Trained Blessed Mind": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets",
+  "Statics"
+ ],
+ "Trendy Circus Pirate": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Tusk and Whiskers": [
+  "StickerPlaced",
+  "StickerKind",
+  "PutSticker"
+ ],
+ "Unassuming Gelatinous Serpent": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets",
+  "mills"
+ ],
+ "Unglued Pea-Brained Dinosaur": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Unhinged Beast Hunt": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Unique Charmed Pants": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Unlawful Entry": [
+  "StickerPlaced",
+  "StickerKind"
+ ],
+ "Unsanctioned Ancient Juggler": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets",
+  "bolster"
+ ],
+ "Unstable Robot Dragon": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Urza's Dark Cannonball": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Vampire Champion Fury": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets",
+  "Statics"
+ ],
+ "Violent Echoes": [
+  "Empower"
+ ],
+ "Wall of Fortune": [
+  "RollDiceReroll"
+ ],
+ "Way of the Mind Sculptor": [
+  "CountersRemovedToPayGE2"
+ ],
+ "Wee Champion": [
+  "StickerPlaced",
+  "StickerKind"
+ ],
+ "Weird Angel Flame": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Werewolf Lightning Mage": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Whiplash Wordsmith": [
+  "HasPropertywasDealtNonCombatDamageThisTurn"
+ ],
+ "Whtz, the Bibliophile": [
+  "YourStartingLibrarySize"
+ ],
+ "Wild Ogre Bupkis": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets",
+  "Statics"
+ ],
+ "Wizards of the _____": [
+  "PutSticker",
+  "Kind",
+  "StickerUniqueVowels"
+ ],
+ "Wolf in _____ Clothing": [
+  "PutSticker",
+  "Kind",
+  "StickerUniqueVowels",
+  "StickersPlaced"
+ ],
+ "Wrinkly Monkey Shenanigans": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Yawgmoth Merfolk Soul": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "Zimone the Calculating": [
+  "CombatDamageNegatePower"
+ ],
+ "Zombie Cheese Magician": [
+  "keyword StickerSheet",
+  "Kind",
+  "Tickets"
+ ],
+ "_____ Balls of Fire": [
+  "PutSticker",
+  "Kind",
+  "StickerPlaced",
+  "CardStickers",
+  "NameLetter"
+ ],
+ "_____ Bird Gets the Worm": [
+  "PutSticker",
+  "Kind",
+  "StickerUniqueVowels"
+ ],
+ "_____ Goblin": [
+  "PutSticker",
+  "Kind",
+  "StickerUniqueVowels"
+ ],
+ "_____ _____ Rocketship": [
+  "PutSticker",
+  "Kind",
+  "Letter",
+  "CardStickers",
+  "NameStartsWith"
+ ],
+ "_____ _____ _____ Trespasser": [
+  "PutSticker",
+  "Kind",
+  "CardStickers"
+ ],
+ "_____-o-saurus": [
+  "PutSticker",
+  "Kind",
+  "StickerUniqueVowels"
+ ]
+}
