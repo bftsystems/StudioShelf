@@ -323,3 +323,5 @@ export function faceOf(rec, name) {
   const n = fold(name || '')
   return rec.faces.find((f) => fold(f.name) === n || (f.flavor && fold(f.flavor) === n)) || rec.faces[0]
 }
+/** How printings chosen in a deck are looked up. */
+export const key = (name) => fold(front(name))

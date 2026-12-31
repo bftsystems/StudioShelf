@@ -1,0 +1,521 @@
+// The table screen: takes what the engine says, lets it play out at a pace a
+// person can follow, and asks the player only what matters.
+import { el, btn, iconBtn, pip, symbols, plural, whose, read, save } from './text.js'
+import { Table, indexView, zoneOf, zoneNames } from './table.js'
+import { Over, still } from './over.js'
+import { Ask, ownerOf } from './ask.js'
+import { tell } from './story.js'
+import { decide, defaults, speeds } from './auto.js'
+import { fallback } from './answers.js'
+import * as sfx from './sfx.js'
+import * as cards from './cards.js'
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+export function loadSettings() {
+  const s = read('th2:settings', {}) || {}
+  return { ...defaults, ...s, stops: { ...defaults.stops, ...s.stops } }
+}
+
+export class GameScreen {
+  /**
+   * session: { seats, locals, online, answer, concede, undo, canUndo, leave, chat, listen }
+   */
+  constructor(root, session, { onLeave, onAgain, wrap }) {
+    Object.assign(this, { root, session, onLeave, onAgain, wrap })
+    this.settings = loadSettings()
+    this.seat = session.locals[0]
+    this.views = []
+    this.mem = session.seats.map(() => ({}))
+    this.queue = []
+    this.log = []
+    this.until = 0
+    this.started = Date.now()
+    this.prints = Object.fromEntries(session.seats.map((s, i) => ['player-' + i, s.prints || new Map()]))
+    root.replaceChildren()
+    root.className = 'game'
+    this.felt = el('div.felt')
+    this.askNode = el('div.ask')
+    this.tools = el(
+      'div.tools-bar',
+      {},
+      (this.undoBtn = iconBtn('undo', 'Take back your last move', () => this.undo(), { disabled: true })),
+      (this.logBtn = iconBtn('log', session.online ? 'Log and chat' : 'What happened', () => this.toggleLog())),
+      iconBtn('menu', 'Menu', () => this.menu()),
+    )
+    this.feed = el('ol.feed', { 'aria-hidden': 'true' })
+    root.append(this.felt, this.feed, this.askNode, this.tools)
+    this.table = new Table(this.felt, {
+      pip,
+      tap: (id, place, how) => this.tap(id, place, how),
+      drop: (id, target) => this.drop(id, target),
+      player: (id) => this.player(id),
+      zone: (owner, zone) => this.zone(owner, zone),
+      inspect: ({ id, place }) => this.inspect(id, place),
+      hover: ({ view, place }) => this.hover(view.card, place),
+      hoverEnd: () => this.over.hoverEnd(),
+      peek: (v) => (v ? this.hover(v.card, { x: 0, zone: 'hand' }) : this.over.hoverEnd()),
+    })
+    this.table.prints = this.prints
+    this.table.seatAt(this.me)
+    this.over = new Over(root)
+    this.ask = new Ask({ node: this.askNode, table: this.table, over: this.over, get: () => ({ view: this.view, me: this.me, settings: this.settings, prints: this.prints, mem: this.mem[this.seat], kinds: () => this.kinds() }) })
+    this.resize = new ResizeObserver(() => this.#fit())
+    this.resize.observe(root)
+    this.onKey = (e) => this.#key(e)
+    addEventListener('keydown', this.onKey)
+    this.ask.calm('Shuffling up…')
+    session.listen({
+      message: (seat, m) => this.receive(seat, m),
+      busy: (p) => this.busy(p),
+      crash: (e) => this.crash(e),
+      note: (t) => this.over.toast(t),
+      chat: (from, text) => this.said(from, text),
+      waiting: (who) => this.waiting(who),
+      status: (s) => this.status(s),
+      over: () => {},
+    })
+  }
+  get me() {
+    return 'player-' + this.seat
+  }
+  get view() {
+    return this.views[this.seat]
+  }
+  destroy() {
+    this.dead = true
+    removeEventListener('keydown', this.onKey)
+    clearTimeout(this.thinking)
+    this.resize.disconnect()
+    this.table.destroy()
+    this.over.destroy()
+    this.root.replaceChildren()
+    this.root.className = ''
+  }
+  #fit() {
+    const lay = this.table.lay
+    this.root.dataset.form = lay?.form || ''
+    if (!lay) return
+    const put = (n, b) => (n.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`)
+    put(this.askNode, lay.ask)
+    this.askNode.style.setProperty('--room', lay.ask.h + 'px')
+    if (lay.form === 'tall') put(this.tools, { x: 6, y: lay.phase.y + lay.phase.h / 2 - 17, w: 112, h: 34 })
+    else put(this.tools, { x: lay.stack.x, y: 6, w: lay.stack.w, h: 38 })
+    if (lay.form === 'wide') put(this.feed, { x: lay.stack.x, y: 52, w: lay.stack.w, h: lay.stack.h })
+  }
+
+  // ---- messages from the engine --------------------------------------------
+  receive(seat, m) {
+    this.queue.push([seat, m])
+    this.#pump()
+  }
+  async #pump() {
+    if (this.pumping) return
+    this.pumping = true
+    try {
+      while (this.queue.length && !this.dead) {
+        const [seat, m] = this.queue.shift()
+        clearTimeout(this.thinking)
+        if (m.kind === 'state') this.#state(seat, m)
+        else if (m.kind === 'prompt') await this.#prompt(seat, m.prompt)
+      }
+    } finally {
+      this.pumping = false
+    }
+    if (!this.dead && !this.ask.current) this.#think()
+  }
+  #state(seat, m) {
+    const view = m.state?.gameView
+    if (!view) return
+    const before = this.views[seat]
+    this.views[seat] = view
+    if (seat !== this.seat) return
+    if (m.jump) {
+      this.queue = this.queue.filter(([s, x]) => s !== seat || x.kind !== 'prompt')
+      this.ask.close()
+      this.over.closeAll()
+      this.ask.calm()
+      this.mem[seat] = {}
+      this.table.before = undefined
+    }
+    const story = m.jump ? { lines: [], sounds: [], beat: 0 } : tell(before, view, this.me)
+    for (const l of story.lines) this.#write(l)
+    this.table.update(view, { jump: m.jump || !before })
+    this.#fit()
+    for (const s of story.sounds) sfx.play(s)
+    const pace = speeds[this.settings.speed] * (this.session.online && this.session.seats.filter((s) => s.kind !== 'bot').length > 1 ? 0.55 : 1)
+    this.until = Math.max(this.until, performance.now() + story.beat * pace)
+    if (story.turn) this.#announce(view)
+    this.undoBtn.disabled = !this.session.canUndo(this.seat)
+    if (!before) this.#gather(view)
+  }
+  #announce(view) {
+    const mine = view.activePlayerId === this.me
+    const who = view.players.find((p) => p.id === view.activePlayerId)
+    this.banner?.remove()
+    const n = (this.banner = el('div.banner' + (mine ? '.mine' : ''), {}, el('b', {}, mine ? 'Your turn' : whose(who?.name) + ' turn')))
+    this.root.append(n)
+    setTimeout(() => n.remove(), 1300)
+  }
+  async #prompt(seat, p) {
+    const type = p.input.type
+    if (type === 'gameOver') return this.finish()
+    const view = this.views[seat]
+    if (type === 'revealCards' && !p.input.cards.length) {
+      const t = p.input.presentation?.title || ''
+      if (t && !/^AI can't play/.test(t)) {
+        this.over.toast(t)
+        this.#write([t])
+      }
+    }
+    // Searching a library shows all of it first; the choice that follows is enough.
+    if (type === 'revealCards' && p.input.zone === 'library' && p.input.cards.length > 12) return this.session.answer(seat, p.promptId, { type: 'revealCardsAcknowledged' })
+    if (type === 'revealCards' && p.input.cards.length && p.input.cards.length <= 3 && ownerOf(p.input) !== 'player-' + seat) {
+      await this.#spotlight(p.input)
+      if (!this.dead) this.session.answer(seat, p.promptId, { type: 'revealCardsAcknowledged' })
+      return
+    }
+    const choice = decide(p, view, 'player-' + seat, this.settings, this.mem[seat])
+    if (choice) {
+      if (choice.wait === 'beat') await sleep(Math.max(0, this.until - performance.now()))
+      if (this.dead) return
+      if (!this.session.answer(seat, p.promptId, choice.output)) this.session.answer(seat, p.promptId, fallback(p.input))
+      return
+    }
+    if (seat !== this.seat) await this.handover(seat)
+    if (this.dead) return
+    if (['chooseBlockers', 'chooseAction', 'chooseAttackers'].includes(type)) await sleep(Math.min(650, Math.max(0, this.until - performance.now())))
+    if (this.dead) return
+    if (document.hidden && this.session.online) sfx.play('ask')
+    this.ask.show(p, (output) => {
+      this.ask.calm()
+      if (!this.session.answer(seat, p.promptId, output)) {
+        // Never leave the game hanging on an answer the engine would refuse.
+        this.over.toast('That choice was not possible. Try again.')
+        this.queue.unshift([seat, { kind: 'prompt', prompt: p }])
+      }
+      this.#pump()
+      this.#think()
+    })
+  }
+  /** A card or two shown to everyone: hold it up for a moment, then carry on. */
+  #spotlight(i) {
+    const who = this.name(ownerOf(i)) || 'A player'
+    this.#write([`${who} shows `, i.cards.flatMap((c, n) => (n ? [', ', { card: c }] : [{ card: c }]))].flat())
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer)
+        node.remove()
+        resolve()
+      }
+      const node = el('div.spot', { onclick: done }, el('b', {}, `${who} shows ${i.cards.length > 1 ? 'these cards' : 'this card'}`), el('div.row', {}, i.cards.map((c) => still(c, { prints: this.prints[c.ownerId] }))))
+      const timer = setTimeout(done, 700 + 1100 * speeds[this.settings.speed] * Math.min(2, i.cards.length))
+      this.root.append(node)
+    })
+  }
+  #think() {
+    clearTimeout(this.thinking)
+    this.thinking = setTimeout(() => {
+      if (this.dead || this.ask.current || this.ended) return
+      const bots = this.session.seats.map((s, i) => [s, i]).filter(([s]) => s.kind === 'bot')
+      const active = this.session.seats[+this.view?.activePlayerId?.slice(7)]
+      const who = this.waitFor && this.waitFor !== this.me ? this.session.seats[+this.waitFor.slice(7)]?.name : bots.length === 1 ? bots[0][0].name : active?.kind === 'bot' ? active.name : bots.length ? 'The others' : ''
+      this.ask.calm(who ? (who === 'The others' ? 'The others are thinking…' : who + ' is thinking…') : 'Waiting…')
+    }, 650)
+  }
+  waiting(who) {
+    this.waitFor = who
+    if (!this.ask.current) this.#think()
+  }
+
+  // ---- what the player does --------------------------------------------------
+  tap(id, place, how) {
+    sfx.play('none')
+    if (this.ask.tap(id, place, how)) return this.over.hoverEnd()
+    if (how?.touch || place.zone === 'stack') return this.inspect(id, place)
+    if (place.zone === 'hand' && this.ask.current?.prompt.input.type === 'chooseAction') {
+      const n = this.table.views.get(id)?.node
+      n?.classList.remove('no')
+      n?.offsetWidth
+      n?.classList.add('no')
+    }
+  }
+  drop(id, target) {
+    if (this.ask.drop(id, target)) return
+    if (this.ask.current?.prompt.input.type === 'chooseAction') this.over.toast('You can’t play that right now.')
+  }
+  player(id) {
+    if (this.ask.player(id)) return
+    if (id !== this.me && this.table.others.length > 1 && this.table.lay.form !== 'wide' && this.table.focus !== id) return this.table.look(id)
+    this.playerInfo(id)
+  }
+  zone(owner, zone) {
+    if (this.ask.zone(owner, zone)) return
+    const z = zoneOf(this.view, owner, zone)
+    const whose = owner === this.me ? 'Your' : whose(this.name(owner))
+    if (zone === 'library') return this.over.toast(`${whose} library has ${plural(z?.count || 0, 'card')}.`)
+    const can = new Set((z?.cards || []).filter((c) => this.ask.current?.actionsFor?.(c.id).length).map((c) => c.id))
+    this.over.browse({ title: `${whose} ${zoneNames[zone].toLowerCase()}`, list: (z?.cards || []).slice().reverse(), prints: this.prints, can, onCard: (c) => this.inspect(c.id) })
+  }
+  /** Creature types in my deck, most common first. */
+  kinds() {
+    const map = new Map()
+    const deck = this.session.seats[this.seat]?.deck
+    for (const name of [...(deck?.main || []), ...(deck?.leaders || [])]) {
+      const f = cards.faceOf(cards.find(name), name)
+      if (!/Creature|Kindred/.test(f?.type || '')) continue
+      for (const t of (f.type.split(' — ')[1] || '').split(' ')) if (t) map.set(t.toLowerCase(), (map.get(t.toLowerCase()) || 0) + 1)
+    }
+    return map
+  }
+  name(id) {
+    return this.view?.players.find((p) => p.id === id)?.name || ''
+  }
+  hover(card, place) {
+    if (!card?.identity?.name) return
+    const r = this.root.getBoundingClientRect()
+    this.over.hover(card, { prints: this.prints[card.ownerId], x: place.x, w: this.table.lay?.stack ? this.table.lay.w : r.width })
+  }
+  inspect(id, place) {
+    const at = indexView(this.view).get(id)
+    const v = this.table.views.get(id)
+    const card = at?.card || v?.card
+    if (!card?.identity?.name) return
+    this.over.hoverEnd()
+    const item = place?.item
+    this.over.inspect(item ? { ...card, text: item.text || card.text } : card, {
+      prints: this.prints[card.ownerId],
+      actions: (!item && this.ask.current?.actionsFor?.(id)) || [],
+      canChangeArt: card.ownerId === this.me || !this.session.online,
+    })
+  }
+  #key(e) {
+    if (e.target.closest?.('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey || this.over.open.length) return
+    if (e.key === ' ' || e.key === 'Enter') {
+      if (e.key === 'Enter' && e.target.closest?.('button')) return
+      if (e.repeat) return
+      e.preventDefault()
+      this.ask.press()
+    } else if (e.key === 'Escape') this.ask.back()
+    else if (e.key === 'z') this.undo()
+    else if (e.key === 'l') this.toggleLog()
+  }
+  async undo() {
+    if (!this.session.canUndo(this.seat) || this.rewinding) return
+    this.rewinding = true
+    try {
+      const ok = await this.session.undo(this.seat)
+      if (ok === false) this.over.toast('Nothing to take back.')
+      else if (ok === 'asked') this.over.toast('Asked the table for a take-back.')
+      else this.#write([(this.session.locals.length > 1 ? this.session.seats[this.seat].name : 'You') + ' took a move back'])
+    } finally {
+      this.rewinding = false
+    }
+  }
+
+  // ---- log, chat and menus ---------------------------------------------------
+  #write(line) {
+    this.log.push(line)
+    if (this.log.length > 600) this.log.shift()
+    this.feed.append(this.#line(line))
+    while (this.feed.children.length > 18) this.feed.firstChild.remove()
+    if (this.logList) {
+      this.logList.append(this.#line(line))
+      this.logList.scrollTop = 1e9
+    }
+  }
+  #line(line) {
+    if (line.turn) return el('li.newturn', {}, `Turn ${line.turn}. ${line.who}`)
+    if (line.from) return el('li.said', {}, el('b', {}, line.from + ': '), line.text)
+    return el('li', {}, line.map((x) => (x?.card ? this.#cardWord(x.card) : typeof x === 'string' ? symbols(x) : null)))
+  }
+  #cardWord(card) {
+    const live = () => indexView(this.view).get(card.id)?.card || card
+    return el('button.word', { type: 'button', onclick: () => this.over.inspect(live(), { prints: this.prints[card.ownerId] }), onpointerenter: (e) => e.pointerType === 'mouse' && this.hover(live(), { x: 1e5 }), onpointerleave: () => this.over.hoverEnd() }, card.identity?.name || 'a card')
+  }
+  said(from, text) {
+    this.#write({ from, text })
+    if (!this.logList) {
+      this.over.toast(from + ': ' + text, 5200)
+      this.logBtn.classList.add('news')
+    }
+  }
+  toggleLog() {
+    if (this.logNode) {
+      this.logNode.remove()
+      this.logNode = this.logList = null
+      return
+    }
+    this.logBtn.classList.remove('news')
+    this.logList = el('ol.lines', {}, this.log.length ? this.log.map((l) => this.#line(l)) : el('li', {}, 'Nothing has happened yet.'))
+    const chat =
+      this.session.online &&
+      el(
+        'form.chat',
+        {
+          onsubmit: (e) => {
+            e.preventDefault()
+            const input = e.target.elements.text
+            const text = input.value.trim().slice(0, 240)
+            if (text) this.session.chat(text)
+            input.value = ''
+          },
+        },
+        el('input', { name: 'text', placeholder: 'Say something', 'aria-label': 'Message', maxLength: 240, autocomplete: 'off' }),
+        el('button.quiet', {}, 'Send'),
+      )
+    this.logNode = el('aside.log', { 'aria-label': 'What happened' }, el('header', {}, el('h2', {}, 'What happened'), iconBtn('close', 'Close', () => this.toggleLog())), this.logList, chat)
+    this.root.append(this.logNode)
+    this.logList.scrollTop = 1e9
+  }
+  playerInfo(id) {
+    const p = this.view.players.find((x) => x.id === id)
+    if (!p) return
+    const index = indexView(this.view)
+    const rows = Object.entries(p.commanderDamage || {}).map(([card, n]) => el('li', {}, `${index.get(card)?.card.identity.name || 'A commander'}: ${n} of 21`))
+    const c = Object.entries(p.counters || {}).map(([k, n]) => el('li', {}, `${n} ${k}`))
+    const zones = ['hand', 'library', 'graveyard', 'exile'].map((z) => `${zoneNames[z]} ${zoneOf(this.view, id, z)?.count || 0}`)
+    const deck = this.session.seats[+id.slice(7)]
+    const shut = this.over.dialog(
+      'chooser',
+      el('div.choose-in', {}, el('div', {}, el('h2', {}, p.name + (id === this.me && !this.session.online ? '' : '')), deck?.deck?.title && el('p', {}, deck.deck.title), el('p', {}, `${p.life} life. ${zones.join(', ')}.`), rows.length ? [el('h3', {}, 'Commander damage'), el('ul', {}, rows)] : null, c.length ? [el('h3', {}, 'Counters'), el('ul', {}, c)] : null, btn('Close', () => shut(), { kind: 'main' }))),
+      { dismiss: () => shut(), label: p.name },
+    )
+  }
+  menu() {
+    const s = this.settings
+    const keep = () => save('th2:settings', s)
+    const check = (label, get, set, hint) => el('label.switch', {}, el('input', { type: 'checkbox', checked: get(), onchange: (e) => (set(e.target.checked), keep()) }), el('span', {}, label, hint && el('small', {}, hint)))
+    const stop = (k, label) => check(label, () => s.stops[k], (v) => (s.stops[k] = v))
+    const speed = el('div.segments', { role: 'group', 'aria-label': 'Pace' })
+    const drawSpeed = () => speed.replaceChildren(...[['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, t]) => el('button' + (s.speed === v ? '.on' : ''), { type: 'button', 'aria-pressed': s.speed === v, onclick: () => ((s.speed = v), keep(), drawSpeed()) }, t)))
+    drawSpeed()
+    const shut = this.over.dialog(
+      'drawer',
+      el(
+        'div',
+        {},
+        el('header', {}, el('h2', {}, 'Table settings'), iconBtn('close', 'Close', () => shut())),
+        el('h3', {}, 'Pace of the other players'),
+        speed,
+        check('Card sounds', () => sfx.sound.on, (v) => sfx.setSound(v)),
+        check('Tap my lands for me', () => s.autopay, (v) => (s.autopay = v), 'You can still tap lands yourself before casting.'),
+        check('Order my triggers for me', () => s.autoOrder, (v) => (s.autoOrder = v)),
+        check('Stop at every chance to act', () => s.control, (v) => (s.control = v), 'Full control. Slow, but nothing passes without you.'),
+        el('details', {}, el('summary', {}, 'Where to stop'), el('p', {}, 'Tidehall already stops when you can answer a spell or an attack. It can also stop here:'), el('h4', {}, 'On my turn'), stop('myUpkeep', 'Upkeep'), stop('myDraw', 'Draw step'), stop('myCombat', 'Beginning of combat'), stop('myEnd', 'End step'), el('h4', {}, 'On other turns, when I can act'), stop('theirUpkeep', 'Upkeep'), stop('theirDraw', 'Draw step'), stop('theirCombat', 'Beginning of combat'), stop('theirEnd', 'End step')),
+        el(
+          'div.acts',
+          {},
+          document.fullscreenEnabled && btn(document.fullscreenElement ? 'Leave full screen' : 'Full screen', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}), shut()), {}, 'expand'),
+          !this.ended && btn('Concede', () => (shut(), this.confirm('Concede this game?', 'The others play on without you.', 'Concede', () => this.session.concede(this.seat))), {}, 'flag'),
+          btn('Leave the table', () => (shut(), this.leave()), {}, 'left'),
+        ),
+      ),
+      { dismiss: () => shut(), label: 'Table settings' },
+    )
+  }
+  confirm(title, text, yes, run) {
+    const shut = this.over.dialog('chooser', el('div.choose-in', {}, el('div', {}, el('h2', {}, title), el('p', {}, text), el('div.acts', {}, btn('Cancel', () => shut()), btn(yes, () => (shut(), run()), { kind: 'main' })))), { dismiss: () => shut(), label: title })
+  }
+  leave() {
+    if (this.ended) return this.onLeave()
+    const saved = this.session.resumable
+    this.confirm('Leave the table?', saved ? 'You can pick this game up again from the first page.' : 'The others will play on without you.', 'Leave', () => this.onLeave())
+  }
+
+  // ---- special moments ---------------------------------------------------------
+  handover(seat) {
+    const name = this.session.seats[seat].name
+    return new Promise((resolve) => {
+      const shut = this.over.dialog('cover', el('div', {}, el('h2', {}, `Pass the device to ${name}`), el('p', {}, 'Your hand is hidden until they are ready.'), btn(`I’m ${name}`, () => {
+        this.seat = seat
+        this.table.seatAt(this.me)
+        this.table.before = undefined
+        this.table.index = undefined
+        this.table.update(this.view, { jump: true })
+        this.#fit()
+        this.undoBtn.disabled = !this.session.canUndo(seat)
+        shut()
+        resolve()
+      }, { kind: 'main' })), { label: 'Pass the device' })
+      this.ask.calm(`${name} is next`)
+    })
+  }
+  busy(p) {
+    if (p === null) {
+      this.busyNode?.remove()
+      this.busyNode = null
+      return
+    }
+    if (!this.busyNode) {
+      this.ask.close()
+      this.over.closeAll()
+      this.queue = []
+      this.busyNode = el('div.over.busy', {}, el('div.box', {}, el('p', {}, 'Setting the table back up…'), el('progress', { max: 1, value: 0 })))
+      this.root.append(this.busyNode)
+    }
+    this.busyNode.querySelector('progress').value = p
+  }
+  status(text) {
+    this.linkNode?.remove()
+    this.linkNode = text ? el('div.link-note', { role: 'status' }, text) : null
+    if (text) this.root.append(this.linkNode)
+  }
+  crash(e) {
+    if (this.dead || this.ended) return
+    console.error('Rules engine:', e?.message, e?.stack)
+    this.busy(null)
+    this.ask.close()
+    this.ask.calm('')
+    const back = this.session.canUndo(this.seat) && !e?.start
+    const shut = this.over.dialog(
+      'chooser',
+      el('div.choose-in', {}, el('div', {}, el('h2', {}, e?.start ? 'The game could not start' : 'The rules engine got stuck'), el('p', {}, e?.start ? e.message : back ? 'That can happen with unusual combinations of cards. Taking your last move back usually gets the game going again.' : 'This game cannot go on.'), el('div.acts', {}, btn('Leave the table', () => (shut(), this.onLeave(true))), back && btn('Take my last move back', () => (shut(), this.undo()), { kind: 'main' })))),
+      { label: 'The rules engine got stuck' },
+    )
+  }
+  finish() {
+    if (this.ended) return
+    this.ended = true
+    const v = this.view
+    const won = v?.winnerId === this.me
+    const winner = v?.players.find((p) => p.id === v.winnerId)
+    this.ask.close()
+    this.ask.calm('')
+    this.#panelOver()
+    sfx.play(won ? 'win' : 'lose')
+    const minutes = Math.max(1, Math.round((Date.now() - this.started) / 60000))
+    const local = this.session.locals.length > 1
+    const title = local && winner ? `${winner.name} wins` : won ? 'You win' : winner ? `${winner.name} wins` : 'A draw'
+    this.#write([title])
+    const shut = this.over.dialog(
+      'ending' + (won ? '.won' : ''),
+      el('div', {}, el('h2', {}, title), el('p', {}, `${plural(v?.turn || 0, 'turn')}, ${plural(minutes, 'minute')}.`), el('div.scores', {}, (v?.players || []).map((p) => el('span' + (p.id === v.winnerId ? '.best' : ''), {}, p.name, el('b', {}, String(p.life))))), el('div.acts', {}, btn('Look at the table', () => shut()), btn('Change decks', () => this.onLeave(true)), this.onAgain && btn('Play again', () => this.onAgain(), { kind: 'main' }))),
+      { dismiss: () => shut(), label: title },
+    )
+  }
+  #panelOver() {
+    this.askNode.classList.remove('waiting')
+    this.askNode.replaceChildren(el('div.say', {}, el('p.title', {}, 'The game is over')), el('div.keys', { data: { n: 2 } }, el('button.quiet', { type: 'button', onclick: () => this.onLeave(true) }, el('span', {}, 'Change decks')), this.onAgain && el('button.main', { type: 'button', onclick: () => this.onAgain() }, el('span', {}, 'Play again'))))
+  }
+  /** Fetches pictures for everything both decks can put on the table. */
+  async #gather() {
+    const wants = this.session.seats.flatMap((s) => (s.deck ? [...new Set([...(s.deck.main || []), ...(s.deck.leaders || [])])].map((name) => ({ name, set: s.prints?.get(cards.key(name))?.[0], number: s.prints?.get(cards.key(name))?.[1] })) : []))
+    if (!wants.length) return
+    await cards.want(wants)
+    const mine = this.session.seats[this.seat]?.deck
+    await cards.wantTokens(wants.map((w) => cards.find(w.name, w.set, w.number)))
+    // Warm up the pictures of my own deck, so a drawn card is never blank.
+    for (const name of new Set([...(mine?.leaders || []), ...(mine?.main || [])])) {
+      const p = this.prints[this.me].get(cards.key(name))
+      const src = cards.faceOf(cards.find(name, p?.[0], p?.[1]), name)?.img?.normal
+      if (src) {
+        const img = new Image()
+        img.crossOrigin = 'anonymous'
+        img.referrerPolicy = 'no-referrer'
+        img.src = src
+        await sleep(25)
+      }
+      if (this.dead) return
+    }
+  }
+}

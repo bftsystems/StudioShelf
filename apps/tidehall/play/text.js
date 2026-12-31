@@ -158,4 +158,6 @@ export function save(key, value) {
     return false
   }
 }
+/** Possessive: Halle’s, Ahoy Mateys’ */
+export const whose = (name) => (name || 'A player') + (/s$/i.test(name || '') ? '’' : '’s')
 export const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many)
