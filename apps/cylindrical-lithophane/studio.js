@@ -20,6 +20,7 @@
     panel: { width: 150, height: 110 },
     frame: { box: 4, lantern: 4, cylinder: 2, panel: 5 },
     kinds: { box: Array(4).fill('photo'), lantern: Array(MOST).fill('photo'), cylinder: Array(MOST).fill('photo') },
+    slide: { on: false },
     min: 0.8,
     max: 3.2,
     relief: 'out',
@@ -40,6 +41,8 @@
   const sides = () => S.faceCount({ shape: state.shape, sides: state.lantern.sides, around: state.cylinder.around })
   const kinds = () => (state.shape === 'panel' ? ['photo'] : state.kinds[state.shape].slice(0, sides()))
   const ring = () => state.shape === 'box' || state.shape === 'lantern'
+  /** A frame with a panel per side, instead of a shade in one piece? */
+  const slides = () => ring() && state.slide.on
   /** One photo for the whole outside, or one for every side? */
   const isAround = () => (state.shape === 'panel' ? false : sides() === 1 || state.mode === 'around')
   const current = () => (isAround() ? state.around : state.slots[side])
@@ -54,6 +57,7 @@
     gap: state.gap,
     detail,
     faces: kinds(),
+    slide: slides(),
   })
 
   // ---- keeping it on this device ---------------------------------------------------------------
@@ -62,6 +66,7 @@
     let opened
     const open = () =>
       (opened ||= new Promise((ok, no) => {
+        // This name is older than the tool's. A new one would lose what people have saved.
         const r = indexedDB.open('lithophane-studio', 1)
         r.onupgradeneeded = () => {
           r.result.createObjectStore('photos', { keyPath: 'id' })
@@ -318,6 +323,7 @@
   }
   let lay
   let parts = []
+  let inView = []
   let sizes = []
   let framed
 
@@ -333,7 +339,7 @@
       const s = spec(quick ? 'draft' : state.detail)
       if (s.max < s.min) throw new RangeError('The thickest wall has to be at least as thick as the thinnest.')
       next = S.layout(s)
-      parts = [S.shade(next, tones(next))]
+      parts = next.slide ? [S.frame(next), ...S.panels(next, tones(next))] : [S.shade(next, tones(next))]
     } catch (error) {
       parts = []
       trouble(error instanceof RangeError ? error.message : 'This shape could not be built. Try other sizes.')
@@ -348,7 +354,8 @@
       if (state.shape === 'panel') {
         if (state.stand.on) parts.push(S.stand(lay))
       } else {
-        if (state.lid.on) parts.push(S.lid(lay, state.lid))
+        // Slide-in panels always need something on top, so without a lid they get an open ring.
+        if (state.lid.on || lay.slide) parts.push(S.lid(lay, { vents: state.lid.vents, ring: !state.lid.on }))
         if (state.base.on) parts.push(S.base(lay, state.base))
       }
     } catch (error) {
@@ -357,33 +364,47 @@
     if (!quick) sizes = parts.map((p) => S.measure(p))
     if (view) {
       if (!quick || !framed) {
-        const m = quick ? parts.map((p) => S.measure(p)) : sizes
+        // Panels that sit in the frame never reach beyond it.
+        const m = parts.flatMap((p, i) => (p.place ? [] : [quick ? S.measure(p) : sizes[i]]))
         framed = { low: [0, 1, 2].map((k) => Math.min(...m.map((x) => x.low[k]))), high: [0, 1, 2].map((k) => Math.max(...m.map((x) => x.high[k]))) }
       }
       const lit = state.shape !== 'panel' && !state.base.through && parts.some((p) => p.id === 'base') ? [S.bulb(state.base)] : []
-      view.show([...parts, ...lit], { ...framed, min: state.min, max: state.max })
+      inView = [...parts, ...lit]
+      arrange()
+      view.show(inView, { ...framed, min: state.min, max: state.max })
     }
     finish(!quick)
+  }
+  /** How far each part moves when the lamp is taken apart. The panel you are editing slides out. */
+  function arrange() {
+    const h = lay.s.height
+    const out = inView.find((p) => p.face === side) || inView.find((p) => p.face !== undefined)
+    for (const p of inView) p.lift = p === out ? h * 0.6 : p.id === 'lid' ? h * (lay.slide ? 0.8 : 0.3) : ['base', 'light', 'stand'].includes(p.id) ? h * -0.3 : 0
   }
   function finish(complete) {
     const ready = parts.length > 0 && complete
     $('download').disabled = !parts.length
-    baseHelp()
+    $('apart').hidden = parts.length < 2
+    if (parts.length === 1) apart(false)
+    helps()
     if (!ready) {
       if (!parts.length) $('parts').replaceChildren(), ($('extent').textContent = '')
       return
     }
     $('extent').textContent = sizes[0].size.map((v) => number.format(v)).join(' × ') + ' mm'
-    const order = ['shade', 'base', 'lid', 'stand']
-    const rows = parts.map((part, i) => ({ part, m: sizes[i] })).sort((a, b) => order.indexOf(a.part.id) - order.indexOf(b.part.id))
+    const order = ['shade', 'frame', 'base', 'lid', 'stand']
+    const rank = (p) => (p.face === undefined ? order.indexOf(p.id) : order.length + p.face)
+    const rows = parts.map((part, i) => ({ part, m: sizes[i] })).sort((a, b) => rank(a.part) - rank(b.part))
+    const list = kinds()
     $('parts').replaceChildren(
       ...rows.map(({ part, m }) => {
         const li = document.createElement('li')
         const text = document.createElement('div')
         const name = document.createElement('b')
-        name.textContent = part.name
+        name.textContent = part.name + (list[part.face] === 'solid' ? ', plain' : '')
         const info = document.createElement('small')
-        info.textContent = `${m.size.map((v) => number.format(v)).join(' × ')} mm, ${part.id === 'shade' ? '' : 'up to '}${Math.max(1, Math.round(m.volume * 1.24))} g`
+        const full = part.id === 'shade' || part.face !== undefined
+        info.textContent = `${m.size.map((v) => number.format(v)).join(' × ')} mm, ${full ? '' : 'up to '}${Math.max(1, Math.round(m.volume * 1.24))} g`
         text.append(name, info)
         const button = document.createElement('button')
         button.type = 'button'
@@ -396,10 +417,11 @@
       }),
     )
     const large = sizes.some((m) => Math.max(m.size[0], m.size[1]) > 220 || m.size[2] > 250)
+    const [what, brim] = slides() ? ['panels', true] : state.shape === 'panel' ? ['panel', true] : ['shade', false]
     $('advice').textContent =
       (large ? 'This is larger than many printer beds, so check yours first. ' : '') +
-      `Print the ${state.shape === 'panel' ? 'panel' : 'shade'} standing up in white, with 100% infill and layers of 0.12 mm or less. It needs no supports.` +
-      (parts.length > 1 ? ' The other parts can be any color and normal infill.' : '')
+      `Print the ${what} standing up in white, with ${brim ? 'a brim, ' : ''}100% infill and layers of 0.12 mm or less.` +
+      (parts.length > 1 ? ' The other parts can be any color and normal infill. Nothing needs supports.' : ' It needs no supports.')
   }
 
   let waiting = 0
@@ -416,10 +438,13 @@
 
   // ---- files -----------------------------------------------------------------------------------
 
-  function stem() {
-    const used = isAround() ? [state.around] : kinds().flatMap((k, i) => (k === 'photo' ? [state.slots[i]] : []))
+  function stem(part) {
+    const list = kinds()
+    const used = isAround() ? [state.around] : list[part?.face] === 'photo' ? [state.slots[part.face]] : list.flatMap((k, i) => (k === 'photo' ? [state.slots[i]] : []))
     const name = photoOf(used[0]).name.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim().slice(0, 40) || 'photo'
-    return `${name}-${state.shape}`
+    // A panel printed later has to match its frame, so the files say what size they are for.
+    const size = slides() ? `-${Object.values(state[state.shape]).join('x')}` : ''
+    return `${name}-${state.shape}${size}`
   }
   function send(data, name) {
     const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: 'model/stl' }))
@@ -441,7 +466,7 @@
       if (part) part = parts.find((p) => p.id === part.id)
     }
     if (!parts.length) return
-    const file = (p) => `${stem()}-${p.name.toLowerCase()}.stl`
+    const file = (p) => `${stem(p)}-${p.name.toLowerCase().replaceAll(' ', '-')}.stl`
     if (part || parts.length === 1) return send(S.stl(part || parts[0]), file(part || parts[0]))
     send(S.zip(parts.map((p) => ({ name: file(p), data: S.stl(p) }))), `${stem()}-lamp.zip`)
   }
@@ -477,6 +502,7 @@
     check('relief', state.relief)
     check('glow', list.filter((k) => k === 'photo').length)
     check('kind', list[side])
+    check('build', state.slide.on ? 'slide' : 'one')
     for (const input of all('[data-bind]')) {
       const value = read(input.dataset.bind)
       if (input.type === 'checkbox') input.checked = value
@@ -493,8 +519,10 @@
     $('baseFields').hidden = !state.base.on
     $('ventRow').hidden = !state.lid.on
     const extra = state.shape === 'panel' ? state.stand.on : state.base.on || state.lid.on
-    $('gapRow').hidden = !extra
-    $('heat').hidden = state.shape === 'panel' || !extra
+    $('gapRow').hidden = !extra && !slides()
+    $('slideHelp').hidden = !slides()
+    $('lidHelp').textContent = slides() ? 'Closes the top. Without it you get an open ring that holds the panels.' : 'Drops into the top and keeps the light in.'
+    $('baseText').textContent = `Holds the ${slides() ? 'frame' : 'shade'} and an LED light, with a slot for the cable.`
     drawPlan(list)
     chips(list)
 
@@ -581,8 +609,15 @@
     note('sideNotice', '')
     render()
     look()
+    if (inView.length) arrange()
+    if (view?.wanted) view.slide()
     saveSoon()
     if (!turn && matchMedia('(max-width: 860px)').matches) $('photosPart').scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
+  function apart(on) {
+    if (on === ($('apart').getAttribute('aria-pressed') === 'true')) return
+    $('apart').setAttribute('aria-pressed', String(on))
+    view?.takeApart(on)
   }
   const look = () => lay && view?.turnTo(-Math.PI / 2 + (side * Math.PI * 2) / sides(), 0.16)
 
@@ -842,9 +877,28 @@
     state.shape = v
     side = 0
     framed = null
-    note('sideNotice', '')
+    note('sideNotice', mend())
     changed()
     view?.reset()
+  })
+  /** A shade in one piece needs its open sides next to each other. Says what had to change. */
+  function mend() {
+    if (!ring()) return ''
+    const list = state.kinds[state.shape]
+    if (!kinds().includes('photo')) list[0] = 'photo'
+    const now = kinds()
+    if (slides() || (S.runs(now, true).length === 1 && now.filter((k) => k !== 'open').length > 1)) return ''
+    list.forEach((k, i) => k === 'open' && (list[i] = 'solid'))
+    return 'In one piece, open sides have to be next to each other. They are solid now.'
+  }
+  choose('build', (v) => {
+    state.slide.on = v === 'slide'
+    framed = null
+    note('sideNotice', mend())
+    changed()
+    if (!state.slide.on) return
+    // Once the new parts are built, they slide together to show how it works.
+    requestAnimationFrame(() => view?.assemble())
   })
   choose('mode', (v) => ((state.mode = v), changed()))
   choose('relief', (v) => ((state.relief = v), changed()))
@@ -858,7 +912,7 @@
   choose('glow', (v) => {
     const lit = { 1: [0], 2: [0, 2], 3: [0, 1, 3], 4: [0, 1, 2, 3] }[v]
     const next = state.kinds.box.map((k, i) => (lit.includes(i) ? 'photo' : k === 'open' ? 'open' : 'solid'))
-    state.kinds.box = S.runs(next, true).length === 1 ? next : next.map((k) => (k === 'open' ? 'solid' : k))
+    state.kinds.box = slides() || S.runs(next, true).length === 1 ? next : next.map((k) => (k === 'open' ? 'solid' : k))
     if (!lit.includes(side)) side = 0
     note('sideNotice', '')
     changed()
@@ -867,7 +921,7 @@
     const list = state.kinds[state.shape]
     const next = kinds()
     next[side] = v
-    const problem = !next.includes('photo') ? 'Keep at least one side for a photo.' : next.filter((k) => k !== 'open').length < 2 && ring() ? 'Keep at least two sides so it can stand. For a single photo, pick the panel.' : S.runs(next, ring()).length > 1 ? 'Open sides have to be next to each other, or the shade falls apart.' : ''
+    const problem = !next.includes('photo') ? 'Keep at least one side for a photo.' : slides() ? '' : next.filter((k) => k !== 'open').length < 2 && ring() ? 'Keep at least two sides so it can stand. For a single photo, pick the panel.' : S.runs(next, ring()).length > 1 ? 'Open sides have to be next to each other, or the shade falls apart.' : ''
     note('sideNotice', problem)
     if (!problem) list[side] = v
     changed()
@@ -879,7 +933,7 @@
       continue
     }
     if (input.tagName === 'SELECT') {
-      input.addEventListener('change', () => (write(path, path === 'lantern.sides' ? Number(input.value) : input.value), changed()))
+      input.addEventListener('change', () => (write(path, path === 'lantern.sides' ? Number(input.value) : input.value), note('sideNotice', mend()), changed()))
       continue
     }
     const range = () => [Number(input.min), Number(input.max)]
@@ -916,7 +970,10 @@
     }
     p.textContent = text
   }
-  function baseHelp() {
+  function helps() {
+    const wide = lay?.slide && lay.slide.edge > state.frame[state.shape] + 0.05
+    $('postHelp').hidden = !wide
+    if (wide) $('postHelp').textContent = `The corner posts are ${number.format(lay.slide.edge)} mm wide, because they have to hold the panels.`
     const room = lay && state.shape !== 'panel' ? S.roomForLight({ ...lay, s: { ...lay.s, gap: state.gap } }) : 0
     $('baseHelp').textContent = `There is room for a light up to ${room} mm wide. Set the cable slot to 0 for a battery light.`
   }
@@ -949,6 +1006,7 @@
   $('closer').addEventListener('click', () => view?.zoomBy(1.2))
   $('farther').addEventListener('click', () => view?.zoomBy(1 / 1.2))
   $('home').addEventListener('click', () => view?.reset())
+  $('apart').addEventListener('click', () => apart($('apart').getAttribute('aria-pressed') !== 'true'))
   let sure
   $('restart').addEventListener('click', async () => {
     const b = $('restart')
@@ -996,6 +1054,7 @@
         restore(w.state, state)
         for (const list of Object.values(state.kinds)) list.forEach((k, i) => ['photo', 'solid', 'open'].includes(k) || (list[i] = 'photo'))
         side = Number(w.side) || 0
+        mend()
         saved('Saved on this device')
       }
     } catch {

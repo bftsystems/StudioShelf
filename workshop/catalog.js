@@ -80,9 +80,9 @@ const catalog = [
     ],
     [
       'litho',
-      'Lithophane Studio',
+      'LithophaneGlow',
       4,
-      'Turn photos into glowing boxes, lanterns, cylinders and panels, with a base for the light.',
+      'Turn photos into glowing boxes, lanterns and cylinders. Slide-in panels let you swap them.',
       'lamp',
       'cylindrical-lithophane',
     ],

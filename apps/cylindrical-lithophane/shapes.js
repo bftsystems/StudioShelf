@@ -1,4 +1,4 @@
-// The shapes Lithophane Studio can print. All sizes are in millimeters, z points up
+// The shapes LithophaneGlow can print. All sizes are in millimeters, z points up
 // and the front of every shape faces -y. Works in the page and in Node.
 ;(function (root, make) {
   if (typeof module === 'object' && module.exports) module.exports = make()
@@ -16,6 +16,26 @@
   const faceCount = (s) => (s.shape === 'box' ? 4 : s.shape === 'lantern' ? s.sides : s.shape === 'cylinder' ? s.around : 1)
   const faceName = (s, i) => (s.shape === 'box' ? boxNames[i] : s.shape === 'lantern' ? `Side ${i + 1}` : faceCount(s) > 1 ? `Photo ${i + 1}` : 'Photo')
   const isRing = (s) => s.shape === 'box' || s.shape === 'lantern'
+
+  // A frame with slide-in panels: the walls beside a groove, how far a groove covers the edge of
+  // a panel, the ring under the panels, the thickness of the cap, and the sliver of plain panel
+  // that shows between the frame and the photo.
+  const CHEEK = 1.6
+  const GRIP = 3
+  const FOOT = 3
+  const CAP = 2.4
+  const REVEAL = 0.5
+
+  /** Where the grooves go. Everything is measured from the corner along a side, or inwards from it. */
+  function grooves(s, turn, half) {
+    const slot = s.max + 2 * s.gap
+    // Two grooves end shortly before they would meet inside the corner post.
+    const least = (CHEEK + slot) * half + CHEEK / 2 / Math.cos(turn / 2)
+    const edge = Math.max(least + GRIP, s.frame)
+    // Room to the left and right of a panel. More than this and it could slip out of one groove.
+    const play = Math.min(s.gap + 0.2, 1)
+    return { slot, play, depth: 2 * CHEEK + slot, edge, end: edge - GRIP, sill: Math.max(FOOT + 3, s.frame), skirt: Math.max(4, s.frame - CAP) }
+  }
 
   /** Groups of sides that hang together. An open side leaves a gap between them. */
   function runs(kinds, ring) {
@@ -38,13 +58,18 @@
     const ring = isRing(s)
     const groups = runs(kinds, ring)
     if (!kinds.includes('photo')) throw new RangeError('Keep at least one side for a photo.')
-    if (groups.length > 1) throw new RangeError('Open sides have to be next to each other, or the shade falls apart.')
+    if (groups.length > 1 && !s.slide) throw new RangeError('Open sides have to be next to each other, or the shade falls apart.')
     const turn = TAU / (s.shape === 'panel' ? 4 : n)
     const half = Math.tan(turn / 2)
     const radius = s.shape === 'cylinder' ? s.diameter / 2 : 0
-    const post = s.shape === 'cylinder' ? (n > 1 ? Math.max(s.frame, 2) / 2 : 0) : s.shape === 'panel' ? Math.max(s.frame, 1) : Math.max(s.frame, s.max, s.max * half + 0.5)
-    const z0 = s.frame
-    const z1 = s.height - s.frame
+    const slide = ring && s.slide ? grooves(s, turn, half) : null
+    // How thick the walls are where the base and the lid meet them.
+    const wall = slide ? slide.depth : s.max
+    const post = slide
+      ? slide.edge + REVEAL
+      : s.shape === 'cylinder' ? (n > 1 ? Math.max(s.frame, 2) / 2 : 0) : s.shape === 'panel' ? Math.max(s.frame, 1) : Math.max(s.frame, s.max, s.max * half + 0.5)
+    const z0 = slide ? slide.sill + REVEAL : s.frame
+    const z1 = slide ? s.height - slide.skirt - REVEAL : s.height - s.frame
     const faces = kinds.map((kind, i) => {
       const angle = -Math.PI / 2 + (s.shape === 'panel' ? 0 : i * turn)
       const length =
@@ -52,9 +77,11 @@
       const reach = s.shape === 'cylinder' ? radius : s.shape === 'box' ? (i % 2 ? s.width : s.depth) / 2 : s.shape === 'lantern' ? s.side / 2 / half : s.max / 2
       return { index: i, name: faceName(s, i), kind, angle, length, reach, nx: Math.cos(angle), ny: Math.sin(angle), width: length - 2 * post, height: z1 - z0 }
     })
-    for (const f of faces) if (f.kind === 'photo' && f.width < 8) throw new RangeError('The sides are too narrow for this frame. Make them wider or the frame thinner.')
+    const narrow = Math.min(...faces.filter((f) => slide || f.kind === 'photo').map((f) => f.length))
+    if (narrow - 2 * post < 8)
+      throw new RangeError(slide ? `Slide-in panels need sides of at least ${Math.ceil(2 * post + 8)} mm. Make it wider or pick one piece.` : 'The sides are too narrow for this frame. Make them wider or the frame thinner.')
     if (z1 - z0 < 5) throw new RangeError('The frame leaves no height for the photo. Make the shape taller or the frame thinner.')
-    if (ring && Math.min(...faces.map((f) => f.reach)) <= s.max + 2) throw new RangeError('The walls are too thick for this size.')
+    if (ring && Math.min(...faces.map((f) => f.reach)) <= wall + (slide ? s.gap + LIP_WALL + 2 : 2)) throw new RangeError(slide ? 'This is too small for slide-in panels. Make it wider or pick one piece.' : 'The walls are too thick for this size.')
     if (s.shape === 'cylinder' && radius <= s.max + 1) throw new RangeError('The thickest wall has to be smaller than half the diameter.')
 
     let pitch = pitches[s.detail] || pitches.standard
@@ -89,7 +116,7 @@
       along += faces[i].length
     }
     const around = { order, width: along - post, height: z1 - z0, closed: s.shape === 'cylinder' && n === 1 }
-    return { s, faces, group: groups[0], closed: s.shape !== 'panel' && (!ring || !kinds.includes('open')), ring, turn, half, radius, post, z0, z1, rows, pitch, around }
+    return { s, faces, group: groups[0], closed: s.shape !== 'panel' && (!ring || !kinds.includes('open')), ring, turn, half, radius, post, wall, slide, z0, z1, rows, pitch, around }
   }
 
   // ---- the shade -------------------------------------------------------------------------------
@@ -185,7 +212,12 @@
     const rowAt = []
     const level = (z, r) => (zs.push(z), rowAt.push(r))
     const rim = s.frame > 0
-    if (rim) level(0, -1), level(z0, -1)
+    if (rim) {
+      // The first layers of a print spread out. A slanted lower edge still drops into its groove.
+      if (lay.bevel) level(0, -2), level(lay.bevel, -1)
+      else level(0, -1)
+      level(z0, -1)
+    }
     const from = rim ? z0 + STEP : 0
     for (let r = 0; r <= rows; r++) level(from + ((z1 - from) * r) / rows, r)
     if (rim) level(s.height, -1)
@@ -205,6 +237,7 @@
           // The rim above sticks out. Growing towards it at 45 degrees lets it print without support.
           if (rim) t = Math.max(t, s.max - (z1 - z))
         }
+        if (row === -2) t = s.max - lay.bevel
         const cut = s.max - t
         const at = (r * C + c) * STRIDE
         const o = outside ? cut : 0
@@ -356,8 +389,8 @@
       })
     }
     /** Any flat outline without holes, counterclockwise. `place` turns its points into 3D. */
-    area(loop, place) {
-      for (const [a, b, c] of clip(loop)) this.tri(place(a), place(b), place(c))
+    area(loop, place, up = true) {
+      for (const [a, b, c] of clip(loop)) up ? this.tri(place(a), place(b), place(c)) : this.tri(place(a), place(c), place(b))
     }
     move(dx, dy, dz) {
       this.points = this.points.map(([x, y, z]) => [x + dx, y + dy, z + dz])
@@ -477,7 +510,7 @@
   /** The biggest light that fits inside the lip of the base. */
   function roomForLight(lay) {
     const { s } = lay
-    return Math.max(0, Math.floor(2 * (inside(outline(lay, -(s.max + s.gap + LIP_WALL), 0.8)) - 1)))
+    return Math.max(0, Math.floor(2 * (inside(outline(lay, -(lay.wall + s.gap + LIP_WALL), 0.8)) - 1)))
   }
 
   /** A foot for the shade: a lip that holds it, a pocket or hole for the light and a slot for its cable. */
@@ -490,8 +523,8 @@
     const floor = FLOOR
     const top = floor + o.pocket
     const O = outline(lay, LEDGE, 5)
-    const A = outline(lay, -(s.max + s.gap), 1.2)
-    const B = outline(lay, -(s.max + s.gap + LIP_WALL), 0.8)
+    const A = outline(lay, -(lay.wall + s.gap), 1.2)
+    const B = outline(lay, -(lay.wall + s.gap + LIP_WALL), 0.8)
     const K = circle(o.light / 2)
     const m = new Solid()
     const back = (path) => path.slice().reverse()
@@ -562,22 +595,41 @@
     return { id: 'light', name: 'Light', surfaces: [m.surface()] }
   }
 
-  /** A cap with a lip that drops into the top of the shade. */
+  /**
+   * A lid with a lip that drops into the top of the shade. On a frame with slide-in panels it also
+   * reaches down the outside, which locks the posts and panels. `ring` leaves its middle open.
+   */
   function lid(lay, o) {
-    const { s } = lay
-    const thick = 2.4
-    const O = outline(lay, 0, lay.ring ? Math.min(2, s.max) : 0)
-    const A = outline(lay, -(s.max + s.gap), 1.2)
-    const B = outline(lay, -(s.max + s.gap + LIP_WALL), 0.8)
+    const { s, slide } = lay
+    const thick = CAP
+    const round = lay.ring ? Math.min(2, s.max) : 0
+    const grow = slide ? s.gap + LIP_WALL : 0
+    const O = outline(lay, grow, round + grow)
+    const A = outline(lay, -(lay.wall + s.gap), 1.2)
+    const B = outline(lay, -(lay.wall + s.gap + LIP_WALL), 0.8)
+    const room = inside(B)
+    if (B.some((p) => !Number.isFinite(p[0])) || room < 1) throw new RangeError('This shape is too small for a lid.')
     const m = new Solid()
     const back = (path) => path.slice().reverse()
     // Built the way it sits: lip down, from the bottom of the lip at -LIP to the top at `thick`.
-    m.wall(O, 0, thick)
-    m.band(O, A, 0, false)
+    if (slide) {
+      const I = outline(lay, s.gap, round + s.gap)
+      m.wall(O, -slide.skirt, thick)
+      m.band(O, I, -slide.skirt, false)
+      m.wall(back(I), -slide.skirt, 0)
+      m.band(I, A, 0, false)
+    } else {
+      m.wall(O, 0, thick)
+      m.band(O, A, 0, false)
+    }
     m.wall(A, -LIP, 0)
     m.band(A, B, -LIP, false)
+    if (o.ring) {
+      m.wall(back(B), -LIP, thick)
+      m.band(O, B, thick, true)
+      return finish(m, 'lid', 'Top ring', [0, 0, s.height], true)
+    }
     m.wall(back(B), -LIP, 0)
-    const room = inside(B)
     if (!o.vents || room < 14) {
       m.disc(B, 0, false)
       m.disc(O, thick, true)
@@ -608,6 +660,85 @@
       if (!open(j)) m.quad(at(v, 0), at(q, 0), at(q, thick), at(v, thick))
     }
     return finish(m, 'lid', 'Lid', [0, 0, s.height], true)
+  }
+
+  // ---- a frame with slide-in panels ------------------------------------------------------------
+
+  /** A ring to stand on and a grooved post at every corner. The panels drop in from above. */
+  function frame(lay) {
+    const { s, faces, half, turn, slide } = lay
+    const { depth, edge, end, sill } = slide
+    const near = CHEEK
+    const far = CHEEK + slide.slot
+    const round = Math.min(2, s.max)
+    const m = new Solid()
+    /** A point on side f: `u` from its middle, `d` inwards. */
+    const on = (f, u, d) => [f.nx * (f.reach - d) - f.ny * u, f.ny * (f.reach - d) + f.nx * u]
+    const at = (z) => (p) => [...p, z]
+    const flat = (z, loop, up = true) => (up ? m.quad(...loop.map(at(z))) : m.quad(...loop.map(at(z)).reverse()))
+    const outer = []
+    const inner = []
+    faces.forEach((f, i) => {
+      const g = faces[(i + 1) % faces.length]
+      const [F, G] = [f.length / 2, g.length / 2]
+      const middle = on(f, F - round * half, round)
+      const curve = Array.from({ length: 5 }, (_, k) => {
+        const a = f.angle + (turn * k) / 4
+        return [middle[0] + round * Math.cos(a), middle[1] + round * Math.sin(a)]
+      })
+      const outside = [on(f, F - edge, 0), ...curve, on(g, edge - G, 0)]
+      const within = [on(g, edge - G, depth), on(f, F - depth * half, depth), on(f, F - edge, depth)]
+      const post = [
+        ...outside,
+        on(g, edge - G, near), on(g, end - G, near), on(g, end - G, far), on(g, edge - G, far),
+        ...within,
+        on(f, F - edge, far), on(f, F - end, far), on(f, F - end, near), on(f, F - edge, near),
+      ]
+      m.wall(post, sill, s.height)
+      m.area(post, at(s.height))
+      m.area([...outside, ...within], at(0), false)
+      outer.push(...outside)
+      inner.unshift(...within)
+
+      // The groove along the ring, below this side's panel.
+      const [e, w] = [F - end, F - edge]
+      const p = (u, d) => on(f, u, d)
+      m.wall([p(-w, near), p(-e, near), p(-e, far), p(-w, far), p(w, far), p(e, far), p(e, near), p(w, near)], FOOT, sill)
+      for (const [a, b] of [[-e, -w], [-w, w], [w, e]]) flat(FOOT, [p(a, near), p(b, near), p(b, far), p(a, far)])
+      for (const [a, b] of [[0, near], [far, depth]]) flat(sill, [p(-w, a), p(w, a), p(w, b), p(-w, b)])
+      flat(0, [p(-w, 0), p(w, 0), p(w, depth), p(-w, depth)], false)
+    })
+    m.wall(outer, 0, sill)
+    m.wall(inner, 0, sill)
+    return finish(m, 'frame', 'Frame', [0, 0, 0])
+  }
+
+  /**
+   * One flat panel per side, except for open ones. Each is built standing at the origin, the way it
+   * is printed. `place` says how it turns and moves into the frame.
+   */
+  function panels(lay, tones) {
+    const { s, slide } = lay
+    return lay.faces
+      .filter((f) => f.kind !== 'open')
+      .map((f) => {
+        const width = f.length - 2 * (slide.end + slide.play)
+        const height = s.height - FOOT - 0.4
+        const own = {
+          ...lay,
+          s: { ...s, shape: 'panel', width, height, frame: 1 },
+          faces: [{ ...f, index: 0, angle: -Math.PI / 2, nx: 0, ny: -1, length: width, reach: s.max / 2 }],
+          group: [0],
+          closed: false,
+          ring: false,
+          post: (width - f.width) / 2,
+          z0: lay.z0 - FOOT,
+          z1: lay.z1 - FOOT,
+          bevel: Math.min(0.5, s.max / 4),
+        }
+        const reach = f.reach - CHEEK - s.gap - s.max / 2
+        return { ...shade(own, [tones[f.index]]), id: `panel-${f.index}`, name: `${f.name} panel`, face: f.index, place: { turn: f.angle + Math.PI / 2, at: [f.nx * reach, f.ny * reach, FOOT] } }
+      })
   }
 
   /** A stand with a groove for a flat panel. */
@@ -681,7 +812,7 @@
     const { low, high } = measure(part)
     const total = count(part)
     const file = new ArrayBuffer(84 + 50 * total)
-    new Uint8Array(file, 0, 80).set(new TextEncoder().encode(`Lithophane Studio ${part.name} | Units: millimeters`))
+    new Uint8Array(file, 0, 80).set(new TextEncoder().encode(`LithophaneGlow ${part.name} | Units: millimeters`))
     const view = new DataView(file)
     view.setUint32(80, total, true)
     const turn = part.turned
@@ -786,5 +917,5 @@
     return best
   }
 
-  return { layout, shade, base, bulb, lid, stand, roomForLight, measure, count, stl, zip, faceAt, runs, faceCount, faceName, STRIDE }
+  return { layout, shade, frame, panels, base, bulb, lid, stand, roomForLight, measure, count, stl, zip, faceAt, runs, faceCount, faceName, STRIDE }
 })

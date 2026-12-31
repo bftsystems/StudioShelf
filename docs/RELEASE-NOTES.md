@@ -4,9 +4,10 @@
 
 ## Photo boxes, lanterns and lamps · December 2026
 
-[Lithophane Studio](../apps/cylindrical-lithophane/README.md), until now Cylindrical Lithophane Studio, prints more than cylinders.
+[LithophaneGlow](../apps/cylindrical-lithophane/README.md), until now Cylindrical Lithophane Studio, prints more than cylinders.
 
 - **Boxes** with one to four glowing sides. The other sides can be solid or left open. There are lanterns with 3, 5, 6 or 8 sides and flat panels too.
+- **Panels that slide in.** A box or lantern can be a frame with a panel for each side. Print the frame once, and swap a photo later by printing one panel.
 - **A photo per side, or one around.** Drag and zoom each photo into place and set its brightness and contrast. A cylinder can show up to six photos.
 - **A lamp to go with it.** A base with a pocket or hole for an LED light and a slot for its cable, a lid with or without vents, and a stand for panels.
 - **Your work stays.** Photos and settings are still there after a refresh, on this device only.
