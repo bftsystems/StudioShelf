@@ -87,7 +87,8 @@ python -m http.server 8123 --bind 127.0.0.1
 | Relief Studio | Turn brightness into a triangular height field with adjustable backing, smoothing, gamma and inversion. |
 | Vocal Studio | Allow the microphone on HTTPS or localhost. Watch cents, hold time and stable range. Audio stays local. Export a pitch log for the session. |
 | Rhythm Studio | Select a meter and subdivision. Tap steps to change rests and accents. Tap while stopped to set tempo. Tap during playback to measure offset from the nearest active beat. |
-| Cylindrical Lithophane Studio, Story Lantern Studio and Partwright | These three existing applications use their original controls and export workflows. |
+| Lithophane Studio | Pick a box, lantern, cylinder or panel and choose which sides glow. Give each side its own photo or run one around, then drag and zoom it into place. Add a base for an LED light, a lid or a stand. Photos and settings stay on the device between visits. Print the shade upright in white. See its [guide](apps/cylindrical-lithophane/README.md). |
+| Story Lantern Studio and Partwright | These two existing applications use their original controls and export workflows. |
 
 ## Projects, units and limits
 
