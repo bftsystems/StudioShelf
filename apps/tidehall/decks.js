@@ -68,11 +68,11 @@ export function clean(d) {
   if (!total(out)) throw Error('This list has no playable cards.')
   if (d.facts && typeof d.facts === 'object') {
     out.facts = Object.create(null)
-    for (const name of new Set([...out.main, ...out.side, ...out.leaders])) {
+    for (const name of new Set(zones.flatMap((k) => out[k]))) {
       const a = d.facts[name]
       if (Array.isArray(a))
         out.facts[name] = Array.from({ length: 8 }, (_, i) =>
-          typeof a[i] === 'string' ? a[i].slice(0, 96) : '',
+          typeof a[i] === 'string' ? a[i].slice(0, i === 7 ? 512 : 96) : '',
         )
     }
   }
@@ -138,9 +138,14 @@ export function fromJson(x, title, url = '') {
         sub || (Array.isArray(c.subtypes) ? c.subtypes.join(' ') : ''),
         print,
       ]
-      const keywords = Array.isArray(c.keywords)
-        ? c.keywords.filter((x) => typeof x === 'string' && x.length <= 32).join(' · ')
-        : ''
+      const faces = [card?.card_faces, card?.cardFaces, card?.faces].find(Array.isArray) || []
+      const keywords = [
+        ...new Set(
+          [card, ...faces]
+            .flatMap((face) => (Array.isArray(face?.keywords) ? face.keywords : []))
+            .filter((t) => typeof t === 'string' && t.length <= 96),
+        ),
+      ].join(' · ')
       if (raw.some(Boolean) || keywords)
         d.facts[name] = [...raw, url || x.boards || x.data?.boards ? 'Moxfield' : 'Import', keywords]
       add(d, key, Number(row?.quantity ?? row?.count ?? 1), name)

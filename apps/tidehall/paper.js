@@ -2,28 +2,24 @@
 // optional local index. Only a small subset of factual fields is used.
 import { esc, icon } from './ui.js'
 import { custom } from './faces.js'
-const catalog = new Map()
-export const loaded = fetch('traits.bin')
+import { CardIndex, edition } from './deck-check.js'
+export const catalog = new CardIndex()
+export const loaded = fetch('traits.bin', { signal: AbortSignal.timeout(15000) })
   .then(async (response) => {
     if (!response.ok) throw Error()
     const records = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json()
-    for (const [name, facts] of Object.entries(records)) {
-      catalog.set(name.toLowerCase(), facts)
-      if (name.includes(' // ') && !catalog.has(name.split(' // ')[0].toLowerCase()))
-        catalog.set(name.split(' // ')[0].toLowerCase(), facts)
-    }
+    catalog.install(records)
     return true
   })
   .catch(() => false)
 export function formatStatus(name, mode) {
-  const flag = catalog.get(name.toLowerCase())?.[10]?.[mode === 'standard' ? 0 : 1]
-  return { L: 'Legal', B: 'Banned', N: 'Not legal', R: 'Restricted' }[flag] || ''
+  return catalog.status(name, mode)
 }
 export function info(c) {
   const hidden = c.down || c.name === 'Face down'
   if (hidden)
     return { type: 'Face down', cost: '', stats: '', color: '', detail: '', print: '', source: '', art: 13 }
-  const record = c.token ? null : catalog.get(c.name.toLowerCase())
+  const record = c.token ? null : catalog.get(c.name)
   const get = (i) => (typeof c.facts?.[i] === 'string' && c.facts[i] ? c.facts[i] : record?.[i] || '')
   const type = c.token ? 'Token' : get(0),
     cost = get(1),
@@ -31,7 +27,7 @@ export function info(c) {
     color = get(3),
     detail = get(4),
     print = get(5),
-    tags = get(7)
+    tags = record?.[6] === 'Scryfall' ? record[7] : get(7)
   const source = c.token
     ? ''
     : c.facts?.[6] === 'Moxfield'
@@ -143,7 +139,7 @@ export function face(c, large = false) {
 export function statline(c) {
   const supplied = custom(c)
   const f = info(c)
-  const index = !c.down && !c.token && c.name !== 'Face down' ? catalog.get(c.name.toLowerCase()) : null
+  const index = !c.down && !c.token && c.name !== 'Face down' ? catalog.get(c.name) : null
   const extra = index?.[6] === 'Scryfall' && index.length >= 13 ? index : null
   const colors = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' }
   const metadata = extra
@@ -157,7 +153,7 @@ export function statline(c) {
     )}</span>
     <span>Commander · ${esc(formatStatus(c.name, 'commander') || 'Unknown')} &nbsp; Standard · ${esc(formatStatus(c.name, 'standard') || 'Unknown')}</span>
     ${extra[12].map(([name, type, cost, stats, color, sub]) => `<span><b>${esc(name)}</b> · ${esc([type, sub, cost, stats].filter(Boolean).join(' · '))}</span>`).join('')}
-    <small>Scryfall · Dec 30, 2026</small></div>`
+    <small>Scryfall · ${catalog.live(c.name) ? 'Refreshed this session' : edition}</small></div>`
     : ''
   return `<div class="facts" ><strong>${esc([f.type, f.detail].filter(Boolean).join(' · ') || 'Card reference')}</strong>
  ${supplied?.text ? '<p class="faceProse">' + esc(supplied.text) + '</p>' : ''}
@@ -167,50 +163,14 @@ export function statline(c) {
  ${metadata}<small>${esc([f.source, f.print].filter(Boolean).join(' · ') || (c.token ? 'Custom token' : c.down ? 'Hidden' : 'Details unavailable'))} · ${supplied?.image ? 'Player image' : 'Tidehall illustration'}</small></div>`
 }
 
-// A single missing entry can be resolved on inspection. No requests for a
-// player's entire deck. Don't repeat a failed lookup or retry through a limit.
-const searched = new Set()
-let nextLookup = 0
+// Inspection shares the same queue, rate limit and data projection as deck checks.
 export async function findFacts(c) {
   if (!c || c.down || c.token || custom(c) || !navigator.onLine) return false
   await loaded
   if (info(c).type) return false
-  const name = c.name.toLowerCase()
-  if (searched.has(name) || Date.now() < nextLookup) return false
-  searched.add(name)
-  nextLookup = Date.now() + 500
   try {
-    const response = await fetch('https://api.scryfall.com/cards/named?exact=' + encodeURIComponent(c.name), {
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(6000),
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-    })
-    if (!response.ok) {
-      if ([429, 403].includes(response.status)) nextLookup = Infinity
-      return false
-    }
-    const raw = await response.json()
-    const f = raw.card_faces?.[0] || raw
-    const [kind, sub] = String(f.type_line || '').split(/\s+—\s+/)
-    if (!kind) return false
-    const stats =
-      f.power != null && f.toughness != null ? f.power + '/' + f.toughness : String(f.loyalty ?? '')
-    const record = [
-      kind,
-      f.mana_cost,
-      stats,
-      f.colors?.join(''),
-      sub,
-      '',
-      'Scryfall',
-      raw.keywords?.join(' · '),
-    ]
-    catalog.set(
-      name,
-      record.map((x) => (typeof x === 'string' ? x.slice(0, 96) : '')),
-    )
-    return true
+    await catalog.refresh([c.name], true)
+    return catalog.live(c.name)
   } catch {
     return false
   }

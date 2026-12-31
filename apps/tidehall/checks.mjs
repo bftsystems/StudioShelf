@@ -367,7 +367,10 @@ console.log('PASS assisted turns, hidden draws, pending stack, and empty library
   assert.equal(network('100.68.30.42'), 'vpn')
   assert.equal(network('192.168.1.3'), 'lan')
   assert.equal(network('100.128.30.42'), 'other')
-  assert.match(forgeList(list), /\[Commander\]\n1 Wind Mariner\n\[Main\]\n2 Stone Lighthouse\n\[Sideboard\]\n1 Bosun/)
+  assert.match(
+    forgeList(list),
+    /\[Commander\]\n1 Wind Mariner\n\[Main\]\n2 Stone Lighthouse\n\[Sideboard\]\n1 Bosun/,
+  )
   const seat = new URL(forgeDestination(raw, true, 'commander', list))
   assert.equal(seat.origin, 'http://localhost:36743')
   assert.equal(seat.search, '?token=' + token)
@@ -375,11 +378,144 @@ console.log('PASS assisted turns, hidden draws, pending stack, and empty library
   assert.equal(fields.get('invite'), host)
   assert.equal(fields.get('deck'), forgeList(list))
   assert.equal(forgeDestination(guest, false, 'standard'), guest + '#mode=standard')
-  assert.equal(forgeDestination(guest+'#mode=standard', false, 'standard'), guest + '#mode=standard')
-  for (const bad of [host, raw+'&redirect=https://other.example', raw+'#invalid', raw+'0', 'file:///etc', 'javascript:alert(1)', 'https://user@site.test/?token='+token,host+'/other?token='+token]) {
+  assert.equal(forgeDestination(guest + '#mode=standard', false, 'standard'), guest + '#mode=standard')
+  for (const bad of [
+    host,
+    raw + '&redirect=https://other.example',
+    raw + '#invalid',
+    raw + '0',
+    'file:///etc',
+    'javascript:alert(1)',
+    'https://user@site.test/?token=' + token,
+    host + '/other?token=' + token,
+  ]) {
     assert.throws(() => parseForgeLink(bad))
   }
   assert.throws(() => forgeDestination(raw, false, 'beacon'))
-  assert.throws(() => forgeList({...list, main:['name\n[Sideboard]']}))
+  assert.throws(() => forgeList({ ...list, main: ['name\n[Sideboard]'] }))
   console.log('PASS Forge Web link validation, private guest join, deck transfer and format separation')
+}
+
+// Deck coverage is informational. Tests use invented labels and mocked fetches.
+import { CardIndex } from './deck-check.js'
+import { gunzipSync } from 'node:zlib'
+{
+  const db = new CardIndex()
+  const facts = ['Unit', '', '', '', '', '', 'Scryfall', 'Moon sail', 2, '', 'NL', 'test', []]
+  db.install({ 'Star // Lantern': facts, Quiet: [...facts.slice(0, 7), '', ...facts.slice(8)] })
+  const test = fromJson({
+    boards: {
+      mainboard: {
+        cards: [
+          {
+            quantity: 30,
+            card: { name: 'Star', keywords: ['Moon sail'], card_faces: [{}, { keywords: ['Turn back'] }] },
+          },
+          { quantity: 1, card: { name: 'Quiet' } },
+        ],
+      },
+      commanders: { cards: [{ card: { name: 'STAR' } }] },
+      sideboard: { cards: [{ card: { name: 'Star//Lantern' } }] },
+      tokens: { cards: [{ card: { name: 'Missing', keywords: ['New tag'] } }] },
+      schemes: { cards: [{ card: { name: 'Quiet' } }] },
+      planes: { cards: [{ card: { name: 'Quiet' } }] },
+    },
+  })
+  const report = db.scan(test, 'commander')
+  assert.equal(report.rows.length, 4)
+  assert.deepEqual(report.rows[0].sections, { main: 30, leaders: 1 })
+  assert.deepEqual(report.rows[1].sections, { main: 1, planes: 1, schemes: 1 })
+  assert.deepEqual(report.rows[1].labels, [])
+  assert.equal(report.rows[2].status, 'Legal')
+  assert.equal(db.scan(test, 'standard').rows[2].status, 'Not legal')
+  assert.deepEqual(report.missing, ['Missing'])
+  assert.deepEqual(
+    report.fresh.map((c) => c.tag),
+    ['New tag', 'Turn back'],
+  )
+  assert(report.review && report.rows[0].issues.some((s) => s.includes('Only in import')))
+  assert.equal(new CardIndex().scan(test, 'commander').keywords[0].known, null)
+  assert.equal(db.scan(parseList('1 Quiet'), 'commander').review, false)
+  const fake = parseList('1 Unsupported')
+  fake.facts = { Unsupported: facts }
+  assert.deepEqual(db.scan(fake, 'commander').missing, ['Unsupported'])
+  const original = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (url, opts) => {
+    assert.equal(url, 'https://api.scryfall.com/cards/collection')
+    assert.equal(opts.credentials, 'omit')
+    assert.equal(opts.referrerPolicy, 'no-referrer')
+    const names = JSON.parse(opts.body).identifiers.map((id) => id.name)
+    calls.push(names)
+    const data = names
+      .filter((n) => n !== 'Skip')
+      .map((name) => ({
+        name: name === 'Star' ? 'Star // Lantern' : name,
+        object: 'card',
+        keywords: ['Moon sail', 'Sky bells'],
+        type_line: 'Unit',
+        legalities: { commander: 'legal', standard: 'banned' },
+        card_faces:
+          name === 'Star'
+            ? [
+                { name: 'Star', type_line: 'Unit' },
+                { name: 'Lantern', type_line: 'Ship' },
+              ]
+            : undefined,
+        oracle_text: 'discard me',
+        image_uris: { large: 'discard me' },
+      }))
+    return Response.json({ object: 'list', data })
+  }
+  try {
+    await Promise.all([db.refresh(['Star // Lantern', 'Missing', 'Missing']), db.refresh(['Missing'], true)])
+    assert.deepEqual(calls, [['Star', 'Missing']])
+    assert.equal(db.get('Star//Lantern')[12][0][0], 'Lantern')
+    assert(!JSON.stringify(db.get('Star//Lantern')).includes('discard me'))
+    assert.equal(db.status('Missing', 'standard'), 'Banned')
+    const updated = db.scan(test, 'commander')
+    assert.equal(updated.missing.length, 0)
+    assert(updated.fresh.some((k) => k.tag === 'Sky bells'))
+    assert(updated.rows[2].issues.includes('Keywords changed since snapshot'))
+    assert(updated.rows[3].issues.includes('New card since snapshot'))
+    assert.deepEqual(await db.refresh(['Skip', 'Star // Other']), ['Skip', 'Star // Other'])
+    assert(!db.live('Star // Other'))
+    await db.refresh(Array.from({ length: 142 }, (_, i) => 'Fixture ' + i))
+    assert.deepEqual(
+      calls.slice(-3).map((c) => c.length),
+      [70, 70, 2],
+    )
+    const before = calls.length
+    await db.refresh(['Skip'], true)
+    assert.equal(calls.length, before)
+    let tries = 0
+    globalThis.fetch = async () => {
+      tries++
+      return new Response('', { status: 429 })
+    }
+    await assert.rejects(db.refresh(['Limit']), /paused/)
+    await assert.rejects(db.refresh(['Second']), /paused/)
+    await db.settled()
+    assert.equal(tries, 1)
+    assert.equal(db.status('Quiet', 'commander'), 'Legal')
+  } finally {
+    globalThis.fetch = original
+  }
+  console.log(
+    'PASS deck review, unknown tags, all sections, exact matching, batches, API limits and data minimization',
+  )
+}
+{
+  const db = new CardIndex()
+  db.install(JSON.parse(gunzipSync(readFileSync(new URL('traits.bin', import.meta.url)))))
+  let checked = 0
+  for (const item of collection.rows) {
+    const d = await openRow(item)
+    const result = db.scan(d, item.type === 'Commander Deck' ? 'commander' : 'standard')
+    const copies = result.rows.reduce((n, r) => n + Object.values(r.sections).reduce((v, m) => v + m, 0), 0)
+    assert.equal(copies, total(d))
+    checked += copies
+  }
+  assert.equal(checked, totalCards)
+  console.log('PASS all ' + collection.rows.length + ' products, ' + checked + ' card entries accounted for')
 }

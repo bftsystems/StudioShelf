@@ -91,7 +91,7 @@ function validSnapshot(m) {
               (!c.facts ||
                 (Array.isArray(c.facts) &&
                   c.facts.length <= 8 &&
-                  c.facts.every((v) => typeof v === 'string' && v.length <= 96))) &&
+                  c.facts.every((v, i) => typeof v === 'string' && v.length <= (i === 7 ? 512 : 96)))) &&
               (c.spot === undefined || validSpot(c.spot)) &&
               (!c.marks || number(c.marks)),
           )),
@@ -298,8 +298,16 @@ export class Room {
         if (this.peers.get(id) !== c) return
         if (m.type === 'face') return this.relayFace(id, m.card, m.data)
         if (m.type === 'deck' && !this.match && this.mode !== 'beacon') {
-          this.members.find((p) => p.id === id).deck = clean(m.deck)
+          const player = this.members.find((p) => p.id === id)
+          player.deck = clean(m.deck)
+          player.review = m.review === true
           this.update()
+        } else if (m.type === 'deckReview' && !this.match && this.mode !== 'beacon') {
+          const player = this.members.find((p) => p.id === id)
+          if (player?.deck && typeof m.review === 'boolean' && m.review !== player.review) {
+            player.review = m.review
+            this.update()
+          }
         } else if (m.type === 'action') this.apply(id, m.a)
       } catch (e) {
         send(c, { type: 'error', message: e.message })
@@ -335,12 +343,23 @@ export class Room {
     if (!this.link?.open || !message) throw Error('Select your face-up card while connected.')
     send(this.link, message)
   }
-  setDeck(id, deck) {
+  // The guest can add a warning from a more recent local lookup. This never
+  // clears a warning from the host's own check and contains no card details.
+  sendReview(deck, review) {
+    if (this.host || this.match || this.submittedDeck !== deck || this.submittedReview === review) return
+    this.submittedReview = review
+    send(this.link, { type: 'deckReview', review })
+  }
+  setDeck(id, deck, review = false) {
     if (this.match) throw Error('A match is in progress.')
     if (this.host) {
       this.members.find((p) => p.id === id).deck = clean(deck)
       this.update()
-    } else send(this.link, { type: 'deck', deck: clean(deck) })
+    } else {
+      this.submittedDeck = clean(deck)
+      this.submittedReview = review
+      send(this.link, { type: 'deck', deck: this.submittedDeck, review })
+    }
   }
   add(seat) {
     if (!this.host || this.match || this.members.length >= maxSeats(this.mode)) return

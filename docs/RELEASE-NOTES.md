@@ -4,6 +4,8 @@
 
 ## Tidehall update · December 2026
 
+[Tidehall’s browser deck check](../apps/tidehall/README.md#check-a-deck-in-the-browser) scans selected and imported lists, then checks each seat before a built-in match. You can search keyword labels, refresh card information from Scryfall, copy an update request and switch decks when the check finds a problem. The report checks card data only. Players resolve card effects.
+
 [Forge Web setup](../apps/tidehall/README.md#forge-web) connects Tidehall to a player-hosted Forge Web installation. The [host kit](../downloads/Tidehall-Forge-Host.zip) includes startup scripts and a private table page with deck transfer, invitation and focus controls. The host runs Forge and both players need a network route to that server. The existing manual and assisted tables remain available.
 
 [Tidehall](../apps/tidehall/README.md) is the 42nd Studio Shelf tool. **Host online**, **Join a table** and **Play locally** open the built-in table. Room members can arrange and stack cards with a mouse or by touch, inspect cards, track counters and aim target arrows. The players resolve effects together. See the [table controls](../apps/tidehall/README.md#on-the-playmat).

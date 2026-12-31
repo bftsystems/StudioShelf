@@ -28,6 +28,8 @@ import { renderBoard, help } from './board.js'
 import { Pairing, recent } from './pairing.js'
 import { route } from './challenge.js'
 import { collection } from './decks.js'
+import { catalog, loaded } from './paper.js'
+import { mountCheck, headline } from './deck-report.js'
 
 let name = read('name', 'Player'),
   mode = read('mode', 'commander'),
@@ -182,16 +184,24 @@ function home() {
         <div class="buttons">${btn('decks', 'Browse decks', 'layers')}${btn('quick', 'Import deck', 'upload')}${btn('reviewChosen', 'Review', 'pencil', 'link', '', active ? '' : 'disabled')}${btn('myCards', 'Card faces', 'layers', 'link')}</div>`
       }
     </section>
+    ${active && !race() ? '<div id="selectedCheck" class="deckCheck"></div>' : ''}
     ${
       race()
         ? `<div class="stripe thin note"><span>For online play, host a room and add friends or bots.</span>${btn('guide', 'Learn Beacon Run', 'arrow-right', 'link')}</div>`
         : `<details class="extras"><summary>Optional external tools</summary><p class="hint">Host online and Play locally keep your match in Tidehall. These alternatives use other sites.</p><div class="buttons">${btn('livePair', 'Share a Moxfield tab', 'monitor-smartphone')}${btn('duel', 'Moxgate invite', 'swords')}${btn('practice', 'Moxgate bot', 'bot')}</div></details>`
     }`
+  mountCheck($('#selectedCheck'), active, mode, {
+    auto: true,
+    inspect: () => reviewDeck(mode, active, setChoice(mode), true),
+  })
+}
+function submitDeck(deck, id = room.self) {
+  room.setDeck(id, deck, !room.host && catalog.scan(deck, room.mode).review)
 }
 function setChoice(m, id) {
   return (d) => {
     if (room) {
-      if (!snap?.match) room.setDeck(id || room.self, d)
+      if (!snap?.match) submitDeck(d, id || room.self)
       if (!room.host || id === room.self || !id) {
         decks[m] = d
         save('chosen-' + m, d)
@@ -282,6 +292,7 @@ function rules() {
     <p>Select <b>Host online</b>, open the lobby, then copy the invite. Your friend joins from that link and chooses a deck. Once both players are ready, the host starts the game. Keep the host tab open.</p>
     <p>Choose Assisted in the lobby to untap and draw on each turn change. Manual leaves both actions to you. The rules file is a searchable reference. Players handle individual card effects in both modes.</p>
     <div class="buttons">${btn('manualHelp', 'Table controls', 'settings-2')}${btn('beaconHelp', 'Beacon Run rules', 'sailboat')}</div>
+    <h3>Deck check</h3><p>Open View report to look for missing names, new keyword labels or format warnings. Refresh from Scryfall checks the names online. Players still resolve effects and interactions.</p>
     <h3>Deck sources</h3><p>Search MTGJSON products or add a public Moxfield URL. If access is limited, paste a text export. Select any card to inspect it here. Scryfall supplies offline card details. Illustrations are original to Tidehall or provided by players. Use Optional external tools only if you want a separate service for tab sharing or automated play.</p>
     <p class="hint">${esc(collection.status)} · ${esc(collection.date)} · ${collection.rows.length.toLocaleString()} products. Historical decks may be outside current formats.</p>
     ${btn('decks', 'Open deck library', 'layers', 'link')}</div></div>`
@@ -314,7 +325,7 @@ function newRoom() {
       direct.sentTo !== room.link
     ) {
       direct.sentTo = room.link
-      room.setDeck(room.self, direct.deck)
+      submitDeck(direct.deck)
     }
   }, toast)
 }
@@ -361,6 +372,7 @@ function table() {
         <div class="right">${!p.title && !r && p.id === room.self && decks[m]?.main?.length ? btn('useSelected', 'Use ' + esc(decks[m].title), 'check', 'compact gold') : ''}${canPick && !r ? btn('pickSeat', p.title ? 'Change' : 'Choose deck', 'layers', 'compact', p.id) : ''}${host && i ? small('kick', 'Remove player', 'x', p.id) : ''}</div></div>`
       })
       .join('')}
+    ${!r ? '<div id="seatChecks"></div>' : ''}
     ${host && canAdd ? `<div class="buttons">${!online ? btn('addSeat', 'Add local player', 'user-round-plus') : ''}${r ? btn('addBot', 'Add bot', 'bot') : ''}${online ? btn('invite', 'Invite a friend', 'copy') : ''}</div>` : ''}
     ${!host ? '<p>The host will start the game when everyone is ready.</p>' : ''}</div>
     <section class="panel details">${
@@ -382,6 +394,23 @@ function table() {
      }
      ${host ? `<div class="buttons">${btn('start', 'Start game', 'play', 'gold', '', all ? '' : 'disabled')}</div>${!all ? '<p class="hint">' + (!enough ? 'Add another seat first.' : 'All players need a deck and an active connection.') + '</p>' : ''}` : ''}
     </section></div>`
+  if (!r) {
+    // Keep reports local. Never look up someone else's list on their behalf.
+    const choices = host ? room.members : [{ id: room.self, deck: room.submittedDeck, name }]
+    for (const player of choices) {
+      if (!player.deck || (online && player.id !== room.self)) continue
+      const node = document.createElement('div')
+      node.className = 'deckCheck'
+      $('#seatChecks').append(node)
+      const here = room
+      mountCheck(node, player.deck, m, {
+        title: player.name + ' · Deck check',
+        auto: !host,
+        onReport: (report) => here.sendReview(player.deck, report.review),
+        inspect: () => reviewDeck(m, player.deck, setChoice(m, player.id), true),
+      })
+    }
+  }
   if ($('#turnMode')) {
     const update = () => {
       opts.assist = $('#turnMode').value === 'assist'
@@ -394,6 +423,83 @@ function table() {
   }
   for (const key of ['hand', 'life'])
     if ($('#' + key)) $('#' + key).oninput = (e) => (opts[key] = e.target.valueAsNumber)
+}
+async function checkedStart() {
+  const here = room
+  if (!here?.host || here.match) return
+  if (here.mode === 'beacon') return here.start(opts)
+  const start = $('[data-do="start"]')
+  if (start) {
+    start.disabled = true
+    start.textContent = 'Checking decks…'
+  }
+  try {
+    await loaded
+    await catalog.settled()
+    if (room !== here || here.match || !start?.isConnected || section !== 'room' || modal.open) return
+    const seats = here.members.map(({ id, name, deck, review }) => ({ id, name, deck, review }))
+    if (seats.some((p) => !p.deck?.main?.length)) throw Error('Each player needs a deck first.')
+    const revision = catalog.revision
+    const flagged = seats
+      .map((p) => ({ ...p, check: catalog.scan(p.deck, here.mode) }))
+      .filter((p) => p.review || p.check.review)
+    if (!flagged.length) return here.start(opts)
+    const list = flagged
+      .map((p) => {
+        const mine = here.kind === 'local' || here.self === p.id
+        return (
+          '<div class="dcGate"><strong>' +
+          esc(p.name) +
+          '</strong><span>' +
+          (mine
+            ? esc(headline(p.check))
+            : 'This list needs review. Ask the player to check it on their device.') +
+          '</span>' +
+          (mine
+            ? '<div class="buttons">' +
+              btn('seatReport', 'Review issues', 'search', 'compact', p.id) +
+              btn('pickSeat', 'Choose another deck', 'layers', 'compact', p.id) +
+              '</div>'
+            : '') +
+          '</div>'
+        )
+      })
+      .join('')
+    dialog(
+      'Check decks before play',
+      '<p>Review the flagged cards or change decks. Players handle effects, combat and exceptions at this table.</p>' +
+        list +
+        '<div class="buttons">' +
+        btn('close', 'Back to lobby') +
+        '<button id="acceptDeckReview" class="gold">Continue with ' +
+        (opts.assist ? 'Assisted' : 'Manual') +
+        '</button></div>',
+      true,
+    )
+    $('#acceptDeckReview').onclick = () =>
+      safe(() => {
+        close()
+        if (room !== here || here.match) return
+        if (
+          catalog.revision !== revision ||
+          seats.length !== here.members.length ||
+          seats.some(
+            (p, i) =>
+              p.id !== here.members[i]?.id ||
+              p.deck !== here.members[i]?.deck ||
+              p.review !== here.members[i]?.review ||
+              here.members[i].away,
+          )
+        )
+          return toast('The table changed. Check the decks again before starting.')
+        here.start(opts)
+      })
+  } finally {
+    if (start?.isConnected) {
+      start.disabled = false
+      start.textContent = 'Start game'
+    }
+  }
 }
 function setup(online = false, joining = false, code = '', match = null) {
   dialog(
@@ -491,7 +597,7 @@ Object.assign(handlers, {
   },
   decks: () => library(),
   quick: () => quickImport(mode, setChoice(mode)),
-  useSelected: () => room.setDeck(room.self, decks[room.mode]),
+  useSelected: () => submitDeck(decks[room.mode]),
   pickSeat: (id) => library(id),
   join: () => setup(true, true),
   host: () => setup(true),
@@ -513,6 +619,11 @@ Object.assign(handlers, {
       r.add({ name: trim(v.get('name'), 22) || 'Player', deck })
     })
   },
+  seatReport: (id) => {
+    const p = room?.members.find((p) => p.id === id)
+    if (!p || room.match || (room.kind === 'online' && id !== room.self)) return
+    reviewDeck(room.mode, p.deck, setChoice(room.mode, id), true)
+  },
   start: () => {
     if (
       !race() &&
@@ -524,7 +635,7 @@ Object.assign(handlers, {
         opts.life > 999)
     )
       throw Error('Set life to 1–999 and hand size to 0–20.')
-    room.start(opts)
+    return checkedStart()
   },
   resume: () => {
     const prior = read('session')

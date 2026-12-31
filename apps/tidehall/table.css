@@ -1821,3 +1821,154 @@ details p {
     padding: 9px 6px;
   }
 }
+
+/* Local deck review */
+.deckCheck {
+  margin: 14px 0;
+  min-width: 0;
+  border-radius: 13px;
+  background: #0d192b;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.deckCheck:empty {
+  display: none;
+}
+.dcSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-left: 3px solid var(--jade);
+  border-radius: 12px;
+}
+.dcSummary strong {
+  color: var(--jade);
+}
+.dcSummary span,
+.dcSummary small,
+.dcBody small,
+.dcList span,
+.dcList b {
+  display: block;
+}
+.dcSummary small,
+.dcBody small {
+  color: var(--pale);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.dcSummary.dcWarn {
+  border-left-color: var(--gold);
+}
+.dcWarn strong,
+.dcList b,
+.dcMessage {
+  color: var(--gold);
+}
+.dcBody {
+  padding: 0 16px 16px;
+}
+.dcCounts,
+.dcFilters {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+.dcCounts {
+  grid-template-columns: repeat(3, 1fr);
+  font-size: 12px;
+  color: var(--pale);
+}
+.dcCounts div {
+  background: var(--lift);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.dcCounts strong {
+  display: block;
+  font-size: 18px;
+  color: var(--chalk);
+}
+.dcControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 13px 0 9px;
+}
+label.dcOpt {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.dcOpt input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  accent-color: var(--jade);
+}
+.dcFilters {
+  grid-template-columns: auto 1fr;
+}
+.dcFilters input,
+.dcFilters select {
+  font-size: 14px;
+  min-width: 0;
+}
+.dcList {
+  padding: 0;
+  margin: 0 0 10px;
+  list-style: none;
+  max-height: 28dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dcList li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.dcList span,
+.dcList b {
+  font-size: 13px;
+}
+.dcList b {
+  font-weight: 550;
+}
+.dcMessage {
+  font-size: 13px;
+}
+.dcGate {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.dcGate span {
+  display: block;
+  color: var(--gold);
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+@media (max-width: 590px) {
+  .dcSummary {
+    padding: 12px 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .dcBody {
+    padding: 0 10px 12px;
+  }
+  .dcFilters {
+    grid-template-columns: 1fr;
+  }
+  .dcCounts {
+    gap: 4px;
+  }
+  .dcCounts div {
+    padding: 8px;
+    font-size: 11px;
+  }
+}

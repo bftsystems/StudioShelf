@@ -1,5 +1,6 @@
 import { editFace } from './faces.js'
-import { loaded, formatStatus, info, face, statline, findFacts } from './paper.js'
+import { loaded, face, statline, findFacts } from './paper.js'
+import { mountCheck } from './deck-report.js'
 import {
   $,
   main,
@@ -35,7 +36,6 @@ import {
   clean,
   label,
   zones,
-  status,
 } from './decks.js'
 
 let saved = read('decks', []),
@@ -203,32 +203,20 @@ function checks(d) {
   if (mode === 'standard' && d.side.length > 15) msgs.push('Sideboard exceeds 15 cards.')
   return msgs.join(' ')
 }
-function preview(d, id = '') {
+function preview(d, id = '', expand = false) {
   current = d
   sourceId = id
   const mine = id.startsWith('mine-')
   const warnings = checks(d)
   const names = [...new Set([...d.main, ...d.leaders, ...d.side])]
-  const indexed = names.filter((name) => info({ name, facts: d.facts?.[name] }).type).length
   const moxCount = names.filter((name) => d.facts?.[name]?.[6] === 'Moxfield').length
-  const check = names.filter((n) => {
-    const listed = formatStatus(n, mode)
-    return listed ? listed !== 'Legal' : status(n, mode) !== 'listed'
-  })
-  const stats =
-    db.localDate && names.length
-      ? `<details><summary>${mode === 'standard' ? 'Standard' : 'Commander'} pool · ${names.length - check.length}/${names.length} names listed</summary>
-    <p class="hint">Scryfall · Dec 30, 2026. Uses the MTGJSON product list for unknown names. Checks individual cards, including sideboards. Deck construction and interactions are separate.</p>
-    ${check.length ? '<p class="hint">Verify these names individually · ' + check.map((n) => esc(n) + ' (' + esc(formatStatus(n, mode) || 'Check') + ')').join(', ') + '</p>' : ''}</details>`
-      : ''
-
   dialog(
     d.title,
     `<div class="stripe thin"><span>${badge(count(d) + ' cards')} ${d.side.length ? badge(d.side.length + ' side') : ''}</span>${d.url ? btn('updateMox', 'Refresh from Moxfield', 'refresh-cw', 'link') : ''}</div>
     <div class="buttons">${btn('use', d.main.length ? 'Use deck' : 'Reference only', 'check', 'gold', '', d.main.length ? '' : 'disabled')}${btn('saveList', mine ? 'Saved' : 'Save', 'bookmark')}${btn('edit', 'Edit', 'pencil')}${small('export', 'Download as text', 'download')}${mine ? small('delete', 'Delete saved deck', 'trash-2') : ''}${getRow(id) ? small('reloadList', 'Request latest list from MTGJSON', 'refresh-cw') : ''}</div>
     ${warnings ? '<p class="warn">' + warnings + '</p>' : ''}
-    ${stats}
-    <p class="hint">${moxCount ? moxCount + ' names with Moxfield data · ' : ''}${indexed}/${names.length} names with card details. Select a name to inspect it here. ${mode === 'commander' ? 'Use the crown to assign a leader. ' : ''}${external('https://magic.wizards.com/en/banned-restricted-list', 'Check restrictions')}</p>
+    <div class="deckCheck" id="previewCheck" aria-live="polite"></div>
+    <p class="hint">${moxCount ? moxCount + ' names with Moxfield data · ' : ''}Select a name to inspect it here. ${mode === 'commander' ? 'Use the crown to assign a leader. ' : ''}${external('https://magic.wizards.com/en/banned-restricted-list', 'Check restrictions')}</p>
     <div class="entries">${zones
       .filter((z) => d[z].length)
       .map(
@@ -246,6 +234,7 @@ function preview(d, id = '') {
       .join('')}</div>`,
     true,
   )
+  mountCheck($('#previewCheck'), d, mode, { preview: true, expand })
 }
 function edit(deck = null) {
   if (!deck) sourceId = ''
@@ -326,7 +315,7 @@ function edit(deck = null) {
       if (url.value.trim()) out.url = moxUrl(url.value).url
       if (deck?.facts && deck.url === out.url) {
         out.facts ||= Object.create(null)
-        for (const name of new Set([...out.main, ...out.leaders, ...out.side])) {
+        for (const name of new Set(zones.flatMap((k) => out[k]))) {
           const prior = deck.facts[name]
           if (prior && prior[5] === (out.facts[name]?.[5] || '')) out.facts[name] = prior
         }
@@ -334,10 +323,10 @@ function edit(deck = null) {
       preview(out, sourceId)
     })
 }
-export function reviewDeck(m, deck, onChoose) {
+export function reviewDeck(m, deck, onChoose, expand = false) {
   mode = m
   choose = onChoose
-  preview(clean(deck))
+  preview(clean(deck), '', expand)
 }
 export function quickImport(m, onChoose) {
   mode = m
