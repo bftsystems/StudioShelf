@@ -2,7 +2,12 @@ Tidehall is an unofficial tabletop companion. Magic: The Gathering, Commander
 and related marks belong to Wizards of the Coast. This project is independent
 of Wizards, Moxfield, MTGJSON, Moxgate and MainTable. No official card art or card text is included.
 
-Automated matches open an independent service using its documented Challenge Links.
+The optional Tidehall Host kit launches the user's separate Forge Web
+installation. Forge runs the private match. The kit includes no Forge code,
+card assets or game engine. Tidehall is independent of Card-Forge.
+https://github.com/Card-Forge/forge
+
+Moxgate matches open an independent service using its published Challenge Links.
 https://www.moxgate.com/developer/challenge-link/  |  https://www.moxgate.com/privacy
 
 The offline product directory, card names, quantities, types, costs, colors,

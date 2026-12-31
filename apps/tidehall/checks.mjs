@@ -354,3 +354,32 @@ act(solo, 'one', { type: 'next' })
 assert.equal(solo.players[0].hand.length, 0)
 assert.match(solo.log.at(-1).what, /empty library/)
 console.log('PASS assisted turns, hidden draws, pending stack, and empty library')
+
+{
+  const { parseForgeLink, forgeList, forgeDestination, network } = await import('./forge-link.js')
+  const token = '0123456789abcdef'.repeat(2)
+  const host = 'http://100.68.30.42:36743'
+  const raw = host + '/?token=' + token
+  const guest = host + '/tidehall.html?token=' + token
+  const list = parseList('Commander\n1 Wind Mariner\nDeck\n2 Stone Lighthouse\nSideboard\n1 Bosun')
+  assert.equal(parseForgeLink(raw).hostname, '100.68.30.42')
+  assert.equal(network('localhost'), 'local')
+  assert.equal(network('100.68.30.42'), 'vpn')
+  assert.equal(network('192.168.1.3'), 'lan')
+  assert.equal(network('100.128.30.42'), 'other')
+  assert.match(forgeList(list), /\[Commander\]\n1 Wind Mariner\n\[Main\]\n2 Stone Lighthouse\n\[Sideboard\]\n1 Bosun/)
+  const seat = new URL(forgeDestination(raw, true, 'commander', list))
+  assert.equal(seat.origin, 'http://localhost:36743')
+  assert.equal(seat.search, '?token=' + token)
+  const fields = new URLSearchParams(seat.hash.slice(1))
+  assert.equal(fields.get('invite'), host)
+  assert.equal(fields.get('deck'), forgeList(list))
+  assert.equal(forgeDestination(guest, false, 'standard'), guest + '#mode=standard')
+  assert.equal(forgeDestination(guest+'#mode=standard', false, 'standard'), guest + '#mode=standard')
+  for (const bad of [host, raw+'&redirect=https://other.example', raw+'#invalid', raw+'0', 'file:///etc', 'javascript:alert(1)', 'https://user@site.test/?token='+token,host+'/other?token='+token]) {
+    assert.throws(() => parseForgeLink(bad))
+  }
+  assert.throws(() => forgeDestination(raw, false, 'beacon'))
+  assert.throws(() => forgeList({...list, main:['name\n[Sideboard]']}))
+  console.log('PASS Forge Web link validation, private guest join, deck transfer and format separation')
+}

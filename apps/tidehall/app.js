@@ -1,4 +1,5 @@
 import './reference.js'
+import { forgePage } from './forge.js'
 import {
   $,
   main,
@@ -69,7 +70,7 @@ const race = () => mode === 'beacon'
 const header = () =>
   ($('#nav').innerHTML = `
   <button class="brand" data-do="${room ? 'table' : pairing ? 'endPair' : 'home'}"><img src="compass.svg" width="35" alt=""> Tidehall</button>
-  <nav>${btn(room ? 'table' : pairing ? 'pairScreen' : 'home', room ? 'Table' : pairing ? 'Match' : 'Play', '', section === 'home' || section === 'room' || section === 'pair' ? 'current' : '')}
+  <nav>${btn(room ? 'table' : pairing ? 'pairScreen' : 'home', room ? 'Table' : pairing ? 'Match' : 'Play', '', section === 'home' || section === 'room' || section === 'pair' || section === 'forge' ? 'current' : '')}
     ${!room || (!snap?.match && room.mode && room.mode !== 'beacon') ? btn('decks', 'Decks', '', section === 'decks' ? 'current' : '') : ''}
     ${btn('rules', 'Rules', '', section === 'rules' ? 'current' : '')}</nav>
   <div class="profile">${room ? `${room.kind === 'online' ? btn('invite', esc(room.code), 'link-2', 'code') : ''}${small('leave', 'Leave table', 'log-out')}` : `<button data-do="profile" aria-label="Edit player name">${avatar(name)}<span>${esc(name)}</span>${icon('chevron-down', 14)}</button>`}</div>`)
@@ -109,8 +110,34 @@ function finishPair() {
   pairing = null
   switchMode(mode)
 }
+let forgeGuest = false
+function openForge(m = mode, guest = false) {
+  if (room || pairing) return
+  const previous = guest === forgeGuest ? $('#forgeUrl')?.value : ''
+  mode = m === 'standard' ? 'standard' : 'commander'
+  forgeGuest = guest
+  close()
+  position('forge')
+  history.replaceState(null, '', location.pathname + (guest ? '#forge-join' : '#forge'))
+  forgePage(mode, decks[mode], guest, openForge)
+  if (previous) {
+    $('#forgeUrl').value = previous
+    $('#forgeUrl').dispatchEvent(new Event('input'))
+  }
+}
+function forgeChoice(deck) {
+  decks[mode] = deck
+  save('chosen-' + mode, deck)
+  openForge(mode, forgeGuest)
+}
+function pickForForge() {
+  close()
+  position('decks')
+  shelf(mode, forgeChoice, () => openForge(mode, forgeGuest))
+}
 function home() {
   if (room) return table()
+  if (/^#forge(?:-join)?$/.test(location.hash)) history.replaceState(null, '', location.pathname + '#' + mode)
   position('home')
   const active = decks[mode]
   const resume = read('session')
@@ -120,7 +147,7 @@ function home() {
       <div class="kicker">${icon('waves')} ${formats[mode]} · ${race() ? 'The card room' : 'Online play'}</div>
       <h1>${race() ? 'Gather your table' : 'Across the table'}</h1>
       <p>${race() ? 'Play across the room or across the world.' : 'Deal a hand, drag cards into place and play together right here.'}</p>
-      <div class="buttons">${btn('host', 'Host online', 'globe', 'gold')}${btn('join', 'Join a table', 'link-2', 'glass')}${race() ? '' : btn('local', 'Play locally', 'users', 'glass')}</div>
+      <div class="buttons">${btn('host', 'Host online', 'globe', 'gold')}${btn('join', 'Join a table', 'link-2', 'glass')}${race() ? '' : btn('local', 'Play locally', 'users', 'glass') + btn('forge', 'Forge Web · Automated', 'swords', 'forgeBtn')}</div>
     </section>
     ${
       last && !race()
@@ -178,6 +205,7 @@ function setChoice(m, id) {
   }
 }
 function library(id = '') {
+  if (section === 'forge') return pickForForge()
   if (pairing) return pairing.pick()
   const m = (room?.mode || mode) === 'beacon' ? 'commander' : room?.mode || mode
   close()
@@ -426,6 +454,10 @@ function leave() {
   home()
 }
 Object.assign(handlers, {
+  forge: () => openForge(),
+  forgePick: pickForForge,
+  forgeImport: () => quickImport(mode, forgeChoice),
+  forgeReview: () => reviewDeck(mode, decks[mode], forgeChoice),
   livePair: () => {
     const href = decks[mode]?.url
     const id = href?.match(/^https:\/\/moxfield\.com\/decks\/([a-zA-Z0-9_-]+)$/)?.[1]
@@ -550,7 +582,7 @@ Object.assign(handlers, {
     )
   },
 })
-home()
+if (!/^#forge(?:-join)?$/.test(location.hash)) home()
 init
   .then(async () => {
     for (const m of ['commander', 'standard']) {
@@ -569,6 +601,7 @@ init
         room.setDeck(room.members[0].id, decks[m])
     }
     if (section === 'home') home()
+    if (section === 'forge' && !$('#forgeUrl')?.value && !modal.open) openForge(mode, forgeGuest)
     if (section === 'rules') rules()
   })
   .catch(() => toast('Local lists unavailable. You can still import a deck.'))
@@ -593,6 +626,7 @@ function openLink() {
     pairing = null
     home()
   }
+  if (key === 'forge' || key === 'forge-join') return openForge(mode, key === 'forge-join')
   const invite = new URLSearchParams(key).get('join')?.toUpperCase()
   if (invite && validCode(invite)) setup(true, true, invite)
   else if (key === 'decks') library()

@@ -1,0 +1,31 @@
+.hero .forgeBtn {background:#103938ed;border-color:#75cdb3a1;color:#c7f9e8}
+#forgeSetup {max-width:1050px;margin:auto}
+#forgeSetup h1 {font-size:clamp(38px,5vw,58px);margin:3px 0 0}
+#forgeSetup h2 {font-size:clamp(24px,2.7vw,32px);margin:24px 0 9px}
+#forgeSetup p,#forgeSetup li {color:#c4d4e7;font-size:14px;line-height:1.65}
+#forgeSetup .hint {font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#forgeSetup .forgelayout {display:grid;grid-template-columns:1.35fr 1fr;gap:20px;align-items:start}
+#forgeSetup .panel {padding:clamp(18px,2.1vw,31px);min-width:0}
+#forgeSetup aside,#forgeSetup .row>div:last-child {min-width:0}
+#forgeSetup .tabs {display:flex;flex-wrap:nowrap;gap:4px;padding:4px;border-radius:13px;background:#09121e}
+#forgeSetup .tabs button {flex:1;background:transparent;border-color:transparent;color:var(--muted);padding:10px 4px}
+#forgeSetup .tabs button[aria-pressed=true] {color:var(--chalk);border-color:#3b5671;background:#223754}
+#forgeSetup .tabs button:focus-visible {outline:2px solid var(--jade)}
+#forgeSetup .forgeDeck .row {margin:24px 0 18px}
+#forgeSetup .forgeDeck h3 {overflow-wrap:anywhere}
+#forgeSetup .buttons+.buttons {margin:12px 0 0}
+#forgeSetup .netHelp {margin-top:20px;background:linear-gradient(115deg,#133033,#101c2b)}
+#forgeSetup .netHelp h3 {margin:10px 0}
+#forgeSetup .netHelp p {margin:8px 0 14px}
+#forgeSetup .netHelp a {font-size:13px}
+#forgeSetup .kicker {display:flex;align-items:center;gap:8px;color:var(--jade)}
+#forgeSetup ol {padding:0;counter-reset:steps;margin:22px 0}
+#forgeSetup li {list-style:none;counter-increment:steps;position:relative;padding-left:36px;margin-bottom:13px}
+#forgeSetup li:before {content:counter(steps);color:var(--gold);border:1px solid #b983485c;background:#f5c47b0d;display:grid;place-items:center;position:absolute;left:0;top:0;width:23px;height:23px;border-radius:50%;font-size:12px}
+#forgeForm {margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+#forgeForm input {margin-top:7px}
+#forgeForm .carry {display:flex;align-items:center;gap:9px;margin-top:17px}
+#forgeForm .carry input {width:16px;height:16px;margin:0;accent-color:var(--jade)}
+#forgeForm .hint {margin:6px 0 0}
+#goForge {width:100%;margin-top:21px}
+@media(max-width:800px){#forgeSetup .forgelayout {grid-template-columns:1fr}#forgeSetup .tabs button{font-size:13px}#forgeSetup .tabs svg{display:none}#forgeSetup .stripe.title{flex-wrap:wrap}}

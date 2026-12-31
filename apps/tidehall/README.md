@@ -4,6 +4,23 @@
 
 Play a shared card match in Tidehall on two devices. No webcam, tab sharing or second game site is required. Choose **Host online → Open lobby → Copy link**. Send the link privately and keep the host tab open. Your friend can choose a saved deck or import one in the lobby. Once everyone is ready, select **Start game**.
 
+## Forge Web
+
+[Host or play solo](https://bftsystems.github.io/StudioShelf/apps/tidehall/#forge) · [Join a host](https://bftsystems.github.io/StudioShelf/apps/tidehall/#forge-join) · [Download Tidehall Host](https://bftsystems.github.io/StudioShelf/downloads/Tidehall-Forge-Host.zip)
+
+For an automated match, the host runs an installed copy of Forge Web. GitHub Pages serves the setup and deck tools. The browser changes to the host’s private address for gameplay. Forge supplies the client, rules, game state and AI. Tidehall provides the surrounding table controls. No webcam or tab sharing is required. The manual rooms remain independent.
+
+1. Install Java 17 or newer. Run **forge-launcher.jar** from the [Forge daily snapshot](https://github.com/Card-Forge/forge/releases/tag/daily-snapshots) and install **Forge Web**. Close any running Forge Web server.
+2. Extract the entire [host kit](../../downloads/Tidehall-Forge-Host.zip) separately. Drag the folder containing **forge-web.cmd** onto **Start-Tidehall.cmd**. On macOS or Linux, run `sh start-tidehall.sh "/path/to/Forge"` from the kit directory. See the [kit guide](host-kit/README.txt).
+3. In Forge’s server window set a host password. Select a network adapter the other player can reach and choose **Copy link**. Across households, use a shared private network and select its IPv4 address. A home Wi-Fi address usually works only on that network. See [Forge network play](https://github.com/Card-Forge/forge/wiki/Network-Play). The kit adds no tunnel or firewall changes.
+4. In **Forge Web → Host or play solo**, pick your deck, paste that link and choose **Open my table**. In the Forge lobby pick the format, host a match and configure seats. Add an AI player for practice. Forge controls available formats, cards and opponent types.
+5. Use **Invite → Copy invite** in the private Tidehall bar. Share it only with the intended player. Your guest can open it directly or paste it into **Join a host** to bring a Tidehall deck. Only the host installs Forge. Both players need access to the host network throughout the match.
+6. **My deck → Copy deck** transfers the selected list to your clipboard. Paste it in Forge’s deck importer, review the commander, sideboard and printings, then confirm. You can also save a .dck file from setup. Token lists and auxiliary decks stay in Tidehall. No deck is submitted automatically.
+
+**Privacy.** Forge uses a link containing a join token and a server cookie. Anyone with the link and network access can connect. Use the console to reset the token after sharing, or stop the server. The host controls its Forge profile and may see imported decks. The setup page processes the pasted address in the browser. The private page clears the token and optional deck fragment from the address bar. A copied invite omits the deck. Clipboard services, browser history or logs may retain links. Use a trusted private connection because Forge uses HTTP by default.
+
+**Compatibility.** This preview targets the Forge Web 2.0.17 snapshot layout. It adds a resource directory to the Java classpath for this run. The installed jar is unchanged. Starting Forge from its normal shortcut omits the Tidehall page. If you see a missing page, close the server and start it from the kit. Refreshing can discard the in-memory list and invite. Reopen setup with a new link to bring them back. Forge’s network play is a work in progress.
+
 ## Play directly in Tidehall
 
 | Mode | Seats | Gameplay |

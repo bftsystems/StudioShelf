@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Tidehall · Private table</title>
+<style>
+:root{color-scheme:dark;background:#0a111f;color:#f9f5e9;font:14px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column}
+header,nav,.row,h1{display:flex;align-items:center;gap:10px}header,.row{justify-content:space-between}header{padding:9px 15px;border-bottom:1px solid #293d58;background:#101d30}h1{font:24px Georgia,serif;margin:0}
+svg{color:#f7cb87}#tag{color:#92dcc5;font:12px system-ui,sans-serif;letter-spacing:.03em;margin-left:8px}
+button,a{font:600 13px system-ui;cursor:pointer;color:#f6cc88;text-decoration:none}button{color:#fff;background:#17263c;border:1px solid #344860;padding:9px 13px;border-radius:9px}button:hover{background:#293c56}button:disabled{opacity:.45;cursor:default}.gold{color:#362209;background:#f6cc88;border-color:#f6cc88}.gold:hover{background:#ffdd9f}
+iframe{border:none;width:100%;flex:1;min-height:0}dialog{color:inherit;border-radius:18px;border:1px solid #374e68;background:#101d30;padding:23px;width:min(480px,94vw)}dialog::backdrop{background:#050a15ab}
+p{color:#becde1}h2{font:26px Georgia,serif;margin:0}textarea{width:100%;padding:12px;margin-bottom:14px;color:#e6efff;background:#0a111f;border:1px solid #40526d;border-radius:9px;resize:vertical}#notice{padding:14px;margin:auto;max-width:510px}#notice:empty{display:none}
+#address{font:600 14px monospace;color:#92dcc5;overflow-wrap:anywhere}.row{flex-wrap:wrap}#slim{position:fixed;bottom:5px;left:5px;padding:5px 8px;opacity:.6}#slim:hover{opacity:1}
+[hidden]{display:none!important}@media(max-width:660px){#tag,h1 span{display:none}header,nav{gap:5px}header{padding:6px}button{font-size:12px;padding:8px}nav{flex-wrap:wrap;justify-content:end}h1 svg{width:21px}}
+</style>
+</head>
+<body>
+<header id="bar">
+<h1><svg viewBox="0 0 32 32" width="29" height="29" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="16" cy="16" r="13"/><path d="M23 7l-4 12-10 6 4-12Z M13 13l6 6"/></svg><span>Tidehall</span><small id="tag">Forge Web</small></h1>
+<nav aria-label="Table tools">
+<button id="invite" hidden>Invite</button><button id="deck">Deck</button>
+<button id="help">Help</button><button id="hide" title="Hide the navigation">Focus</button>
+</nav>
+</header>
+<button id="slim" hidden>Show controls</button>
+<div id="notice" role="status"></div>
+<iframe id="game" title="Forge Web session" allow="fullscreen" hidden></iframe>
+<dialog id="panel" aria-labelledby="heading">
+<div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close">✕</button></div>
+<p id="description"></p><p id="address"></p>
+<textarea aria-label="Text to copy" rows="7" id="value" readonly hidden></textarea>
+<div class="row"><button id="copy" class="gold" hidden>Copy</button><a id="more" href="https://bftsystems.github.io/StudioShelf/apps/tidehall/#forge" target="_blank" rel="noopener noreferrer">Decks &amp; setup ↗</a></div>
+<p id="result" role="status"></p>
+</dialog>
+<script>
+'use strict'
+;(()=>{
+ const $=id=>document.getElementById(id)
+ if (location.pathname!=='/tidehall.html'||window!==window.top||!/^https?:$/.test(location.protocol)){
+   $('bar').hidden=true
+   $('notice').textContent='Open this page with Tidehall Host from your Forge Web installation.'
+   return
+ }
+ // Forge has already authenticated this page and set its own HttpOnly cookie.
+ // Clean the address before starting any subrequests. Keep the list in this tab only.
+ const params=new URLSearchParams(location.hash.slice(1))
+ const token=new URLSearchParams(location.search).get('token')
+ history.replaceState(null,'',location.pathname)
+ const list=(params.get('deck')||'').slice(0,28000)
+ const mode=params.get('mode')==='standard'?'Standard':params.get('mode')==='commander'?'Commander':''
+ if(mode)$('tag').textContent='Forge Web · '+mode
+ const address=params.get('invite')||''
+ let invite=''
+ if(location.hostname==='localhost' && /^[0-9a-f]{32}$/.test(token||'') && /^https?:\/\/[a-z0-9.\[\]:-]+$/.test(address)){
+   try{if(new URL(address).origin===address)invite=address+'/tidehall.html?token='+token+(mode?'#mode='+mode.toLowerCase():'')}catch{}
+ }
+ $('invite').hidden=!invite
+ $('deck').textContent=list?'My deck':'Decks'
+ const panel=$('panel'),box=$('value')
+ let value=''
+ function open(title,desc,text='',destination=''){
+   $('heading').textContent=title
+   $('description').textContent=desc
+   $('result').textContent=''
+   $('address').textContent=destination
+   value=text;box.value='';box.hidden=true
+   $('copy').hidden=!text
+   $('copy').textContent=destination?'Copy invite':'Copy deck'
+   if (!panel.open) panel.showModal()
+ }
+ $('close').onclick=()=>panel.close()
+ panel.onclose=()=>{value='';box.value='';box.hidden=true}
+ $('copy').onclick=async()=>{
+   const text=value
+   try{
+     await navigator.clipboard.writeText(text)
+     $('result').textContent='Copied.'
+   }catch{
+     if(!panel.open||value!==text)return
+     box.hidden=false;box.value=text;box.focus();box.select()
+     let ok=false
+     try{ok=document.execCommand('copy')}catch{}
+     if(ok){box.hidden=true;box.value=''}
+     $('result').textContent=ok?'Copied.':'Select and copy this text manually.'
+   }
+ }
+ $('invite').onclick=()=>open('Invite a friend','Send this link privately to someone who can reach the address below. It contains the Forge join token. It does not include your deck. A reset in the server console invalidates this link.',invite,address)
+ $('deck').onclick=()=>open('Bring a deck',list?'Copy the list. Open the deck importer in Forge, select your format, paste the list and review it before confirming. The list stays here until you reload.':'Open Decks & setup in another tab. Select a list, choose Copy list, then paste into the deck importer in Forge.',list)
+ $('help').onclick=()=>open('At the table','Use the Forge lobby to host a game, take a seat or add an AI player. Select your format inside Forge. Leave the server window open. To restore the invite after reloading, start from Decks & setup with a fresh network link. If you lose the connection, check whether the host is still reachable.')
+ function focusMode(on){$('bar').hidden=on;$('slim').hidden=!on}
+ $('hide').onclick=()=>focusMode(true)
+ $('slim').onclick=()=>focusMode(false)
+ const frame=$('game')
+ frame.hidden=false
+ frame.src='/'
+})()
+</script>
+</body></html>

@@ -8,7 +8,7 @@ Studio Shelf is a collection of 42 browser tools for making things. Draw a part 
 
 | I want to… | Start here | Next step |
 | --- | --- | --- |
-| Play cards with friends | [Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/) | Host a shared table, import a deck, arrange cards and track a match in Tidehall. [Guide](apps/tidehall/README.md) |
+| Play cards with friends | [Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/) | Host a shared table or [connect your own Forge Web server](https://bftsystems.github.io/StudioShelf/apps/tidehall/#forge) for automated play. [Guide](apps/tidehall/README.md) |
 | Design a figurine | [Figure Studio](https://bftsystems.github.io/StudioShelf/apps/formcast/figures.html) | Import a render or generate one locally. Review the views and choose **Build in Formcast**. |
 | Turn photos into a print | [Formcast](https://bftsystems.github.io/StudioShelf/apps/formcast/) | Check cutouts, set a physical dimension and export STL, 3MF or OBJ. |
 | Make a fitted part | [Forge Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#forge) | Enter measurements and print a small fit test before making the full part. |
