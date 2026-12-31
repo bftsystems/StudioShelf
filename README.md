@@ -1,62 +1,107 @@
 # Studio Shelf
 
-[Open Studio Shelf](https://bftsystems.github.io/StudioShelf/) · [Windows AI download](https://bftsystems.github.io/StudioShelf/downloads/) · [All 42 tools](STUDIO-SHELF.md#tool-reference) · [Release notes](docs/RELEASE-NOTES.md)
+[Open Studio Shelf](https://bftsystems.github.io/StudioShelf/) · [Saved projects](https://bftsystems.github.io/StudioShelf/workshop/#projects) · [Windows AI download](https://bftsystems.github.io/StudioShelf/downloads/) · [Release notes](docs/RELEASE-NOTES.md)
 
-Studio Shelf is a collection of 42 browser tools for making things. Draw a part from measurements, plan a room, turn an image into a 3D print or work with a recording. The website runs on GitHub Pages. No account or API key is required.
+Studio Shelf brings **42 tools** together in your browser. Design a printable part from measurements, plan a room, turn photos into a model, transcribe a recording or play cards with friends. Open the catalog and search by task or tool name. Star the tools you use often to find them under **Favorites**.
 
-## Pick a project
+You can start without an account, API key or installation. [Generative 3D on Windows](#formcast-ai-for-windows) and [automated matches with Forge Web](#play-cards-with-friends) have separate setup steps.
 
-| I want to… | Start here | Next step |
+## Find a tool
+
+| Category | Project | Open a tool |
 | --- | --- | --- |
-| Play cards with friends | [Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/) | Host a shared table or [connect your own Forge Web server](https://bftsystems.github.io/StudioShelf/apps/tidehall/#forge) for automated play. [Guide](apps/tidehall/README.md) |
-| Design a figurine | [Figure Studio](https://bftsystems.github.io/StudioShelf/apps/formcast/figures.html) | Import a render or generate one locally. Review the views and choose **Build in Formcast**. |
-| Turn photos into a print | [Formcast](https://bftsystems.github.io/StudioShelf/apps/formcast/) | Check cutouts, set a physical dimension and export STL, 3MF or OBJ. |
-| Make a fitted part | [Forge Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#forge) | Enter measurements and print a small fit test before making the full part. |
-| Check a mesh | [Print Prep](https://bftsystems.github.io/StudioShelf/workshop/index.html#prep) | Inspect size, orientation, thin walls and bed fit. Split oversized parts. |
-| Plan a room | [Roomwright](https://bftsystems.github.io/StudioShelf/workshop/index.html#room) | Set the room dimensions, place furniture and compare layouts in 3D. |
-| Build shelving | [CabinetCraft](https://bftsystems.github.io/StudioShelf/workshop/index.html#cabinet) | Review the elevation, panel dimensions and cut plan. |
-| Print with light | [Cylindrical Lithophane](https://bftsystems.github.io/StudioShelf/apps/cylindrical-lithophane/) or [Story Lantern](https://bftsystems.github.io/StudioShelf/apps/story-lantern/) | Preview the design, check dimensions and export. |
-| Transcribe a recording | [Partwright](https://bftsystems.github.io/StudioShelf/apps/partwright/) | Import your audio and review the detected notes before exporting. |
+| 3D printing | Make and inspect a model | [Figure Studio](https://bftsystems.github.io/StudioShelf/apps/formcast/figures.html) · [Formcast](https://bftsystems.github.io/StudioShelf/apps/formcast/index.html) · [Terrain Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#terrain) · [Print Prep](https://bftsystems.github.io/StudioShelf/workshop/index.html#prep) |
+| 3D printing | Design or copy a part | [Forge Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#forge) · [TraceForge](https://bftsystems.github.io/StudioShelf/workshop/index.html#trace) · [PartClone](https://bftsystems.github.io/StudioShelf/workshop/index.html#clone) · [MountMate](https://bftsystems.github.io/StudioShelf/workshop/index.html#mount) · [Gearbox Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#gearbox) |
+| 3D printing | Build organizers and molds | [Studio Shelf Assistant](https://bftsystems.github.io/StudioShelf/workshop/index.html#assistant) · [ToolNest](https://bftsystems.github.io/StudioShelf/workshop/index.html#nest) · [MoldMaker](https://bftsystems.github.io/StudioShelf/workshop/index.html#mold) |
+| 3D printing | Plan and troubleshoot prints | [PrintCost](https://bftsystems.github.io/StudioShelf/workshop/index.html#cost) · [PrintDoctor](https://bftsystems.github.io/StudioShelf/workshop/index.html#doctor) · [Filament Manager](https://bftsystems.github.io/StudioShelf/workshop/index.html#filament) |
+| Home & DIY | Lay out a room and check clearances | [FloorScan](https://bftsystems.github.io/StudioShelf/workshop/index.html#floor) · [Roomwright](https://bftsystems.github.io/StudioShelf/workshop/index.html#room) · [FitCheck](https://bftsystems.github.io/StudioShelf/workshop/index.html#fit) · [BoxFit](https://bftsystems.github.io/StudioShelf/workshop/index.html#boxfit) |
+| Home & DIY | Measure, draw and cut | [MeasureMate](https://bftsystems.github.io/StudioShelf/workshop/index.html#measure) · [Blueprint Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#blueprint) · [JigSmith](https://bftsystems.github.io/StudioShelf/workshop/index.html#jig) · [CutSmart](https://bftsystems.github.io/StudioShelf/workshop/index.html#cut) |
+| Home & DIY | Build and organize shelves | [CabinetCraft](https://bftsystems.github.io/StudioShelf/workshop/index.html#cabinet) · [ShelfStyler](https://bftsystems.github.io/StudioShelf/workshop/index.html#style) · [ShelfSense](https://bftsystems.github.io/StudioShelf/workshop/index.html#shelf) |
+| Electronics | Plan lighting, circuits and hardware | [LightLab](https://bftsystems.github.io/StudioShelf/workshop/index.html#light) · [CircuitBench](https://bftsystems.github.io/StudioShelf/workshop/index.html#circuit) · [CableCraft](https://bftsystems.github.io/StudioShelf/workshop/index.html#cable) · [PanelForge](https://bftsystems.github.io/StudioShelf/workshop/index.html#panel) |
+| Art & light | Create layered and backlit designs | [ShadowBox Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#shadow) · [Cylindrical Lithophane Studio](https://bftsystems.github.io/StudioShelf/apps/cylindrical-lithophane/index.html) · [Story Lantern Studio](https://bftsystems.github.io/StudioShelf/apps/story-lantern/index.html) |
+| Art & light | Turn images and patterns into parts | [LineForge](https://bftsystems.github.io/StudioShelf/workshop/index.html#line) · [Relief Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#relief) · [PatternSmith](https://bftsystems.github.io/StudioShelf/workshop/index.html#pattern) · [PuzzleForge](https://bftsystems.github.io/StudioShelf/workshop/index.html#puzzle) |
+| Music | Transcribe, practice and plan acoustics | [Partwright](https://bftsystems.github.io/StudioShelf/apps/partwright/index.html) · [Vocal Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#vocal) · [Rhythm Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#rhythm) · [Acoustic Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#acoustic) |
+| Games | Set up a card table | [Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/index.html) |
 
-## Make a figure
+See the [tool reference](STUDIO-SHELF.md#tool-reference) for supported inputs, measurement tips and limitations.
 
-**Try the browser workflow first.** Open Figure Studio, load the example, check the view labels and choose **Build in Formcast**. Correct the cutouts, set the height and inspect the mesh from all sides. Export a copy before you change projects.
+## Try a project
 
-**Generate from text on Windows.** Install the [Windows companion](https://bftsystems.github.io/StudioShelf/downloads/) on an NVIDIA PC using the [step-by-step guide](docs/WINDOWS-AI.md). It uses SDXL to create reference art and Hunyuan3D-2mv to generate shape. These models are separate downloads. The public site can prepare the brief and pass it to the running companion on the same computer.
+- **Make a fitted part.** Start in Forge Studio with measured dimensions. For a broken flat part, photograph it beside a known length and trace it in PartClone. Check scale and bed fit in Print Prep. Print a small fit test before committing to the full part.
+- **Plan a room.** Calibrate a floor plan in FloorScan, then arrange furniture in Roomwright. Use FitCheck to compare door and stair clearances. For built-ins, use CabinetCraft for panel dimensions and CutSmart to compare stock layouts.
+- **Make a lampshade.** Choose Cylindrical Lithophane Studio for a backlit photograph or Story Lantern Studio for a projected image. Preview the result and check shade dimensions before exporting.
+- **Transcribe a recording.** Import a local recording into Partwright, select **Transcribe audio**, then review the notes, tempo and meter. Export MusicXML, MIDI or a text chart, or print to PDF. See the [Partwright guide](apps/partwright/README.md) for file limits and editing controls.
 
-| Capability | Browser | Windows companion |
+### Turn photos or reference art into a print
+
+1. In Figure Studio, choose **Example** or **Import render**. Check the view labels, skip inconsistent panels and choose **Build in Formcast**. If you already have photos, open Formcast directly.
+2. Start with front and side views of the same pose. Formcast also accepts a single image, six standard views or an evenly spaced orbit. Inspect the outlines in **Cutouts**.
+3. For optional surface detail, select **Studio → Estimate AI depth → Estimate depth**. Leave the file picker empty to download the 27 MB model automatically on first use. If that request fails, use the download link in the dialog and select the ONNX file manually.
+4. Set a known dimension, inspect the model from every side and save the editable project. Export STL, 3MF or OBJ. In your slicer, import STL and OBJ in millimeters. 3MF includes units. Review the layers before printing.
+
+The browser estimates shape from the visible outlines. A single photo leaves the back and hidden recesses uncertain. See the [Formcast guide](apps/formcast/README.md) for camera placement, mask editing and mesh checks.
+
+### Formcast AI for Windows
+
+The optional [Windows companion](https://bftsystems.github.io/StudioShelf/downloads/) runs on an NVIDIA PC with ComfyUI Portable. Follow the [Windows setup guide](docs/WINDOWS-AI.md) for folder placement, model licenses and first launch. The model files download separately.
+
+| Task | Local model | How to start |
 | --- | --- | --- |
-| Describe a figure, import art, split a view sheet | Yes | Yes |
-| Turn a description into new images | Transfer the brief to a PC | SDXL |
-| Reconstruct from photos | Single outline, six standard sides or an orbit, with optional estimated depth | Browser tools plus generative 3D from front and optional right, back and left |
-| Save a project or export a mesh | Yes | Yes, including the selected AI field in the project |
+| Generate reference art from a description | SDXL · 6.94 GB | Run `Install-Figure-Model.cmd` once. Skip this step if you already have images. |
+| Generate a 3D shape from a front view and optional right, back and left views | Hunyuan3D-2mv · 4.93 GB | Run `Start-Formcast.cmd` and keep its terminal open during the session. |
 
-One photograph cannot reveal a hidden back surface. Models can invent details, change a pose or miss small features. Use measurements for critical fits and inspect the sliced layers before printing. See the [Formcast capture and export guide](apps/formcast/README.md).
+On the same PC, **Open in Windows AI** sends a Figure Studio brief to the running companion. From a phone, save the brief as JSON and open it on the PC.
 
-## Projects and privacy
+For a physical object photographed from many overlapping angles, the companion also includes a [photogrammetry launcher](docs/WINDOWS-AI.md#optional-photogrammetry). It requires a separate CUDA-enabled COLMAP installation.
 
-- Named Workshop drafts and favorites are local to the browser. Download a **.shelf** or **.formcast** project before switching devices, clearing storage or updating your local installation. The public site and the PC companion have separate storage.
-- Formcast processes your photos on the device. The companion sends inputs to a local ComfyUI process. Keep it on loopback. Project files can contain working images, masks and mesh data. Keep projects, runtime files and weights out of the public repository.
-- The Workshop can be installed from supported browsers. Let the first online load finish before working offline. External map tiles, optional model downloads, the Windows ZIP and some standalone tools may need a connection.
+If an older installer reports `No module named 'start'`, follow the [one-file repair instructions](downloads/README.md#update-an-existing-v3-installation).
 
-## Run and publish
+### Play cards with friends
 
-From the repository root, start a local server and open [the catalog](http://127.0.0.1:8123/). On Windows, replace `python` with `py` if needed.
+For a browser-only Commander or Standard table, open Tidehall and choose **Host online → Open lobby → Copy link**. Share the invite privately and keep the host tab open. Your friend joins in a browser. Neither player needs a camera or a local server.
+
+- **Choose a deck.** Browse preconstructed lists or load a public Moxfield URL. If the site cannot retrieve a deck, paste its text export.
+- **Check the list.** Tidehall checks decks on selection, on import and before dealing. **View report** shows missing names, unfamiliar or changed keyword labels and individual format warnings. **Refresh from Scryfall** checks current card data. You can opt into automatic lookups for missing names.
+- **Review a warning.** Choose another deck, save the report or copy an update request for review. You can also continue with the selected turn mode. The [deck check](apps/tidehall/README.md#check-a-deck-in-the-browser) cannot certify deck legality or every card interaction.
+- **Play together.** Players resolve card effects and combat. Assisted turns handle untapping and drawing. Manual turns leave those actions to the players.
+
+[Beacon Run](https://bftsystems.github.io/StudioShelf/apps/tidehall/#beacon) is an original game with built-in bots. For automated Commander or Standard play, [Forge Web](apps/tidehall/README.md#forge-web) requires a separately installed host that both players can reach. See the [Tidehall guide](apps/tidehall/README.md) for hosting, reconnecting, tabletop controls and optional external services.
+
+## Save, reopen and work offline
+
+| Work | Keep a copy | Reopen it |
+| --- | --- | --- |
+| Workshop designs | **Save → Save copy** stores a named project in this browser. **Download file** creates a portable `.shelf` file. | **Projects** opens saved copies and imports `.shelf` files. |
+| Formcast models | **Studio → Save .formcast** preserves the editable project, including working images. | **Studio → Open project** works in the browser and Windows companion. |
+| Tidehall decks | Choose **Save** in a deck preview or download the list as text. | Open **Decks → My decks** or import the exported list. |
+
+Browser storage is specific to the browser profile and site address. The public site, a local preview and the Windows companion each have separate storage. Download backups before changing devices or clearing site data.
+
+- **Offline use.** Let the first online visit finish caching the site. Supported browsers can install it from their browser menu. Live deck and rules lookups, online rooms, new terrain tiles and model downloads need a connection.
+- **Data sharing.** Browser-based Formcast processes photos locally and Partwright analyzes recordings on the device. Online Tidehall hosts receive the players’ decks and manage private hands. Play with trusted hosts. Scryfall refreshes send card names, including custom names, to Scryfall.
+
+## Run and maintain the site
+
+Studio Shelf is a static GitHub Pages site. Serve the repository root over HTTP so workers, fonts and WebAssembly can load. The checked-in site needs no build step.
 
 ```sh
 python -m http.server 8123 --bind 127.0.0.1
 ```
 
-The checked-in website runs directly from the root of `main`. Keep links relative so the project works under `/StudioShelf/`. The root index loads the catalog in `workshop/`. The standalone tools live under `apps/`. The public Windows download uses the files in `downloads/`. Keep that directory together.
+Open [the local catalog](http://127.0.0.1:8123/). On Windows, substitute `py` for `python` if needed.
 
-For this repository, push reviewed changes to `main`, then check [Pages build and deployment](https://github.com/bftsystems/StudioShelf/actions). Verify the [live catalog](https://bftsystems.github.io/StudioShelf/) in a fresh browser and test a project round trip. When changing offline assets, update the service worker cache name and URL list. See [development and testing](workshop/source/README.md) for the optional worker build.
+| Area | Where to make changes |
+| --- | --- |
+| Catalog and navigation | [index.html](index.html), [workshop/catalog.js](workshop/catalog.js) and [workshop/home.js](workshop/home.js). Keep tool IDs stable for bookmarks and saved projects. |
+| Workshop editors and geometry | [workshop/workbench.js](workshop/workbench.js) and [worker source and rebuild instructions](workshop/source/README.md). |
+| Standalone apps | [apps/](apps/). Run `node apps/tidehall/checks.mjs` with Node.js 22 or newer to check Tidehall’s bundled lists, imports and room logic. |
+| Downloads | Keep the [Windows package files](downloads/README.md) together. The download page assembles and verifies the ZIP in the browser. The [Tidehall host kit](apps/tidehall/host-kit/README.txt) has its own launcher. |
+| Offline assets | Update the cache version and URL list in [sw.js](sw.js) when changing cached files. Keep paths relative to the project root under `/StudioShelf/`. |
 
-## Documentation and credits
+Before publishing, check desktop and phone layouts, save and reopen a project, and test an offline reload. Keep personal projects, model weights and local runtime files out of the repository. The site publishes from the root of `main`. Check [Pages deployment](https://github.com/bftsystems/StudioShelf/actions) and verify the [live catalog](https://bftsystems.github.io/StudioShelf/) after a release.
 
-- [Workshop guide, units and limitations](STUDIO-SHELF.md)
-- [Windows setup, model licenses and troubleshooting](docs/WINDOWS-AI.md)
-- [Windows package verification and maintenance](downloads/README.md)
-- [Partwright guide](apps/partwright/README.md)
-- [Workshop dependencies](workshop/THIRD-PARTY.txt) and [terrain credits](workshop/TERRAIN-CREDITS.md)
+## Guides and credits
 
-Formcast includes its library and model notices in **About → Credits and licenses**.
+[Workshop guide](STUDIO-SHELF.md) · [Workshop dependencies](workshop/THIRD-PARTY.txt) · [Terrain credits](workshop/TERRAIN-CREDITS.md) · [Tidehall notices](apps/tidehall/NOTICE.txt)
+
+Formcast lists library and model notices under **About → Credits and licenses**.
