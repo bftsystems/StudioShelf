@@ -11,7 +11,7 @@ const catalog = [
       'tidehall',
       'Tidehall',
       6,
-      'Host a Commander or Standard table. Choose a precon or import a deck, then play together right here.',
+      'Play Magic with real cards and the full rules. Sit down against the computer or send a friend a link.',
       'layers',
       'tidehall',
     ],

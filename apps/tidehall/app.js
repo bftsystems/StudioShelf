@@ -71,8 +71,8 @@ const seat = () => ({ id: 'host', name, deck: decks[mode] })
 const race = () => mode === 'beacon'
 const header = () =>
   ($('#nav').innerHTML = `
-  <button class="brand" data-do="${room ? 'table' : pairing ? 'endPair' : 'home'}"><img src="compass.svg" width="35" alt=""> Tidehall</button>
-  <nav>${btn(room ? 'table' : pairing ? 'pairScreen' : 'home', room ? 'Table' : pairing ? 'Match' : 'Play', '', section === 'home' || section === 'room' || section === 'pair' || section === 'forge' ? 'current' : '')}
+  <button class="brand" data-do="${room ? 'table' : pairing ? 'endPair' : 'home'}"><img src="compass.svg" width="35" alt=""> Open table</button>
+  <nav>${room || pairing ? '' : '<a href="./">Play with rules</a>'}${btn(room ? 'table' : pairing ? 'pairScreen' : 'home', room ? 'Table' : pairing ? 'Match' : 'Play', '', section === 'home' || section === 'room' || section === 'pair' || section === 'forge' ? 'current' : '')}
     ${!room || (!snap?.match && room.mode && room.mode !== 'beacon') ? btn('decks', 'Decks', '', section === 'decks' ? 'current' : '') : ''}
     ${btn('rules', 'Rules', '', section === 'rules' ? 'current' : '')}</nav>
   <div class="profile">${room ? `${room.kind === 'online' ? btn('invite', esc(room.code), 'link-2', 'code') : ''}${small('leave', 'Leave table', 'log-out')}` : `<button data-do="profile" aria-label="Edit player name">${avatar(name)}<span>${esc(name)}</span>${icon('chevron-down', 14)}</button>`}</div>`)
@@ -362,7 +362,7 @@ function table() {
         const status = p.away
           ? 'Disconnected'
           : p.bot
-            ? 'Bot · ' + p.level
+            ? 'Bot · ' + esc(p.level)
             : r
               ? 'Ready'
               : p.title

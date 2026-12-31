@@ -33,7 +33,8 @@ function send(c, m) {
 function validSnapshot(m) {
   const ident = (v) => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,40}$/.test(v)
   const number = (v) => Number.isSafeInteger(v)
-  const seat = (p) => p && ident(p.id) && typeof p.name === 'string' && p.name.length <= 22
+  const seat = (p) =>
+    p && ident(p.id) && typeof p.name === 'string' && p.name.length <= 22 && (p.level == null || /^(?:easy|normal|hard)$/.test(p.level))
   if (
     !Object.hasOwn(formats, m.mode) ||
     !ident(m.self) ||

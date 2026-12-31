@@ -1,9 +1,52 @@
-Tidehall is an unofficial tabletop companion. Magic: The Gathering, Commander
-and related marks belong to Wizards of the Coast. This project is independent
-of Wizards, Moxfield, MTGJSON, Moxgate and MainTable. No official card art or card text is included.
+Tidehall is unofficial Fan Content permitted under the Fan Content Policy. Not
+approved/endorsed by Wizards. Portions of the materials used are property of
+Wizards of the Coast. (c)Wizards of the Coast LLC.
+https://company.wizards.com/en/legal/fancontentpolicy
+Tidehall is free to use and is independent of Wizards, Scryfall, Moxfield,
+MTGJSON, Moxgate and MainTable.
 
+CARD PICTURES AND WORDING
+Loaded from Scryfall while you play and kept in your own browser. No card
+picture is part of this site. Scryfall is not produced by or endorsed by
+Wizards of the Coast, and does not endorse Tidehall.
+https://scryfall.com  |  https://scryfall.com/docs/api
+
+THE RULES ENGINE (folder engine/)
+Forge, the rules engine and its card scripts
+  Copyright (c) 2011 Forge Team. GNU General Public License 3 or later.
+  https://github.com/Card-Forge/forge
+Manabrew, which compiles Forge for the browser and talks to it
+  GNU Affero General Public License 3 or later.
+  https://github.com/witchesofthehill/manabrew
+
+  forge.bin    forge.wasm from the npm package @manabrew/forge-wasm 0.2.0,
+               compressed with gzip and otherwise unchanged
+  forge.js     the launcher from the same package, unchanged. Its runtime parts
+               are Copyright (c) 2025 Oracle, GNU General Public License 2 with
+               the Classpath exception.
+  cards.bin    Forge card scripts, repacked by tools/pack-engine.mjs. Scripts for
+  common.bin   cards newer than the engine come from a later Forge commit, and
+               that tool rewrites some of them for this engine.
+
+  Complete source for the engine:
+  https://github.com/witchesofthehill/manabrew/tree/fdfd147e2ef604d6dcc4ef45e8c7dfa136ecd8bc
+  https://github.com/witchesofthehill/forge/tree/914f0162849b4ed701b0d7343fe719628c652c5c
+  Source for the newer card scripts:
+  https://github.com/Card-Forge/forge/tree/a1d3b25ee01381faec8902c6eb011a7ecc1ba7b4
+  Licence texts: engine/LICENSE-AGPL-3.0.txt and engine/LICENSE-GPL-3.0.txt
+
+Because Tidehall is shared together with that engine, the rest of this folder is
+offered under the GNU Affero General Public License 3 or later too. See LICENSE.
+The parts below keep their own licences.
+
+FONTS (folder type/)
+Grenze, Copyright 2019 The Grenze Project Authors
+Alegreya Sans, Copyright 2013 The Alegreya Sans Project Authors
+SIL Open Font License 1.1. See type/Grenze-OFL.txt and type/AlegreyaSans-OFL.txt.
+
+THE OPEN TABLE
 The optional Tidehall Host kit launches the user's separate Forge Web
-installation. Forge runs the private match. The kit includes no Forge code,
+installation. Forge runs the private match. The kit itself includes no Forge code,
 card assets or game engine. Tidehall is independent of Card-Forge.
 https://github.com/Card-Forge/forge
 
@@ -16,7 +59,7 @@ original illustrations. Public deck imports may provide metadata from Moxfield.
 Scryfall supplies offline factual card attributes and format flags through its
 December 30, 2026 Oracle Cards bulk feed, along with online references and
 optional live card checks and missing attributes on inspection. Live checks
-send card names to the Scryfall collection endpoint. No official images are bundled.
+send card names to the Scryfall collection endpoint.
 https://scryfall.com/docs/api/bulk-data
 https://scryfall.com/docs/api
 https://mtgjson.com/license/  |  https://mtgjson.com/api/v5/DeckList.json

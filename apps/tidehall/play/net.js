@@ -1,0 +1,629 @@
+// Playing with friends. One browser hosts the table and runs the engine; the
+// others only see what their seat may see. PeerJS introduces the browsers to
+// each other, then the game travels directly between them.
+import { clean } from '../decks.js'
+import { newSeed } from './host.js'
+
+const prefix = 'tidehall-2-'
+const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const random = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (v) => alphabet[v % 32]).join('')
+export const validCode = (c) => /^[A-HJ-NP-Z2-9]{6}$/.test(c)
+export const tidyCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+export const inviteLink = (code) => location.href.split(/[?#]/)[0] + '#table=' + code
+const trim = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, n)
+
+let library = null
+const loadPeer = () =>
+  (library ||= new Promise((resolve, reject) => {
+    if (window.Peer) return resolve(window.Peer)
+    const s = document.createElement('script')
+    s.src = new URL('../peerjs.min.js', import.meta.url).href
+    s.onload = () => resolve(window.Peer)
+    s.onerror = () => {
+      library = null
+      reject(Error('Could not load the online play files. Check your connection.'))
+    }
+    document.head.append(s)
+  }))
+
+/** One connection. Messages are compressed and always arrive in order. */
+class Wire {
+  /** onFaint(true) says the other side went quiet, onFaint(false) that it is back. */
+  constructor(conn, onMessage, onClose, onFaint) {
+    this.conn = conn
+    this.out = Promise.resolve()
+    this.in = Promise.resolve()
+    this.heard = performance.now()
+    conn.on('data', (d) => {
+      this.heard = performance.now()
+      this.in = this.in.then(async () => {
+        try {
+          const bytes = d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : null
+          if (!bytes || bytes.length > 3e6) return
+          const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()
+          const m = text.length < 2e7 && JSON.parse(text)
+          if (m && typeof m === 'object') onMessage(m)
+        } catch (e) {
+          console.debug('Dropped a message', e)
+        }
+      })
+    })
+    this.lost = () => this.#gone(onClose)
+    conn.on('close', this.lost)
+    conn.on('error', this.lost)
+    // A closed laptop lid never says goodbye. The browser notices after some
+    // seconds, but only in the state of the whole connection, not PeerJS's.
+    const line = conn.peerConnection
+    line?.addEventListener('connectionstatechange', () => {
+      const s = line.connectionState
+      if (s === 'failed' || s === 'closed') this.lost()
+      else if (!this.closed && s !== 'connecting' && s !== 'new') {
+        const faint = s === 'disconnected'
+        if (faint !== !!this.faint) onFaint?.((this.faint = faint))
+      }
+    })
+  }
+  #gone(tell) {
+    if (this.closed) return
+    this.closed = true
+    try {
+      this.conn.close()
+    } catch {
+      /* already closed */
+    }
+    tell()
+  }
+  send(m) {
+    this.out = this.out.then(async () => {
+      if (this.closed || !this.conn.open) return
+      const bytes = new Uint8Array(await new Response(new Blob([JSON.stringify(m)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())
+      if (!this.closed && this.conn.open) this.conn.send(bytes)
+    }).catch(() => {})
+    return this.out
+  }
+  /** Hangs up once everything already said has gone out. */
+  close() {
+    this.out = this.out.then(() => new Promise((r) => setTimeout(r, 150))).finally(() => {
+      this.closed = true
+      try {
+        this.conn.close()
+      } catch {
+        /* already closed */
+      }
+    })
+  }
+}
+
+const reasons = {
+  'peer-unavailable': 'No table with that code is open right now.',
+  network: 'Cannot reach the meeting service. Check your connection.',
+  'server-error': 'The meeting service is not answering. Try again in a minute.',
+  'socket-error': 'The connection to the meeting service dropped.',
+  'browser-incompatible': 'This browser cannot connect to other players.',
+}
+
+/** The host's side of an online table. */
+export class RoomHost {
+  /** on: { change, error, status, ask } */
+  constructor({ name, mode, deck, code, seats }, on) {
+    this.on = on
+    this.mode = mode
+    this.code = validCode(code) ? code : random(6)
+    this.seats = seats || [{ id: 'host', name, kind: 'host', deck }]
+    this.wires = new Map()
+    this.state = 'opening'
+    this.questions = new Map()
+    this.#connect()
+  }
+  get max() {
+    return this.mode === 'sixty' ? 2 : 4
+  }
+  async #connect(tries = 0) {
+    let Peer
+    try {
+      Peer = await loadPeer()
+    } catch (e) {
+      return this.#fail(e.message)
+    }
+    if (this.dead) return
+    const peer = (this.peer = new Peer(prefix + this.code, { secure: true, debug: 0 }))
+    const slow = setTimeout(() => this.peer === peer && this.state !== 'open' && this.#fail('The meeting service is taking too long. Check your connection and try again.'), 20000)
+    peer.on('open', () => {
+      clearTimeout(slow)
+      this.state = 'open'
+      this.reason = ''
+      if (this.session) this.#presence(true)
+      else this.on.status?.('')
+      this.on.change?.()
+    })
+    peer.on('connection', (c) => this.#greet(c))
+    peer.on('disconnected', () => {
+      if (this.dead || this.peer !== peer || peer.destroyed) return
+      // Friends already at the table stay connected; this only affects newcomers.
+      setTimeout(() => !this.dead && this.peer === peer && !peer.destroyed && peer.disconnected && peer.reconnect(), 1500)
+    })
+    peer.on('error', (e) => {
+      if (this.dead || this.peer !== peer) return
+      clearTimeout(slow)
+      if (e.type === 'unavailable-id' && tries < 25) {
+        // After a reload the service holds on to the old code for a moment.
+        peer.destroy()
+        this.on.status?.('Opening your table again…')
+        setTimeout(() => !this.dead && this.#connect(tries + 1), 2500)
+        return
+      }
+      if (this.state === 'open') return
+      this.#fail(reasons[e.type] || 'Could not open the table online.')
+    })
+  }
+  #fail(text) {
+    if (this.dead) return
+    this.state = 'failed'
+    this.reason = text
+    this.on.change?.()
+    this.on.error?.(text)
+  }
+  retry() {
+    this.peer?.destroy()
+    this.state = 'opening'
+    this.#connect()
+    this.on.change?.()
+  }
+  #greet(conn) {
+    let seat = null
+    let burst = 0,
+      since = Date.now()
+    const wire = new Wire(
+      conn,
+      (m) => {
+        if (this.dead) return
+        if (Date.now() - since > 1500) {
+          since = Date.now()
+          burst = 0
+        }
+        // Answers always count: a dropped one would leave the whole table waiting.
+        if (++burst > 60 && m.t !== 'a') return
+        if (!seat) {
+          if (m.t !== 'hello' || !/^[A-Z2-9]{24}$/.test(m.ticket || '')) return wire.close()
+          seat = this.seats.find((s) => s.ticket === m.ticket)
+          if (!seat) {
+            if (this.session || this.seats.length >= this.max) {
+              wire.send({ t: 'no', text: this.session ? 'That game has already started.' : 'That table is full.' })
+              return wire.close()
+            }
+            seat = { id: random(8), name: trim(m.name, 22) || 'Friend', kind: 'friend', ticket: m.ticket, deck: null }
+            this.seats.push(seat)
+          }
+          clearTimeout(quiet)
+          const old = this.wires.get(seat.id)
+          this.wires.set(seat.id, wire)
+          old?.close()
+          seat.here = true
+          seat.faint = false
+          if (this.session) this.#rejoin(seat)
+          else this.#lobby()
+          this.on.change?.()
+          return
+        }
+        if (this.wires.get(seat.id) === wire) this.#hear(seat, m)
+      },
+      () => {
+        clearTimeout(quiet)
+        if (!seat || this.wires.get(seat.id) !== wire || this.dead) return
+        this.wires.delete(seat.id)
+        seat.here = seat.faint = false
+        this.#silent(seat)
+        if (this.session) this.#presence()
+        else {
+          // Give a friend whose phone slept a moment before freeing the seat.
+          seat.leftAt = Date.now()
+          this.#lobby()
+        }
+        this.on.change?.()
+      },
+      (faint) => {
+        if (!seat || this.wires.get(seat.id) !== wire || this.dead) return
+        seat.faint = faint
+        if (faint) this.#silent(seat)
+        if (this.session) this.#presence()
+      },
+    )
+    const quiet = setTimeout(() => !seat && wire.close(), 15000)
+  }
+  #hear(seat, m) {
+    if (m.t === 'hi') this.wires.get(seat.id)?.send({ t: 'hi' })
+    else if (m.t === 'deck' && !this.session) {
+      try {
+        seat.deck = { ...clean(m.deck), prints: cleanPrints(m.deck.prints) }
+        seat.missing = Array.isArray(m.missing) ? m.missing.length : 0
+      } catch {
+        return
+      }
+      this.#lobby()
+      this.on.change?.()
+    } else if (m.t === 'name' && !this.session) {
+      seat.name = trim(m.name, 22) || seat.name
+      this.#lobby()
+      this.on.change?.()
+    } else if (m.t === 'leave') {
+      this.wires.get(seat.id)?.close()
+      this.wires.delete(seat.id)
+      if (!this.session) return this.remove(seat.id)
+      seat.here = false
+      seat.left = true
+      this.#silent(seat)
+      this.on.note?.(`${seat.name} left the table.`)
+      this.session.concede(this.at(seat))
+      this.#presence()
+    } else if (m.t === 'chat') {
+      const text = trim(m.text, 240)
+      if (!text) return
+      this.session?.on.chat(seat.name, text)
+      this.broadcast({ t: 'chat', from: seat.name, text })
+    } else if (m.t === 'reply') {
+      this.questions.get(m.id)?.(seat.id, m.yes === true)
+    } else if (this.session) {
+      const at = this.at(seat)
+      if (m.t === 'a') {
+        if (!this.session.answer(at, m.id, m.o, m.auto === true)) this.session.host.resend(at)
+      } else if (m.t === 'concede') this.session.concede(at)
+      else if (m.t === 'undo') this.session.undo(at)
+    }
+  }
+  at(seat) {
+    return this.session.seats.findIndex((s) => s.id === seat.id)
+  }
+  #seatList() {
+    return this.seats.map((s) => ({ id: s.id, name: s.name, kind: s.kind, here: s.kind === 'friend' ? !!s.here : true, title: s.deck?.title || '', leaders: (s.deck?.leaders || []).slice(0, 2), size: s.deck ? s.deck.main.length + s.deck.leaders.length : 0 }))
+  }
+  #lobby() {
+    for (const s of this.seats) if (s.kind === 'friend') this.wires.get(s.id)?.send({ t: 'lobby', you: s.id, mode: this.mode, seats: this.#seatList() })
+  }
+  /** Something about my own seat or the computer players changed. */
+  update() {
+    this.#lobby()
+    this.on.change?.()
+  }
+  addBot(name, deck) {
+    if (this.seats.length < this.max) this.seats.push({ id: random(8), name, kind: 'bot', deck })
+    this.update()
+  }
+  remove(id) {
+    const s = this.seats.find((s) => s.id === id)
+    if (!s || s.kind === 'host') return
+    this.seats = this.seats.filter((x) => x !== s)
+    const w = this.wires.get(id)
+    this.wires.delete(id)
+    w?.send({ t: 'no', text: 'The host removed you from the table.' })
+    w?.close()
+    this.update()
+  }
+  get ready() {
+    return this.seats.length > 1 && this.seats.every((s) => s.deck?.main.length && (s.kind !== 'friend' || s.here))
+  }
+  /** The seats in the shape the engine host wants. */
+  tableSeats() {
+    return this.seats.map((s) => ({ id: s.id, ticket: s.ticket, name: s.name, kind: { host: 'local', friend: 'remote', bot: 'bot' }[s.kind], deck: s.deck }))
+  }
+  // ---- once the game is on ----
+  attach(session) {
+    this.session = session
+    for (const s of this.seats) if (s.kind === 'friend') this.#start(s)
+    this.#presence(true)
+  }
+  #start(s) {
+    this.wires.get(s.id)?.send({
+      t: 'start',
+      seat: this.at(s),
+      seats: this.session.seats.map((x) => ({ name: x.name, kind: x.kind, title: x.deck?.title || '' })),
+    })
+  }
+  #rejoin(seat) {
+    this.#start(seat)
+    this.session.host.resend(this.at(seat))
+    this.on.note?.(`${seat.name} is back.`)
+    this.#presence()
+    this.wires.get(seat.id)?.send({ t: 'away', names: this.away })
+  }
+  /** Tells everyone who is missing, when that changed. */
+  #presence(again = false) {
+    const gone = this.seats.filter((s) => s.kind === 'friend' && (!s.here || s.faint) && !s.left)
+    const away = gone.map((s) => s.name)
+    if (!again && away.join() === this.away?.join()) return
+    this.away = away
+    this.on.status?.(away.length ? `Waiting for ${away.join(' and ')} to reconnect…` : '', {
+      label: 'Play on without them',
+      run: () => {
+        for (const s of gone) {
+          s.left = true
+          this.session.concede(this.at(s))
+        }
+        this.#presence()
+      },
+    })
+    this.broadcast({ t: 'away', names: away })
+  }
+  /** Nobody should wait for the vote of someone who is not there. */
+  #silent(seat) {
+    for (const reply of [...this.questions.values()]) reply(seat.id, true)
+  }
+  deliver(seat, m) {
+    const s = this.session.seats[seat]
+    this.wires.get(s.id)?.send({ t: 'm', m })
+  }
+  broadcast(m) {
+    for (const w of this.wires.values()) w.send(m)
+  }
+  /** Asks everyone else at the table. Someone who is away does not count. */
+  agree(text, seat) {
+    const asker = this.session.seats[seat]
+    const id = random(6)
+    return new Promise((resolve) => {
+      const waiting = new Set()
+      const done = (yes) => {
+        clearTimeout(timer)
+        this.questions.delete(id)
+        this.broadcast({ t: 'asked', id })
+        this.on.asked?.()
+        resolve(yes)
+      }
+      const reply = (who, yes) => {
+        if (!waiting.delete(who)) return
+        if (!yes) done(false)
+        else if (!waiting.size) done(true)
+      }
+      const timer = setTimeout(() => done(false), 40000)
+      this.questions.set(id, reply)
+      for (const s of this.seats) {
+        if (s.id === asker.id || s.kind === 'bot') continue
+        if (s.kind === 'host') {
+          waiting.add(s.id)
+          this.on.ask(text).then((yes) => reply(s.id, yes))
+        } else if (this.wires.has(s.id) && !s.faint) {
+          waiting.add(s.id)
+          this.wires.get(s.id).send({ t: 'ask', id, text })
+        }
+      }
+      if (!waiting.size) done(true)
+    })
+  }
+  /** Back to the seats, with everyone still here. */
+  again() {
+    this.session = null
+    this.seats = this.seats.filter((s) => s.here || !s.left)
+    for (const s of this.seats) s.left = false
+    this.broadcast({ t: 'again' })
+    this.#lobby()
+  }
+  close() {
+    if (this.dead) return
+    this.dead = true
+    this.broadcast({ t: 'bye' })
+    const { peer } = this
+    setTimeout(() => peer?.destroy(), 500)
+  }
+  suspend() {
+    this.dead = true
+    this.peer?.destroy()
+  }
+}
+const cleanPrints = (p) => {
+  const out = {}
+  for (const [name, v] of Object.entries(p || {}).slice(0, 400)) if (Array.isArray(v) && /^[a-z0-9_-]{2,8}$/i.test(v[0]) && /^[\w.★†/-]{1,10}$/.test(v[1])) out[name.slice(0, 200)] = [v[0], v[1]]
+  return out
+}
+
+/** A friend's side: the lobby first, then the session the table screen uses. */
+export class Guest {
+  /** on: { lobby, start, error, status, again, ended } */
+  constructor(code, name, on) {
+    this.code = code
+    this.name = name
+    this.on = on
+    const key = 'th2:ticket:' + code
+    try {
+      this.ticket = localStorage.getItem(key) || random(24)
+      localStorage.setItem(key, this.ticket)
+    } catch {
+      this.ticket = random(24)
+    }
+    this.tries = 0
+    const wake = () => document.hidden || this.#wake()
+    document.addEventListener('visibilitychange', wake)
+    addEventListener('online', wake)
+    this.unhook = () => {
+      document.removeEventListener('visibilitychange', wake)
+      removeEventListener('online', wake)
+    }
+    this.#connect()
+  }
+  /** After sleep or a change of network a connection can be dead without knowing it. */
+  #wake() {
+    const { wire } = this
+    if (this.dead) return
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = 0
+      this.#connect()
+    } else if (wire && this.linked) {
+      const asked = performance.now()
+      wire.send({ t: 'hi' })
+      setTimeout(() => this.wire === wire && wire.heard < asked && wire.lost(), 3500)
+    }
+  }
+  async #connect() {
+    let Peer
+    try {
+      Peer = await loadPeer()
+    } catch (e) {
+      if (!this.seen) {
+        this.close()
+        return this.on.error(e.message)
+      }
+      return this.#again(e.message)
+    }
+    if (this.dead) return
+    this.peer?.destroy()
+    const peer = (this.peer = new Peer({ secure: true, debug: 0 }))
+    let met = false
+    const blocked = 'The table is there, but your networks would not connect to each other. Work, school and hotel networks often block this. A phone hotspot usually works.'
+    const slow = setTimeout(() => this.peer === peer && !this.linked && this.#again(met ? blocked : reasons.network), 18000)
+    peer.on('error', (e) => {
+      if (this.dead || this.peer !== peer || (this.linked && e.type !== 'peer-unavailable')) return
+      clearTimeout(slow)
+      this.#again(reasons[e.type] || 'Could not reach the table.')
+    })
+    peer.on('open', () => {
+      if (this.peer !== peer) return
+      met = true
+      const conn = peer.connect(prefix + this.code, { reliable: true, serialization: 'binary' })
+      const wire = new Wire(
+        conn,
+        (m) => {
+          if (this.dead || this.wire !== wire) return
+          if (!this.linked) {
+            this.linked = true
+            this.tries = 0
+            clearTimeout(slow)
+            this.#status('')
+          }
+          this.#hear(m)
+        },
+        () => {
+          if (this.dead || this.wire !== wire) return
+          const was = this.linked
+          this.linked = false
+          clearTimeout(slow)
+          this.#again(was ? 'The connection dropped.' : blocked)
+        },
+        (faint) => {
+          if (this.dead || this.wire !== wire) return
+          this.#status(faint ? 'Connection lost. Reconnecting…' : '')
+          // A fresh connection is quicker than waiting for this one to give up.
+          if (faint) setTimeout(() => wire.faint && this.wire === wire && wire.lost(), 4000)
+        },
+      )
+      this.wire = wire
+      conn.on('open', () => {
+        wire.send({ t: 'hello', ticket: this.ticket, name: this.name })
+        if (this.deck && !this.started) this.setDeck(this.deck, this.missing)
+      })
+    })
+  }
+  #again(reason) {
+    if (this.dead) return
+    this.wire = null
+    this.linked = false
+    // Before we ever got in, a wrong code should be said straight away.
+    if (!this.seen && this.tries >= 1) {
+      this.close()
+      return this.on.error(reason)
+    }
+    this.tries++
+    if (this.tries > 150) {
+      this.close()
+      return this.on.error('The table could not be reached again.')
+    }
+    this.#status(this.seen ? 'Connection lost. Reconnecting…' : 'Looking for the table…')
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => {
+      this.timer = 0
+      if (!this.dead) this.#connect()
+    }, Math.min(this.tries > 40 ? 10000 : 6000, 700 * this.tries))
+  }
+  #status(text) {
+    this.on.status?.(text)
+    this.session?.on?.status(text)
+  }
+  #hear(m) {
+    if (m.t === 'lobby') {
+      this.seen = true
+      this.on.lobby(m)
+    } else if (m.t === 'start') {
+      this.seen = true
+      if (this.session) return
+      this.started = true
+      this.session = new GuestSession(this, m)
+      this.on.start(this.session)
+    } else if (m.t === 'no') {
+      this.close()
+      this.on.error(trim(m.text, 200))
+    } else if (m.t === 'bye') {
+      this.close()
+      this.on.ended('The host closed the table.')
+    } else if (m.t === 'again') {
+      this.started = false
+      this.session = null
+      this.on.again()
+    } else this.session?.hear(m)
+  }
+  setDeck(deck, missing = []) {
+    this.deck = deck
+    this.missing = missing
+    const { title, main, leaders, side, planes, schemes, tokens, prints } = deck
+    this.wire?.send({ t: 'deck', deck: { title, main, leaders, side: side || [], planes: planes || [], schemes: schemes || [], tokens: tokens || [], prints }, missing })
+  }
+  setName(name) {
+    this.name = name
+    this.wire?.send({ t: 'name', name })
+  }
+  close(say = false) {
+    if (say) this.wire?.send({ t: 'leave' })
+    this.dead = true
+    this.unhook()
+    clearTimeout(this.timer)
+    const { peer } = this
+    setTimeout(() => peer?.destroy(), 400)
+  }
+}
+class GuestSession {
+  constructor(guest, { seat, seats }) {
+    this.guest = guest
+    seat = Number.isInteger(seat) && seat >= 0 && seat < 8 ? seat : 0
+    this.seats = (Array.isArray(seats) ? seats : []).slice(0, 8).map((s, i) => ({ name: trim(s.name, 26) || 'Player', kind: i === seat ? 'local' : s.kind === 'bot' ? 'bot' : 'remote', deck: { title: trim(s.title, 80) } }))
+    if (this.seats[seat] && (guest.deck || guest.own)) this.seats[seat].deck = guest.deck || guest.own
+    this.locals = [seat]
+    this.online = true
+    this.early = []
+  }
+  listen(on) {
+    this.on = on
+    for (const m of this.early.splice(0)) this.hear(m)
+  }
+  hear(m) {
+    if (!this.on) return this.early.push(m)
+    if (m.t === 'm' && m.m && typeof m.m === 'object') {
+      if (m.m.kind === 'state' && m.m.state?.gameView) this.turn = m.m.state.gameView.turn
+      this.on.message(this.locals[0], m.m)
+    } else if (m.t === 'waiting') this.on.waiting(/^player-\d$/.test(m.who) ? m.who : null)
+    else if (m.t === 'chat') {
+      if (m.from !== this.seats[this.locals[0]].name) this.on.chat(trim(m.from, 26), trim(m.text, 240))
+    } else if (m.t === 'note') this.on.note(trim(m.text, 200))
+    else if (m.t === 'busy') this.on.busy(m.p === null ? null : Math.max(0, Math.min(1, Number(m.p) || 0)))
+    else if (m.t === 'away') this.on.status(m.names?.length ? `Waiting for ${m.names.map((n) => trim(n, 26)).join(' and ')} to reconnect…` : '')
+    else if (m.t === 'ask') this.guest.on.ask(trim(m.text, 200), m.id).then((yes) => this.guest.wire?.send({ t: 'reply', id: m.id, yes }))
+    else if (m.t === 'asked') this.guest.on.asked?.(m.id)
+  }
+  answer(seat, id, o, auto) {
+    this.guest.wire?.send({ t: 'a', id, o, auto })
+    return true
+  }
+  concede() {
+    this.guest.wire?.send({ t: 'concede' })
+  }
+  canUndo() {
+    return (this.turn || 0) > 0
+  }
+  async undo() {
+    this.guest.wire?.send({ t: 'undo' })
+    return 'asked'
+  }
+  chat(text) {
+    this.on.chat(this.seats[this.locals[0]].name, text)
+    this.guest.wire?.send({ t: 'chat', text })
+  }
+  leave() {
+    this.guest.close(true)
+  }
+}
+export { newSeed }

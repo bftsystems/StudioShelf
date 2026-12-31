@@ -2,33 +2,28 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#0b1322" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#12183a" />
     <meta
       name="description"
-      content="Choose a Commander or Standard deck and invite a friend. Play together on a shared tabletop in Tidehall."
+      content="Play Magic: The Gathering in your browser with real cards and the full rules. Sit down against the computer or open a table for friends."
     />
     <title>Tidehall · Studio Shelf</title>
-    <link rel="manifest" href="../../manifest.webmanifest" />
+    <link rel="manifest" href="tidehall.webmanifest" />
     <link rel="icon" href="compass.svg" />
-    <link rel="stylesheet" href="table.css" />
-    <link rel="stylesheet" href="mat.css" />
-    <link rel="stylesheet" href="felt.css" />
-    <link rel="stylesheet" href="forge.css" />
-    <script defer src="../../register.js"></script>
-    <script defer src="peerjs.min.js"></script>
-    <script type="module" src="app.js"></script>
+    <link rel="apple-touch-icon" href="art/mark192.png" />
+    <link rel="preload" href="type/grenze-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="type/alegreya-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preconnect" href="https://api.scryfall.com" crossorigin />
+    <link rel="preconnect" href="https://cards.scryfall.io" crossorigin />
+    <link rel="stylesheet" href="play/tidehall.css" />
+    <link rel="stylesheet" href="play/home.css" />
+    <script type="module" src="play/app.js"></script>
   </head>
   <body>
-    <header><div class="shell" id="nav"></div></header>
-    <main class="shell" id="main"><p class="hint">Opening Tidehall…</p></main>
-    <footer class="shell">
-      <a href="../../">← Studio Shelf</a
-      ><span>Independent card table · No affiliation with Wizards of the Coast or Moxfield</span
-      ><a href="NOTICE.txt" target="_blank" rel="noopener">Credits</a>
-    </footer>
-    <dialog id="modal" aria-labelledby="dialog-title"></dialog>
-    <div id="toast" role="status" aria-live="polite"></div>
-    <noscript>This card table needs JavaScript.</noscript>
+    <div id="app"></div>
+    <div id="table"></div>
+    <div id="over"></div>
+    <noscript><p style="padding: 24px">Tidehall needs JavaScript to deal the cards.</p></noscript>
   </body>
 </html>
