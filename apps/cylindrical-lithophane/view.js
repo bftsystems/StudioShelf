@@ -8,6 +8,9 @@ class LithoView {
     this.wall = [0.8, 3.2]
     this.home = { yaw: -0.96, pitch: 0.3 }
     Object.assign(this, this.home, { zoom: 1, frame: 0, center: [0, 0, 50], scale: 0.01 })
+    // 0 is the finished lamp, 1 has its parts moved apart. `lifts` is how far each one is now.
+    this.apart = this.wanted = 0
+    this.lifts = new Map()
     this.pointers = new Map()
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: false })
     if (!gl) throw new Error('This browser has no WebGL 2.')
@@ -31,11 +34,12 @@ class LithoView {
       layout(location=1) in vec3 aNormal;
       layout(location=2) in float aWall;
       layout(location=3) in vec2 aGrid;
-      uniform mat4 uView; uniform vec3 uCenter; uniform float uScale;
+      uniform mat4 uView; uniform vec3 uCenter; uniform float uScale; uniform vec2 uTurn; uniform vec3 uMove;
       out vec3 vPoint; out vec3 vNormal; out float vWall; out vec2 vGrid;
+      vec3 turned(vec3 v) { return vec3(uTurn.x * v.x - uTurn.y * v.y, uTurn.y * v.x + uTurn.x * v.y, v.z); }
       void main() {
-        vPoint = (aPosition - uCenter) * uScale;
-        vNormal = aNormal; vWall = aWall; vGrid = aGrid;
+        vPoint = (turned(aPosition) + uMove - uCenter) * uScale;
+        vNormal = turned(aNormal); vWall = aWall; vGrid = aGrid;
         gl_Position = uView * vec4(vPoint, 1.);
       }`
     const fragment = `#version 300 es
@@ -64,9 +68,9 @@ class LithoView {
           // The light in the base.
           color = uMode == 0 ? mix(vec3(1., .78, .47), vec3(1., .96, .84), pow(facing, .6)) : vec3(.80, .79, .74) * (.5 + .5 * lambert);
         } else if (uKind == 3) {
-          // Base, lid and stand: a dark, plain filament that sets off the glow.
+          // Frame, base, lid and stand: a dark, plain filament that sets off the glow.
           color = vec3(.30, .245, .20) * (.42 + .62 * lambert + .12 * pow(facing, .5)) + vec3(.07, .06, .05) * gloss;
-          if (uMode == 0) color = color * .72 + vec3(.045, .022, .008);
+          if (uMode == 0) color = color * .88 + vec3(.05, .026, .01);
         } else if (uMode == 0) {
           float through = exp(-.87 * vWall);
           float black = exp(-.87 * uWall.y);
@@ -107,19 +111,64 @@ class LithoView {
     gl.useProgram(program)
     gl.enable(gl.DEPTH_TEST)
     gl.enable(gl.CULL_FACE)
-    this.at = Object.fromEntries(['View', 'Center', 'Scale', 'Eye', 'Light', 'Wall', 'Mode', 'Kind'].map((n) => [n, gl.getUniformLocation(program, 'u' + n)]))
+    this.at = Object.fromEntries(['View', 'Center', 'Scale', 'Turn', 'Move', 'Eye', 'Light', 'Wall', 'Mode', 'Kind'].map((n) => [n, gl.getUniformLocation(program, 'u' + n)]))
     this.buffers = []
   }
 
-  /** Shows these parts. `frame` is the size to fit in view, so small edits do not make it jump. */
+  /**
+   * Shows these parts. `low` and `high` are the box to fit in view, so small edits do not make it jump.
+   * A part's `place` turns and moves it into the lamp, `lift` is how far it moves up when taken apart.
+   */
   show(parts, { low, high, min, max }) {
     this.parts = parts
     this.wall = [min, max]
-    const size = high.map((h, k) => h - low[k])
-    this.center = high.map((h, k) => (h + low[k]) / 2)
-    this.scale = 2 / Math.max(size[2], Math.hypot(size[0], size[1]) * 0.93)
+    const fit = (low, high) => {
+      const size = high.map((h, k) => h - low[k])
+      return { center: high.map((h, k) => (h + low[k]) / 2), size: Math.max(size[2], Math.hypot(size[0], size[1]) * 0.93) }
+    }
+    const lifts = parts.map((p) => p.lift || 0)
+    this.fits = [fit(low, high), fit([low[0], low[1], low[2] + Math.min(0, ...lifts)], [high[0], high[1], high[2] + Math.max(0, ...lifts)])]
+    for (const id of this.lifts.keys()) if (!parts.some((p) => p.id === id)) this.lifts.delete(id)
+    for (const p of parts) if (!this.lifts.has(p.id) || !this.sliding) this.lifts.set(p.id, (p.lift || 0) * this.apart)
     this.#upload()
     this.draw()
+  }
+
+  /** Moves the parts apart, or back together. */
+  takeApart(on) {
+    this.wanted = on ? 1 : 0
+    this.slide()
+  }
+
+  /** Shows once how the parts go together. */
+  assemble() {
+    if (this.wanted) return
+    this.apart = 1
+    for (const p of this.parts) this.lifts.set(p.id, p.lift || 0)
+    this.slide(1100)
+  }
+
+  /** Moves every part to where it should be now. */
+  slide(time = 480) {
+    const { apart, wanted } = this
+    const from = new Map(this.lifts)
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const start = performance.now()
+    const id = (this.sliding = {})
+    const step = (now) => {
+      if (this.sliding !== id) return
+      const t = still ? 1 : Math.min(1, Math.max(0, (now - start) / time))
+      const k = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2
+      this.apart = apart + (wanted - apart) * k
+      for (const p of this.parts) {
+        const a = from.get(p.id) || 0
+        this.lifts.set(p.id, a + ((p.lift || 0) * wanted - a) * k)
+      }
+      this.draw()
+      if (t < 1) requestAnimationFrame(step)
+      else this.sliding = null
+    }
+    requestAnimationFrame(step)
   }
 
   #upload() {
@@ -131,7 +180,7 @@ class LithoView {
     }
     this.buffers = this.parts.flatMap((part) =>
       part.surfaces.map(({ kind, data, index }) => {
-        const b = { kind, count: index.length, array: gl.createVertexArray(), data: gl.createBuffer(), index: gl.createBuffer() }
+        const b = { part, kind, count: index.length, array: gl.createVertexArray(), data: gl.createBuffer(), index: gl.createBuffer() }
         gl.bindVertexArray(b.array)
         gl.bindBuffer(gl.ARRAY_BUFFER, b.data)
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW)
@@ -273,6 +322,11 @@ class LithoView {
     gl.viewport(0, 0, w, h)
     gl.clearColor(0, 0, 0, 0)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    if (this.fits) {
+      const [a, b] = this.fits
+      this.center = a.center.map((c, k) => c + (b.center[k] - c) * this.apart)
+      this.scale = 2 / (a.size + (b.size - a.size) * this.apart)
+    }
     const { aspect, distance, right, up, out, eye, tan } = this.#camera()
     const f = 1 / tan
     const [near, far] = [0.05, 28]
@@ -291,6 +345,9 @@ class LithoView {
     gl.uniform2fv(at.Wall, this.wall)
     gl.uniform1i(at.Mode, { backlit: 0, solid: 1, wireframe: 2 }[this.mode])
     for (const b of this.buffers) {
+      const { turn = 0, at: [x, y, z] = [0, 0, 0] } = b.part.place || {}
+      gl.uniform2f(at.Turn, Math.cos(turn), Math.sin(turn))
+      gl.uniform3f(at.Move, x, y, z + (this.lifts.get(b.part.id) || 0))
       gl.uniform1i(at.Kind, b.kind)
       gl.bindVertexArray(b.array)
       gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_INT, 0)

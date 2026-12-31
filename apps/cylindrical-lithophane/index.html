@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#191612">
 <meta name="description" content="Turn photos into glowing boxes, lanterns, cylinders and panels for a 3D printer.">
-<title>Lithophane Studio</title>
+<title>LithophaneGlow</title>
 <link rel="icon" href="../../favicon.svg">
 <link rel="stylesheet" href="studio.css">
 </head>
@@ -21,13 +21,14 @@
   <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
   <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 11a7.8 7.8 0 1 1 .8 5m-.8-9v4H9"/></symbol>
+  <symbol id="i-apart" viewBox="0 0 24 24"><path d="m12 2.9 6.6 2.7L12 8.3 5.4 5.6 12 2.9ZM5.4 12.3v5.6l6.6 3.2 6.6-3.2v-5.6M5.4 12.3 12 15l6.6-2.7L12 9.6l-6.6 2.7ZM12 15v6.1"/></symbol>
   <symbol id="i-turn" viewBox="0 0 24 24"><path d="M19.5 11a7.8 7.8 0 1 0-.8 5m.8-9v4H15"/></symbol>
   <symbol id="i-fill" viewBox="0 0 24 24"><path d="M4 8.5V4h4.5M15.5 4H20v4.5M20 15.5V20h-4.5M8.5 20H4v-4.5"/></symbol>
   <symbol id="i-whole" viewBox="0 0 24 24"><path d="M8.5 4v4.5H4M20 8.5h-4.5V4M15.5 20v-4.5H20M4 15.5h4.5V20"/></symbol>
 </svg>
 
 <header class="bar">
-  <h1><svg aria-hidden="true"><use href="#i-lamp"/></svg> Lithophane Studio</h1>
+  <h1><svg aria-hidden="true"><use href="#i-lamp"/></svg> LithophaneGlow</h1>
   <p id="saved" role="status">Stays on this device</p>
   <button class="main" id="download" type="button" disabled><svg aria-hidden="true"><use href="#i-download"/></svg> <span>Download</span></button>
 </header>
@@ -43,6 +44,7 @@
     <p class="trouble" id="trouble" role="alert" hidden></p>
     <p class="extent" id="extent"></p>
     <div class="view-tools">
+      <button type="button" class="round" id="apart" aria-pressed="false" aria-label="Take it apart" title="Take it apart" hidden><svg aria-hidden="true"><use href="#i-apart"/></svg></button>
       <button type="button" class="round" id="closer" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true"><use href="#i-add"/></svg></button>
       <button type="button" class="round" id="farther" aria-label="Zoom out" title="Zoom out"><svg aria-hidden="true"><use href="#i-minus"/></svg></button>
       <button type="button" class="round" id="home" aria-label="Reset view" title="Reset view"><svg aria-hidden="true"><use href="#i-reset"/></svg></button>
@@ -75,6 +77,13 @@
       <div class="fields two" data-for="panel">
         <label class="num">Width<span><input type="number" inputmode="decimal" data-bind="panel.width" min="25" max="400" step="any"><i>mm</i></span></label>
         <label class="num">Height<span><input type="number" inputmode="decimal" data-bind="panel.height" min="20" max="400" step="any"><i>mm</i></span></label>
+      </div>
+      <div data-for="box lantern">
+        <fieldset class="seg wide"><legend class="hide">How it is built</legend>
+          <label><input type="radio" name="build" value="one"><span>One piece</span></label>
+          <label><input type="radio" name="build" value="slide"><span>Slide-in panels</span></label>
+        </fieldset>
+        <p class="help" id="slideHelp">You print the frame once. Each side is its own panel, so you can swap a photo later. A new panel fits as long as you keep these sizes.</p>
       </div>
     </section>
 
@@ -155,7 +164,7 @@
     <section aria-labelledby="hLamp">
       <h2 id="hLamp">Make it a lamp</h2>
       <div data-for="box lantern cylinder">
-        <label class="switch big"><span><b>Base for a light</b><small>Holds the shade and an LED light, with a slot for the cable.</small></span><input type="checkbox" role="switch" data-bind="base.on"></label>
+        <label class="switch big"><span><b>Base for a light</b><small id="baseText">Holds the shade and an LED light, with a slot for the cable.</small></span><input type="checkbox" role="switch" data-bind="base.on"></label>
         <div class="fields three" id="baseFields">
           <label class="num">Light width<span><input type="number" inputmode="decimal" data-bind="base.light" min="15" max="350" step="any"><i>mm</i></span></label>
           <label class="num">Light depth<span><input type="number" inputmode="decimal" data-bind="base.pocket" min="2" max="60" step="any"><i>mm</i></span></label>
@@ -163,7 +172,7 @@
           <label class="switch span"><span>Cut the hole right through</span><input type="checkbox" role="switch" data-bind="base.through"></label>
           <p class="help span" id="baseHelp"></p>
         </div>
-        <label class="switch big"><span><b>Lid</b><small>Drops into the top and keeps the light in.</small></span><input type="checkbox" role="switch" data-bind="lid.on"></label>
+        <label class="switch big"><span><b>Lid</b><small id="lidHelp">Drops into the top and keeps the light in.</small></span><input type="checkbox" role="switch" data-bind="lid.on"></label>
         <label class="switch" id="ventRow"><span>Air vents in the lid</span><input type="checkbox" role="switch" data-bind="lid.vents"></label>
       </div>
       <label class="switch big" data-for="panel"><span><b>Stand</b><small>A foot with a groove for the panel.</small></span><input type="checkbox" role="switch" data-bind="stand.on"></label>
@@ -185,6 +194,7 @@
           <label class="num"><b id="frameLabel">Frame</b><span><input type="number" inputmode="decimal" data-bind="frame" min="0" max="40" step="any"><i>mm</i></span></label>
           <label class="num">Detail<span><select data-bind="detail"><option value="draft">Draft</option><option value="standard">Standard</option><option value="fine">Fine</option></select></span></label>
         </div>
+        <p class="help" id="postHelp" hidden></p>
         <div class="row">
           <span class="name" id="lRelief">Relief on the</span>
           <fieldset class="seg small" aria-labelledby="lRelief">
