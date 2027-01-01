@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="quick" viewBox="0 0 40 40">
+    <path d="M23.5 20 34 9.5l1.5-6-6 1.5L20 14.5m-4 4L11 24l5 5 5-5M8 21l11 11M6 34l7.5-7.5M4 32l4 4"/>
+    <path d="m24 29 5-5L10.5 5l-6-1.5 1.5 6L24 29Zm-3 3 11-11m-5.5 5.5L34 34m-2 2 4-4M10 9l15 15"/>
+  </symbol>
+  <symbol id="friends" viewBox="0 0 40 40">
+    <circle cx="15" cy="13" r="6.5"/>
+    <path d="M3 32v-2c0-4.6 5-7 12-7s12 2.4 12 7v2H3ZM26 7a6.5 6.5 0 0 1 0 12m4 4c4.5 1 7 3.4 7 7v2h-5"/>
+  </symbol>
+  <symbol id="builder" viewBox="0 0 40 40">
+    <path d="M10 31 4.5 10A2 2 0 0 1 6 7.5l15-4a2 2 0 0 1 2.5 1.4L24 7"/>
+    <rect x="14" y="11" width="21" height="26" rx="2.5"/>
+    <path d="m24.5 16 1.9 5.4 4.6 2.1-4.6 2.1-1.9 5.4-1.9-5.4-4.6-2.1 4.6-2.1Z"/>
+  </symbol>
+  <symbol id="collection" viewBox="0 0 40 40">
+    <rect x="4" y="7" width="8" height="27" rx="1.5"/>
+    <rect x="12" y="4" width="9" height="30" rx="1.5"/>
+    <path d="M5 13h6m-6 15h6m2-17h7m-7 16h7"/>
+    <g transform="rotate(-17 30 21)">
+      <rect x="26" y="8" width="8" height="26" rx="1.5"/>
+      <path d="M27 14h6m-6 14h6"/>
+    </g>
+  </symbol>
+  <symbol id="games" viewBox="0 0 40 40">
+    <path d="M5 16a15.5 15.5 0 1 1 .5 10M5 5v11h11m1-3 11 7-11 7Z"/>
+  </symbol>
+</svg>

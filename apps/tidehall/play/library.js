@@ -41,6 +41,9 @@ function liveCard(name, deck) {
   return holder
 }
 
+export const newDeck = (over, mode) =>
+  workshop(over, { title: 'New deck', main: [], leaders: [], side: [], planes: [], schemes: [], tokens: [], prints: {} }, mode)
+
 /** Opens the library over the page. Resolves with a deck, or null. */
 export function openLibrary(over, { mode, title = 'Choose a deck' }) {
   return new Promise((resolve) => {
@@ -148,7 +151,7 @@ export function openLibrary(over, { mode, title = 'Choose a deck' }) {
       )
     }
     const build = async () => {
-      const d = await workshop(over, { title: 'New deck', main: [], leaders: [], side: [], planes: [], schemes: [], tokens: [], prints: {} }, mode)
+      const d = await newDeck(over, mode)
       if (d && d !== 'switch') look(d)
     }
     const shut = over.dialog(

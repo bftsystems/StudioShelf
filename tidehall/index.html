@@ -10,58 +10,65 @@
     <meta property="og:description" content="Choose a deck, play against the computer or invite friends to your table. Tidehall handles the rules." />
     <meta property="og:image" content="https://bftsystems.github.io/StudioShelf/apps/tidehall/harbor.webp" />
     <link rel="icon" href="../apps/tidehall/compass.svg" />
-    <link rel="stylesheet" href="harbor.css" />
+    <link rel="stylesheet" href="harbor.css?home=2" />
+    <link rel="stylesheet" href="../apps/tidehall/play/welcome.css" />
     <script defer src="../register.js"></script>
   </head>
   <body>
     <header>
       <nav aria-label="Tidehall">
-        <a class="back" href="../">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
-          Studio Shelf
-        </a>
+        <a class="brand" href="../"><img src="../apps/tidehall/compass.svg" alt="" width="34" height="34"/>Tidehall</a>
+        <a class="back" href="../">Studio Shelf</a>
+        <a href="../apps/tidehall/#decks">Decks</a>
         <a href="../apps/tidehall/#rules">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5Q8 4 3 5v13q5-1 9 1.5Q16 17 21 18V5q-5-1-9 1.5v13"/></svg>
           How to play
         </a>
-        <a class="manual" href="../apps/tidehall/open.html">Open table</a>
       </nav>
     </header>
     <main>
-      <section class="harbor" aria-labelledby="title">
+      <section class="welcome" aria-labelledby="welcome-title">
         <div class="intro">
-          <div class="kicker"><img src="../apps/tidehall/compass.svg" alt="" width="36" height="36" /> Magic: The Gathering</div>
-          <h1 id="title">Tidehall</h1>
-          <p>Play Commander with up to four players or settle in for a 60-card duel. Tidehall handles the rules in your browser.</p>
-          <div class="actions">
-            <a class="primary" href="../apps/tidehall/">Play now
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
-            </a>
-            <a href="../apps/tidehall/#friends">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20q1-6 7-6t7 6M16 5a3.5 3.5 0 0 1 0 6.5M17 14q4 1 5 5"/></svg>
-              Play with friends
-            </a>
-          </div>
-          <p class="note">Free to play · No account or installation needed</p>
+          <p class="game-name">Magic: The Gathering</p>
+          <h1 id="welcome-title">Play Magic. <span>Anywhere.</span></h1>
+          <p class="welcome-copy">Build your deck, challenge the computer or invite your friends to a Commander table.</p>
+          <ul class="features">
+            <li>Automated rules</li>
+            <li>800+ decks</li>
+            <li>No installation</li>
+          </ul>
+        </div>
+        <nav class="shortcuts" aria-label="Get started">
+          <a href="../apps/tidehall/#quick" aria-label="Quick Play">
+            <svg aria-hidden="true" width="38" height="38"><use href="../apps/tidehall/art/shortcuts.svg#quick"/></svg>
+            <span><b>Quick Play</b><small>Play against the computer</small></span>
+          </a>
+          <a href="../apps/tidehall/#friends" aria-label="Play with Friends">
+            <svg aria-hidden="true" width="38" height="38"><use href="../apps/tidehall/art/shortcuts.svg#friends"/></svg>
+            <span><b>Play with Friends</b><small>Host or join a table</small></span>
+          </a>
+          <a href="../apps/tidehall/#builder" aria-label="Deck Builder">
+            <svg aria-hidden="true" width="38" height="38"><use href="../apps/tidehall/art/shortcuts.svg#builder"/></svg>
+            <span><b>Deck Builder</b><small>Create a new deck</small></span>
+          </a>
+          <a href="../apps/tidehall/#collection" aria-label="My Collection">
+            <svg aria-hidden="true" width="38" height="38"><use href="../apps/tidehall/art/shortcuts.svg#collection"/></svg>
+            <span><b>My Collection</b><small>Track your cards</small></span>
+          </a>
+        </nav>
+        <div class="returning">
+          <a href="../apps/tidehall/#games" class="history-link">
+            <svg aria-hidden="true" width="38" height="38"><use href="../apps/tidehall/art/shortcuts.svg#games"/></svg>
+            Saved Games &amp; Replays
+          </a>
+          <a href="../apps/tidehall/#setup" class="setup-link">Game setup
+            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+          </a>
         </div>
       </section>
-      <nav class="library" aria-label="Your library">
-        <a href="../apps/tidehall/#decks">
-          <svg viewBox="0 0 36 36" aria-hidden="true"><rect x="12" y="8" width="18" height="25" rx="2.5"/><path d="m9 28-5-21q-.5-2 2-2.5l14-3q2-.5 2.5 2l.4 1M21 14l4.5 6.5L21 27l-4.5-6.5z"/></svg>
-          <div><h2>Decks</h2><p>Browse ready-made decks, build your own or import a list.</p></div>
-        </a>
-        <a href="../apps/tidehall/#collection">
-          <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 14V5h26v9M3 14h30v17H3zm6-4h18M14 19h8v4h-8z"/></svg>
-          <div><h2>My collection</h2><p>Track the cards you own and see what your deck is missing.</p></div>
-        </a>
-        <a href="../apps/tidehall/#games">
-          <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 15a13.5 13.5 0 1 1 1 9M5 6v9h9M16 12l9 6-9 6z"/></svg>
-          <div><h2>Games &amp; replays</h2><p>Resume a saved game or revisit key turns on this device.</p></div>
-        </a>
-      </nav>
     </main>
     <footer>
-      <div><a href="../apps/tidehall/open.html">Open table</a> · <a href="../apps/tidehall/NOTICE.txt">Credits and licenses</a></div>
+      <div><a href="../">Studio Shelf</a> · <a href="../apps/tidehall/open.html">Open table</a> · <a href="../apps/tidehall/NOTICE.txt">Credits and licenses</a></div>
       <p>Tidehall is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
     </footer>
   </body>

@@ -1,5 +1,5 @@
-/* The first page: the harbour behind, and a table in front with two decks on
-   it. The table is where everything happens, so it holds the only bright button. */
+/* Game setup, connected tables and the deck library. The launch controls
+   shared with the dedicated Tidehall page are in welcome.css. */
 body {
   overflow-y: auto;
   background: var(--deep);
@@ -30,13 +30,14 @@ body.playing {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: calc(14px + env(safe-area-inset-top)) max(20px, 4vw) 0;
+  padding: calc(14px + env(safe-area-inset-top)) max(5vw, (100vw - 1320px) / 2) 12px;
+  background: linear-gradient(#080d20c4, transparent);
 }
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  font: 600 27px/1 var(--carved);
+  font: 600 31px/1 var(--carved);
   color: var(--foam);
   text-decoration: none;
 }
@@ -591,6 +592,8 @@ input.seat-name:focus {
 }
 
 @media (max-width: 760px) {
+  .top .brand {font-size: 26px}
+  .top .brand img {width: 29px; height: 29px}
   .top nav .quiet span {
     position: absolute;
     clip-path: inset(50%);
@@ -667,6 +670,7 @@ input.seat-name:focus {
   }
   .go,
   .deal {
+    min-width: 0;
     width: 100%;
   }
   .over:has(> .library),
@@ -793,3 +797,13 @@ input.seat-name:focus {
 #over .preview {
   --w: 300px;
 }
+
+#setup {scroll-margin-top: 8px}
+#setup:focus {outline: none}
+.welcome ~ .setup .go {position: static}
+.welcome ~ .resume {
+  padding: 12px max(5vw, (100vw - 1320px) / 2);
+  background: #16264a;
+  border-top: 1px solid #ffe3a829;
+}
+.welcome ~ .resume p {overflow-wrap: anywhere}

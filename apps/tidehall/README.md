@@ -4,6 +4,16 @@
 
 Play with friends or computer opponents in your browser. Tidehall checks decks against its installed Forge rules engine. No account or local server required.
 
+## Start screen
+
+- **Quick Play** starts a computer match with the selected format, deck and opponent settings. First-time players start with a ready-made Commander deck. The normal card checks still run.
+- **Play with Friends** jumps to the controls for hosting a table or joining with a code.
+- **Deck Builder** opens a new deck in the selected format. The **Decks** menu still lets you browse, edit or import decks.
+- **My Collection** opens the cards you own on this device.
+- **Saved Games & Replays** opens match history. If you have a game in progress, **Carry on** resumes it directly.
+
+Use **Game setup** below the shortcuts to change format, choose decks or opponents, or play on one device.
+
 ## Start a game
 
 1. Choose who you play with: **The computer**, **Friends online** or **This device** (one screen, passed around).
@@ -46,7 +56,7 @@ If you are knocked out and only computers are left, the game ends for you there.
 - **Card sounds** mutes or enables all game audio. **Game sounds** adjusts actions such as draws, mana taps, casts, attacks and blocks. **Turn alerts** adjusts the cue at the start of your turn and reminders to act when an online game is in a background tab. Voice chat is separate. Settings are saved on this browser. If you hear nothing, tap the page and check the browser’s audio permission.
 - **Menu → Voice chat** is opt-in. Join to enable the microphone, mute yourself, set each player’s volume where supported, and choose **Leave voice** to disconnect. Closing the panel leaves voice active.
 - Hosts can select **Menu → Invite spectators**. Share the separate link only with trusted viewers. It shows the public board without player controls, hands, library contents, voice or chat. **Spectator controls** shows how many of the eight viewer seats are occupied. **Stop sharing** revokes the link. Reloading the host also stops the broadcast.
-- **Saved games & replays** lists games on the host device. Every new match has its own save. Delete requires confirmation. Select **Replay** to rebuild the public board from the game seed and recorded actions, then jump to a turn, scrub, step through it or play at 0.5× to 4× speed. **Key moments** jumps to visible changes in life, combat, battlefield or stack. A cleared stack can mean resolution, removal or countering. The replay only describes changes between recorded public boards. Find a saved match by deck, player, format or status. Replays require a compatible engine and exclude chat and audio. Browser storage can be cleared.
+- **Saved Games & Replays** lists games on the host device. Every new match has its own save. Delete requires confirmation. Select **Replay** to rebuild the public board from the game seed and recorded actions, then jump to a turn, scrub, step through it or play at 0.5× to 4× speed. **Key moments** jumps to visible changes in life, combat, battlefield or stack. A cleared stack can mean resolution, removal or countering. The replay only describes changes between recorded public boards. Find a saved match by deck, player, format or status. Replays require a compatible engine and exclude chat and audio. Browser storage can be cleared.
 
 ## Your own decks
 
@@ -62,7 +72,7 @@ Quantity,Name,Board,Set Code,Collector Number,Finish
 
 Use **Build a deck** to start a list or **Deck builder** to edit one. Filter by type, color, mana value, rarity or ownership. **Copies available** deducts copies already in all three sections. The **Gallery** tab groups identical printings by section and mana value. Filter by name, type or set code, inspect a card or move that specific printing to or from the sideboard. Sort by name, cost or copies owned. **Search Scryfall** runs a live query and shows matching supported results. **Opening hand** deals practice draws and shows exact seven-card land probabilities before mulligans, using the indexed land type. It excludes the sideboard and commanders. **Versions** previews additions, removals and printing changes before restoring any of 12 saved edits as a draft. Save the draft to keep it.
 
-**My collection** on the start page tracks quantities by name on this device. Export or import a JSON backup or CSV with Quantity and Name. Duplicate rows combine by name. Check **Add to existing counts** to merge, or leave it off to replace the collection after confirmation. Invalid quantities and unknown names cancel the entire import. Indexed cards marked **Collection only** can be tracked even when the engine lacks their rules. **Analysis & prices** shows the mana curve, colors, missing copies, a printing breakdown and an estimated USD value. Unpriced copies are excluded. For mixed printings, owned quantities apply in list order. **Download missing copies** exports the shortfall as CSV. Use **Check another format** to test the draft while keeping the current table settings. The host still verifies every seat before play.
+**My Collection** on the start page tracks quantities by name on this device. Export or import a JSON backup or CSV with Quantity and Name. Duplicate rows combine by name. Check **Add to existing counts** to merge, or leave it off to replace the collection after confirmation. Invalid quantities and unknown names cancel the entire import. Indexed cards marked **Collection only** can be tracked even when the engine lacks their rules. **Analysis & prices** shows the mana curve, colors, missing copies, a printing breakdown and an estimated USD value. Unpriced copies are excluded. For mixed printings, owned quantities apply in list order. **Download missing copies** exports the shortfall as CSV. Use **Check another format** to test the draft while keeping the current table settings. The host still verifies every seat before play.
 
 ### Format checks
 

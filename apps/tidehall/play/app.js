@@ -6,7 +6,7 @@ import { version, archived, available, engineUrl } from './release.js'
 // The first page: pick who you play with, pick decks, sit down.
 import { $, el, btn, iconBtn, icon, read, save, plural, whose } from './text.js'
 import { Over } from './over.js'
-import { openLibrary, deckSheet, boxOf, coverage } from './library.js'
+import { openLibrary, newDeck, deckSheet, boxOf, coverage } from './library.js?home=2'
 import * as lib from './decklib.js'
 import { prepare, blocker, files } from './engine.js'
 import { savedGame } from './host.js'
@@ -16,6 +16,10 @@ import { RoomHost, Guest, validCode, tidyCode, inviteLink } from './net.js'
 import * as sfx from './sfx.js'
 
 const app = $('#app')
+const welcome = $('.welcome', app)
+const quick = $('#start-quick', welcome)
+const quickHint = $('small', quick)
+const quickDefault = quickHint.textContent
 const over = new Over($('#over'))
 const old = read('th:name')
 const state = {
@@ -36,6 +40,8 @@ let lobby = null // what the host told us
 let game = null
 let share = 0
 let resume = null
+let homeReady = false
+let dealing = false
 
 const name = () => state.name || (room || state.with === 'friends' ? 'Host' : state.with === 'here' ? 'Player 1' : 'You')
 const mine = () => state.decks[state.mode]
@@ -272,6 +278,60 @@ function training() {
     ]),
   )
 }
+function setWith(who) {
+  state.with = who
+  save('th2:with', who)
+  draw()
+}
+
+function focusSetup() {
+  const setup = $('#setup', app)
+  if (!setup) return
+  setup.focus({ preventScroll: true })
+  setup.scrollIntoView({ block: 'start' })
+}
+
+function quickPlay() {
+  if (guest || room || game || dealing) return
+  if (!mine()) return over.toast('Please wait for the deck to load.')
+  if (state.with !== 'computer') setWith('computer')
+  return deal(true)
+}
+
+function friends() {
+  setWith('friends')
+  focusSetup()
+}
+
+async function showBuilder() {
+  const deck = await newDeck(over, state.mode)
+  if (deck === 'switch') return changeDeck(mine(), useMine)
+  if (!deck) return
+  useMine(deck)
+  draw()
+  focusSetup()
+}
+
+async function showDecks() {
+  guest?.unready()
+  if (guest) draw()
+  const deck = await openLibrary(over, { mode: state.mode, title: 'Decks' })
+  if (deck) {
+    useMine(deck)
+    draw()
+  }
+}
+
+quick.addEventListener('click', quickPlay)
+$('#start-friends', welcome).addEventListener('click', friends)
+$('#start-builder', welcome).addEventListener('click', showBuilder)
+$('#start-collection', welcome).addEventListener('click', showCollection)
+$('#start-games', welcome).addEventListener('click', showGames)
+$('.setup-link', welcome).addEventListener('click', (event) => {
+  event.preventDefault()
+  focusSetup()
+})
+
 function draw() {
   if (game) return
   const { mode } = state
@@ -290,16 +350,19 @@ function draw() {
     draw()
     ensureDeck()
   }
-  const setWith = (w) => {
-    state.with = w
-    save('th2:with', w)
-    draw()
-  }
   const max = seatsMax()
   let seats = [],
     action = null,
     side = null
   const no = excuse()
+  if (!room && !guest) {
+    for (const b of welcome.querySelectorAll('button')) b.disabled = !homeReady || dealing
+    quick.disabled ||= !mine() || !!no
+    if (!dealing) {
+      quick.removeAttribute('aria-busy')
+      quickHint.textContent = homeReady && no ? 'Browser not supported' : quickDefault
+    }
+  }
   if (guest) {
     ;({ seats, action, side } = guestView())
   } else if (state.with === 'friends') {
@@ -379,25 +442,14 @@ function draw() {
       el(
         'nav',
         {},
-        !boarding() &&
-          btn(
-            'Decks',
-            () => (guest?.unready(), guest && draw(), openLibrary(over, { mode: state.mode, title: 'Decks' }).then((d) => d && (useMine(d), draw()))),
-            {},
-            'library',
-          ),
+        !boarding() && btn('Decks', showDecks, {}, 'library'),
         btn('How to play', help, {}, 'book'),
       ),
     ),
     el(
       'main',
       {},
-      el(
-        'div.scene-top' + (room || guest ? '.low' : ''),
-        {},
-        el('h1', {}, room || guest ? 'The table is set' : 'Sit down and play'),
-        el('p', {}, room || guest ? '' : 'Play in your browser. Pick a deck and we’ll check the cards before you deal.'),
-      ),
+      room || guest ? el('div.scene-top.low', {}, el('h1', {}, 'The table is set')) : welcome,
       archived && !room && !guest
         ? el('section.resume', {},
             el('p', {}, 'Using an earlier Forge build for saved games.'),
@@ -427,7 +479,7 @@ function draw() {
         : null,
       el(
         'section.setup',
-        {},
+        { id: 'setup', tabIndex: -1, 'aria-label': 'Game setup' },
         room || guest
           ? null
           : el(
@@ -454,15 +506,7 @@ function draw() {
         side && !(state.with === 'friends' || guest) ? side : null,
         !guest && (state.with === 'computer' || room?.seats.some((s) => s.kind === 'bot')) && training(),
         action,
-        !room &&
-          !guest &&
-          el(
-            'div.deskbar',
-            {},
-            btn('My collection', showCollection),
-            btn('Rules & engine', () => coverage(over)),
-            btn('Saved games & replays', showGames),
-          ),
+        !room && !guest && btn('Rules & engine', () => coverage(over), {}, 'gear'),
       ),
     ),
     el(
@@ -505,10 +549,9 @@ function showGames() {
     },
   )
 }
-let dealing = false
 function dealButton(can) {
   const label = () => (dealing ? (share < 1 ? `Getting the rules ready, ${Math.round(share * 100)}%` : 'Shuffling…') : 'Deal the cards')
-  const b = btn(label(), deal, { kind: 'main', disabled: !can || dealing || !mine() })
+  const b = btn(label(), () => deal(), { kind: 'main', disabled: !can || dealing || !mine() })
   b.classList.add('deal')
   b.relabel = () => (b.lastChild.textContent = label())
   dealButton.now = b
@@ -773,7 +816,7 @@ function askTable(text) {
 }
 
 // ---- playing ---------------------------------------------------------------------------
-async function deal() {
+async function deal(fromQuickPlay = false) {
   if (dealing || game || guest) return
   const no = excuse()
   if (no) return over.toast(no, 7000)
@@ -792,15 +835,21 @@ async function deal() {
     initialWith !== state.with ||
     guest ||
     (room && !room.ready)
-  dealButton.now?.relabel()
+  if (fromQuickPlay) quick.setAttribute('aria-busy', 'true')
+  const progress = () => {
+    dealButton.now?.relabel()
+    if (fromQuickPlay) quickHint.textContent = share < 1 ? 'Loading rules · ' + Math.round(share * 100) + '%' : 'Shuffling…'
+  }
+  progress()
+  for (const button of welcome.querySelectorAll('button')) button.disabled = true
   dealButton.now && (dealButton.now.disabled = true)
   try {
     await prepare((s) => {
       share = s
-      dealButton.now?.relabel()
+      progress()
     })
     share = 1
-    dealButton.now?.relabel()
+    progress()
     const { mode } = state
     if (changed()) throw Error('The seats changed. Check the table and deal again.')
     let seats
@@ -1076,10 +1125,17 @@ else {
   if (code || hash === 'friends') state.with = 'friends'
   const saved = await savedGame()
   if (saved?.journal?.length && saved.v === 1) resume = saved
+  homeReady = true
   await ensureDeck()
   if (/^watch=[a-z0-9-]+$/i.test(hash)) watch(over, hash.slice(6))
   else if (code) visit(tidyCode(code))
-  else if (hash === 'decks') app.querySelector('nav button')?.click()
+  else if (hash === 'quick') {
+    // Refreshing after a game should never deal a second one.
+    clearAddress()
+    quickPlay()
+  } else if (hash === 'setup' || hash === 'friends') focusSetup()
+  else if (hash === 'builder') showBuilder()
+  else if (hash === 'decks') showDecks()
   else if (hash === 'rules') help()
   else if (hash === 'games') showGames()
   else if (hash === 'collection') showCollection()
