@@ -375,7 +375,7 @@ function draw() {
     el(
       'header.top',
       {},
-      el('a.brand', { href: location.pathname }, el('img', { src: 'compass.svg', alt: '', width: 34, height: 34 }), 'Tidehall'),
+      el('a.brand', { href: '../../tidehall/' }, el('img', { src: 'compass.svg', alt: '', width: 34, height: 34 }), 'Tidehall'),
       el(
         'nav',
         {},
@@ -453,23 +453,9 @@ function draw() {
           el(
             'div.deskbar',
             {},
-            btn('My collection', () =>
-              workshop(over, mine() || { title: 'Collection', main: [], leaders: [], side: [] }, state.mode, null, 'Collection', true),
-            ),
+            btn('My collection', showCollection),
             btn('Rules & engine', () => coverage(over)),
-            btn('Saved games & replays', () =>
-              historyDialog(
-                over,
-                async (g) => {
-                  resume = g
-                  await carryOn()
-                },
-                async () => {
-                  resume = await savedGame()
-                  draw()
-                },
-              ),
-            ),
+            btn('Saved games & replays', showGames),
           ),
       ),
     ),
@@ -495,6 +481,22 @@ function draw() {
         el('a', { href: '../../' }, 'Studio Shelf'),
       ),
     ),
+  )
+}
+function showCollection() {
+  return workshop(over, mine() || { title: 'Collection', main: [], leaders: [], side: [] }, state.mode, null, 'Collection', true)
+}
+function showGames() {
+  return historyDialog(
+    over,
+    async (g) => {
+      resume = g
+      await carryOn()
+    },
+    async () => {
+      resume = await savedGame()
+      draw()
+    },
   )
 }
 let dealing = false
@@ -990,9 +992,9 @@ function help() {
     ['Online', 'Guests choose Ready. Open Menu for voice, spectator links and playmats.'],
     ['Glowing gold', 'A card you can use right now. Tap it, or drag it onto the table.'],
     ['Glowing green', 'A card or player you can choose. Drag a spell onto its target to do both at once.'],
-    ['Reading a card', 'Point at it with a mouse, or hold your finger on it.'],
+    ['Reading a card', 'Hover to preview, right-click or hold to inspect. Change the preview in Menu → Card inspector.'],
     ['Paying', 'Tidehall taps your lands for you. Tap them yourself first if it matters which.'],
-    ['Moving on', 'The big button always says what happens next. The space bar presses it.'],
+    ['Moving on', 'Space presses the main action at the table. Enter uses the focused card. Focused buttons keep their own shortcuts.'],
     ['Answering', 'The game stops when you can answer a spell or an attack. Otherwise it keeps going.'],
     ['Oops', 'The curved arrow takes your last move back.'],
   ]
@@ -1062,7 +1064,7 @@ else {
     state.with = 'friends'
     visit(tidyCode(next))
   })
-  if (code) state.with = 'friends'
+  if (code || hash === 'friends') state.with = 'friends'
   const saved = await savedGame()
   if (saved?.journal?.length && saved.v === 1) resume = saved
   await ensureDeck()
@@ -1070,6 +1072,8 @@ else {
   else if (code) visit(tidyCode(code))
   else if (hash === 'decks') app.querySelector('nav button')?.click()
   else if (hash === 'rules') help()
+  else if (hash === 'games') showGames()
+  else if (hash === 'collection') showCollection()
   // Fetch the engine quietly while decks are being chosen.
   if (!blocker() && !navigator.connection?.saveData)
     prepare((s) => ((share = s), dealing && dealButton.now?.relabel()))

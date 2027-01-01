@@ -257,6 +257,7 @@ function art(id, idx) {
   )
 }
 function draw() {
+  $('.tidehall-feature').hidden = !!(q || only || cat)
   const list = catalog.filter(
     ([id, n, g, d]) =>
       (!cat || cat === g) &&
@@ -345,7 +346,7 @@ if (recent.length) {
   el.className = 'row recent'
   el.innerHTML =
     '<small>Recent</small>' +
-    recent.map((v) => '<a class="btn" href="./workshop/index.html#' + v[0] + '">' + v[1] + '</a>').join('')
+    recent.map((v) => '<a class="btn" href="' + (v[0] === 'tidehall' ? './apps/tidehall/' : './workshop/index.html#' + v[0]) + '">' + v[1] + '</a>').join('')
   $('.filters').before(el)
 }
 document.documentElement.classList.toggle('dark', localStorage.shelfDark === '1')

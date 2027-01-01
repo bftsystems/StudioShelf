@@ -15,6 +15,22 @@ const lib = await import('./decklib.js')
 const { listText } = await import('./library.js')
 const { sample } = await import('./studio.js')
 const db = await catalogue()
+for (const n of ['Flickering Ward', 'Shielded by Faith', 'Arcane Lighthouse', 'Darksteel Mutation'])
+  assert.equal(db.get(key(n)).aiExclusion, 'All')
+for (const mode of ['commander', 'sixty', 'standard', 'pioneer', 'modern']) {
+  const used = []
+  for (const style of ['balanced', 'control', 'aggressive', 'ramp']) {
+    const bot = await lib.surprise(mode, used, style)
+    assert(inspect(bot, mode, db).ok, bot.title)
+    if (mode === 'commander' || mode === 'sixty') assert(!used.includes(bot.title))
+    used.push(bot.title)
+    for (const n of lib.names(bot)) {
+      const flag = db.get(key(n))?.aiExclusion
+      assert(!flag || (mode === 'commander' && flag === 'NonCommander'), bot.title + ' includes ' + n)
+    }
+  }
+}
+console.log('PASS surprise opponents avoid Forge exclusions in all five formats')
 const problem = 'Unimplemented Test Card'
 const deck = lib.tidy(lib.parseList('Deck\n59 Island\n1 ' + problem + '\n\nSideboard\n3 Plains (M21) 260', 'A deck'))
 const { report, deck: same, blocked } = await lib.playable(deck, 'sixty')
@@ -327,10 +343,11 @@ const masked = { ...visible, id: 'y', identity: { name: 'Sensitive', faceDown: t
 const frame = publicFrame({
   players: [{ id: 'one', name: 'Player', life: 12 }],
   zones: [{ ownerId: 'one', zone: 'battlefield', cards: [visible, masked] }],
-  stack: [masked],
+  stack: [masked, { sourceCard: masked }, { hidden: true, sourceCard: visible }, { sourceCard: visible }, { isCasting: true, sourceCard: visible }],
   combatAssignments: [{ blockerId: 'x' }],
 })
 assert(!JSON.stringify(frame).match(/Sensitive|99/))
+assert.deepEqual(frame.stack, ['Face down', 'Face down', 'Face down', 'Public'])
 assert(frame.players[0].board[0].blocking)
 assert.equal(frame.players[0].board[0].stats, '3/4')
 const prior = { players: [{ name: 'Player', life: 16, board: [] }], stack: [] }

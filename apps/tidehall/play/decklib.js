@@ -3,7 +3,7 @@
 import { copyAt } from './copies.js'
 import { collection, bundled, openRow, clean, parseList, importLink } from '../decks.js'
 import { plural, read, save } from './text.js'
-import { checkDeck, strict, catalogue } from './compat.js'
+import { checkDeck, strict, catalogue, inspect, allNames } from './compat.js'
 import { fold, front } from './names.js'
 import * as cards from './cards.js'
 
@@ -121,9 +121,11 @@ export async function lastDeck(mode) {
 }
 export const keepDeck = (mode, deck) => save('th2:deck:' + mode, deck)
 
-/** Someone new to play against. Skips decks the engine does not know in full. */
+const avoidForAI = (record, mode) =>
+  record?.aiExclusion === 'All' || (record?.aiExclusion === 'NonCommander' && mode !== 'commander')
+
 export async function surprise(mode, avoid = [], style = 'balanced') {
-  if (strict(mode)) return starter({ aggressive: 'R', control: 'U', ramp: 'G' }[style] || 'G')
+  if (strict(mode)) return starter({ aggressive: 'R', control: 'U', ramp: 'G' }[style] || 'G', true)
 
   const rows = (await readyMade(mode)).filter((r) => !avoid.includes(r.name) && !avoid.includes(r.id))
   const pool = mode === 'commander' ? rows.filter((r) => r.date >= '2019') : rows.filter((r) => r.date >= '2012')
@@ -143,18 +145,30 @@ export async function surprise(mode, avoid = [], style = 'balanced') {
               : 0)
       )
     }, 0)
+  // Draw without replacement. A small random sample can miss every AI-safe
+  // Commander deck. Use local checks here, then the host rechecks every seat.
   let best
-  for (let i = 0; i < 16 && pool.length; i++) {
-    const deck = await openReady(pool[Math.floor(Math.random() * pool.length)])
-    if ((await checkDeck(deck, mode)).ok) {
-      if (style === 'balanced') return deck
-      if (!best || rank(best) < rank(deck)) best = deck
+  let fewest = Infinity
+  let safe = 0
+  while (pool.length) {
+    const i = Math.floor(Math.random() * pool.length)
+    const row = pool[i]
+    pool[i] = pool.at(-1)
+    pool.pop()
+    const deck = await openReady(row)
+    const flagged = allNames(deck).filter((n) => avoidForAI(db.get(cards.key(n)), mode)).length
+    if (flagged > fewest || !inspect(deck, mode, db).ok) continue
+    if (!best || flagged < fewest || rank(deck) > rank(best)) {
+      best = deck
+      fewest = flagged
     }
+    if (!flagged) safe++
+    if (safe >= (style === 'balanced' ? 1 : 6)) break
   }
-  return best || lastStarter(mode)
+  if (!best) throw Error('No compatible opponent deck found. Choose a deck for the computer.')
+  return best
 }
-const lastStarter = (mode) => byId(mode, mode === 'commander' ? 'AhoyMateys_LCC' : 'GruulStompy_Q08')
-export async function starter(color) {
+export async function starter(color, forAI = false) {
   const db = await catalogue()
   const [land, title] = [
     { R: 'Mountain', W: 'Plains', U: 'Island', B: 'Swamp', G: 'Forest' }[color],
@@ -163,6 +177,7 @@ export async function starter(color) {
   const pool = [...db.values()].filter(
     (r) =>
       r.canonical === r.k &&
+      (!forAI || !avoidForAI(r, 'sixty')) &&
       !r.reason &&
       r.legal[0] === 'L' &&
       r.id === color &&

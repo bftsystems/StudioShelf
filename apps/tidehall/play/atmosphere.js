@@ -1,3 +1,4 @@
+import { stackCard, concealed } from './stack.js'
 import { el, btn, iconBtn, read, save } from './text.js'
 import { indexView } from './table.js'
 import { named } from './over.js'
@@ -169,21 +170,24 @@ export function stackView(g) {
     }
     const view = g.view,
       index = indexView(view)
-    const label = (id) =>
-      view.players.find((p) => p.id === id)?.name || index.get(id)?.card.identity?.name || view.stack.find((s) => s.id === id)?.identity?.name || 'Target'
+    const label = (id) => {
+      const card = index.get(id)?.card || stackCard(view.stack.find((s) => s.id === id), index)
+      return view.players.find((p) => p.id === id)?.name || (!concealed(card) && card?.identity?.name) || 'Target'
+    }
     list.replaceChildren(
       ...view.stack
         .slice()
         .reverse()
         .map((s, i) => {
-          const title = s.faceDown || s.isFaceDown || s.hidden || s.identity?.faceDown ? '' : s.identity?.name
+          const card = stackCard(s, index)
+          const title = card?.identity.name
           return el(
             'section.view-seat',
             {},
             el('h3', {}, i + 1 + '. ' + (title || 'Face down')),
             el('p', {}, label(s.controllerId), ...(s.targets || []).map((t) => ' → ' + label(t.id))),
             title && el('p', {}, s.text || ''),
-            title && btn('Read card', () => g.over.inspect(index.get(s.sourceId)?.card || named(title))),
+            title && btn('Read card', () => g.over.inspect(card)),
           )
         }),
     )

@@ -1,3 +1,4 @@
+import { stackCard, concealed } from './stack.js'
 import { Host, games, dropSavedGame } from './host.js'
 import { changes, stepLabel } from './events.js'
 import { version } from './version.js'
@@ -8,7 +9,7 @@ import * as cards from './cards.js'
 
 // This is deliberately an allow-list. Never send the engine's view, prompts,
 // private zones, log, deck lists, hidden identities, answers or seating tickets.
-const concealed = (c) => c.faceDown || c.isFaceDown || c.hidden || c.identity?.faceDown
+
 export function publicFrame(v) {
   const blockers = new Set((v.combatAssignments || []).map((b) => b.blockerId).filter(Boolean))
   const names = new Map(v.players.map((p) => [p.id, p.name]))
@@ -44,7 +45,7 @@ export function publicFrame(v) {
           })),
         ),
     })),
-    stack: v.stack.map((s) => (concealed(s) ? 'Face down' : s.identity?.name || 'Ability')),
+    stack: v.stack.filter((s) => !s.isCasting).map((s) => stackCard(s)?.identity.name || 'Face down'),
   }
 }
 function render(f, over, events = []) {

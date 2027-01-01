@@ -130,8 +130,8 @@ export function plan({ w, h, me, others, focus }) {
   return out
 }
 
-/** Cards fanned at the bottom edge. `lift` is the one being looked at. */
-export function fan(hand, n, lift = -1) {
+/** Keep hand hit boxes stable while reading adjacent cards. */
+export function fan(hand, n) {
   if (!n) return []
   const cw = hand.card
   const step = n > 1 ? Math.min(cw * 0.8, (hand.w - cw) / (n - 1)) : 0
@@ -141,8 +141,7 @@ export function fan(hand, n, lift = -1) {
   const top = hand.y + (cw * RATIO) / 2 + 6
   return Array.from({ length: n }, (_, i) => {
     const d = i - mid
-    let x = start + i * step
-    if (lift >= 0 && i !== lift) x += (Math.sign(i - lift) * cw * 0.42) / (1 + Math.abs(i - lift) * 0.55)
+    const x = start + i * step
     return { x: clamp(x, hand.x + cw * 0.3, hand.x + hand.w - cw * 0.3), y: top + (d * d * turn * cw) / 900, r: d * turn, w: cw }
   })
 }

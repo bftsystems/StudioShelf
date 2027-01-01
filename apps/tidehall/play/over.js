@@ -4,6 +4,7 @@ import { el, btn, icon, iconBtn, symbols, rules, costText, plural } from './text
 import { createCard, paint, lookUp, counterName } from './face.js'
 import * as cards from './cards.js'
 import { fold } from './names.js'
+import { RATIO } from './layout.js'
 
 const watched = new Set()
 cards.onCards(() => {
@@ -18,11 +19,15 @@ cards.onCards(() => {
 })
 /** A card that sits in a list or dialog instead of on the table. */
 export function still(card, opts = {}) {
+  return watchCard(card, opts).view.node
+}
+function watchCard(card, opts) {
   const view = createCard(card.id || '')
   view.node.classList.add('still-life')
-  paint(view, { ...card, tapped: false }, opts)
-  watched.add({ view, card: { ...card, tapped: false }, opts, seen: false })
-  return view.node
+  const record = { view, card: { ...card, tapped: false }, opts, seen: false }
+  paint(view, record.card, opts)
+  watched.add(record)
+  return record
 }
 /** Makes a table-style card out of a plain name, for lists before a game starts. */
 export const named = (name, rec = cards.find(name)) => {
@@ -62,6 +67,7 @@ export class Over {
   }
   destroy() {
     removeEventListener('keydown', this.onKey, true)
+    this.hoverEnd()
     this.closeAll()
   }
   toast(text, ms = 3600) {
@@ -72,12 +78,28 @@ export class Over {
   }
 
   // ---- hover preview -------------------------------------------------------
-  hover(card, { prints, x, w }) {
-    this.preview.replaceChildren(still(card, { prints }), this.#facts(card, { brief: true }))
+  hover(card, { prints, x, w, dock }) {
+    this.preview.classList.toggle('docked', !!dock)
+    this.preview.style.cssText = dock
+      ? `left:${dock.x}px;top:${dock.y}px;width:${dock.w}px;height:${dock.h}px;--w:${Math.min(dock.w - 8, Math.max(0, dock.h - 8) / RATIO)}px`
+      : ''
+    // Only one hover card is live at a time. Release the previous image
+    // subscription even when the pointer moves faster than artwork loads.
+    watched.delete(this.hoverRecord)
+    this.hoverRecord = watchCard(card, { prints })
+    this.preview.replaceChildren(this.hoverRecord.view.node)
+    const facts = this.#facts(card, { brief: true })
+    if (facts) this.preview.append(facts)
+    if (dock && dock.h > dock.w * 1.4 + 54) {
+      const description = card.text || lookUp(card, prints).face?.text
+      this.preview.append(el('div.preview-caption', {}, el('b', {}, card.identity.name), description && el('p', {}, symbols(description))))
+    }
     this.preview.hidden = false
-    this.preview.classList.toggle('left', x > w / 2)
+    this.preview.classList.toggle('left', !dock && x > w / 2)
   }
   hoverEnd() {
+    watched.delete(this.hoverRecord)
+    this.hoverRecord = null
     this.preview.hidden = true
   }
   #facts(card, { brief = false } = {}) {

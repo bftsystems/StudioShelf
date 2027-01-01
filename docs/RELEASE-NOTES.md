@@ -2,6 +2,15 @@
 
 [Open the site](https://bftsystems.github.io/StudioShelf/) · [Get Formcast AI](https://bftsystems.github.io/StudioShelf/downloads/) · [Return to the README](../README.md)
 
+## Tidehall · January 2027
+
+[Tidehall now has a home on Studio Shelf](../tidehall/). Open the table, invite friends, browse decks, check your collection or return to a saved game. Existing game links still work.
+
+- Surprise opponents prefer decks without Forge AI warnings. You can still pick a specific deck.
+- The log names spells and triggered abilities. Search by card name or ability text.
+- Space advances the main action when a card has focus. Enter uses the card.
+- Mouse previews stay beside the battlefield on wide screens. Choose **Menu → Card inspector** to switch to a floating preview or turn previews off.
+
 ## Photo boxes, lanterns and lamps · December 2026
 
 [LithophaneGlow](../apps/cylindrical-lithophane/README.md), until now Cylindrical Lithophane Studio, prints more than cylinders.

@@ -1,6 +1,6 @@
 # Tidehall
 
-[Sit down and play](https://bftsystems.github.io/StudioShelf/apps/tidehall/) · [Decks](https://bftsystems.github.io/StudioShelf/apps/tidehall/#decks) · [The open table](OPEN-TABLE.md)
+[Tidehall home](https://bftsystems.github.io/StudioShelf/tidehall/) · [Sit down and play](https://bftsystems.github.io/StudioShelf/apps/tidehall/) · [Decks](https://bftsystems.github.io/StudioShelf/apps/tidehall/#decks) · [The open table](OPEN-TABLE.md)
 
 Play with friends or computer opponents in your browser. Tidehall checks decks against its installed Forge rules engine. No account or local server required.
 
@@ -13,7 +13,7 @@ Play with friends or computer opponents in your browser. Tidehall checks decks a
 
 **With friends.** Both players should refresh Tidehall first. Choose **Friends online → Open a table**, then send the link or tell them the code. They need nothing but a browser. Your browser runs the game for everyone, so keep the page open. If anyone loses the connection or reloads, they get their seat back. If your own page closes, open Tidehall again and choose **Carry on**; your friends reconnect by themselves.
 
-**With computers.** Set the table difficulty or select Practice, Tactical or Forge AI beside each computer in a multi-opponent game. Hosts can also set the difficulty of a computer at an online table. **Use table difficulty** follows the shared setting. Native Forge seats follow the other seats in turn order. Your choices stay with the saved game.
+**With computers.** Surprise opponents prefer decks that pass the rules check and avoid cards Forge flags as hard for its AI to play. You can still choose an opponent’s deck yourself. Set the table difficulty or select Practice, Tactical or Forge AI beside each computer in a multi-opponent game. Hosts can also set the difficulty of a computer at an online table. **Use table difficulty** follows the shared setting. Native Forge seats follow the other seats in turn order. Your choices stay with the saved game.
 
 ## Fix a blocked deck
 
@@ -30,8 +30,8 @@ Play with friends or computer opponents in your browser. Tidehall checks decks a
 | --- | --- |
 | **Glows gold** | You can use this card now. Click it or drag it onto the table. On a phone, tap it for a close look with its actions, or drag it up out of your hand. |
 | **Glows green** | You can choose this card or player. Drop a spell on its target to do both at once. |
-| **Read a card** | Point at it, or hold your finger on it. The close look has the current wording, the rulings and **Change art**. |
-| **The big button** | Always says what happens next. The space bar presses it. |
+| **Read a card** | Hover on a wide screen for a side preview. Right-click or hold your finger on a card for a close look. The close look has the current wording, the rulings and **Change art**. |
+| **The big button** | Always says what happens next. Space presses it at the table, even with a card focused. Enter uses the focused card. Buttons and text fields keep their normal keyboard behavior. |
 | **Paying** | Lands are tapped for you. Tap them yourself first if it matters which. |
 | **The curved arrow** | Takes back your last move. Online, the others are asked first. In a long game with several computers this can take a while on a phone, and Tidehall tells you how long. |
 
@@ -39,7 +39,8 @@ The game stops for you when you can answer a spell or an attack, and moves on wh
 
 If you are knocked out and only computers are left, the game ends for you there. With friends still in it, you can stay and watch.
 
-- **Stack** updates while open and shows pending effects in resolution order with their targets. Open a life total for commander damage by source, or use **Menu → Commander damage** for the whole table. The log supports search.
+- **Stack** updates while open and shows pending effects in resolution order with their targets. Open a life total for commander damage by source, or use **Menu → Commander damage** for the whole table. Search **What happened** by card name or ability text. The log keeps the name shown at the time of the play.
+- **Menu → Card inspector** switches mouse previews between a side panel, a large floating card and off. The setting stays on this device.
 - **Menu → Playmat & portraits** lets you use your own images on this browser and dim the background behind the cards.
 - **Menu → Effects & sound** lets you choose **Full**, **Subtle** or **Off**. Use the action selector and **Preview** to try a sound and animation without making a move. Full shows trails, ripples and sparks. Subtle uses short pulses. Your device’s reduced-motion preference takes priority.
 - **Card sounds** mutes or enables all game audio. **Game sounds** adjusts actions such as draws, mana taps, casts, attacks and blocks. **Turn alerts** adjusts the cue at the start of your turn and reminders to act when an online game is in a background tab. Voice chat is separate. Settings are saved on this browser. If you hear nothing, tap the page and check the browser’s audio permission.

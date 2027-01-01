@@ -79,6 +79,8 @@ async function load() {
           rarity: '',
         }
         rec.canonical = key(name)
+        // Random excludes cards from generated piles, not coherent prebuilt decks.
+        rec.aiExclusion = script.match(/^AI:RemoveDeck:(All|NonCommander)\b/m)?.[1]
         rec.approx = adapted.has(rec.canonical)
         const mechanic = script.match(/beam me up|beamed up|assimilate|empower/i)?.[0]
         rec.reason = rec.approx ? 'Approximate rule' + (mechanic ? ' · ' + mechanic.toLowerCase() : '') : blocked.get(k) || ''

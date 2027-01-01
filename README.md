@@ -21,7 +21,7 @@ You can start without an account, API key or installation. [Generative 3D on Win
 | Art & light | Create layered and backlit designs | [ShadowBox Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#shadow) · [LithophaneGlow](https://bftsystems.github.io/StudioShelf/apps/cylindrical-lithophane/index.html) · [Story Lantern Studio](https://bftsystems.github.io/StudioShelf/apps/story-lantern/index.html) |
 | Art & light | Turn images and patterns into parts | [LineForge](https://bftsystems.github.io/StudioShelf/workshop/index.html#line) · [Relief Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#relief) · [PatternSmith](https://bftsystems.github.io/StudioShelf/workshop/index.html#pattern) · [PuzzleForge](https://bftsystems.github.io/StudioShelf/workshop/index.html#puzzle) |
 | Music | Transcribe, practice and plan acoustics | [Partwright](https://bftsystems.github.io/StudioShelf/apps/partwright/index.html) · [Vocal Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#vocal) · [Rhythm Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#rhythm) · [Acoustic Studio](https://bftsystems.github.io/StudioShelf/workshop/index.html#acoustic) |
-| Games | Play Magic with the computer or friends | [Tidehall](https://bftsystems.github.io/StudioShelf/apps/tidehall/index.html) |
+| Games | Play Magic with the computer or friends | [Tidehall](https://bftsystems.github.io/StudioShelf/tidehall/) · [Play now](https://bftsystems.github.io/StudioShelf/apps/tidehall/) |
 
 See the [tool reference](STUDIO-SHELF.md#tool-reference) for supported inputs, measurement tips and limitations.
 

@@ -1,3 +1,4 @@
+import { stackCard } from './stack.js'
 // Puts the engine's questions to the player. Whatever can be answered by
 // touching the cards on the table is answered there; lists and piles open over
 // it. There is always one main button, and Space presses it.
@@ -192,7 +193,8 @@ export class Ask {
     if (top) {
       const who = top.controllerId === me ? 'Your' : whose(this.name(top.controllerId))
       const spell = !index.has(top.sourceId)
-      title = top.controllerId === me ? `${top.identity.name} is waiting to resolve` : spell ? `${this.name(top.controllerId)} cast ${top.identity.name}` : `${who} ${top.identity.name}`
+      const source = stackCard(top, index)?.identity.name || 'Face-down card'
+      title = top.controllerId === me ? `${source} is waiting to resolve` : spell ? `${this.name(top.controllerId)} cast ${source}` : `${who} ${source}`
       text = plays.size ? 'Respond, or let it happen.' : ''
       keys = [
         { label: 'Skip this turn', hint: 'Do not ask again until this turn ends, unless you are attacked', run: () => pass({ skipTurn: view.turn }) },

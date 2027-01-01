@@ -1,0 +1,46 @@
+@font-face {
+  font-family: Grenze;
+  font-weight: 600;
+  src: url(../apps/tidehall/type/grenze-latin-600-normal.woff2);
+  font-display: swap;
+}
+.tidehall-feature {
+  margin-top: 26px;
+  padding: 24px 3.4% 28px;
+  border-radius: 18px;
+  color: #fff8ea;
+  background:
+    linear-gradient(90deg, #060e25cf, #060e2577 40%, transparent 70%),
+    url(../apps/tidehall/harbor.webp) 74% 18% / cover #111931;
+}
+.tidehall-feature div, .tidehall-feature nav {display: flex; align-items: center}
+.tidehall-feature div {
+  gap: 10px;
+  color: #ffdb98;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: .14em;
+  font-weight: 700;
+}
+.tidehall-feature h2 {margin: 7px 0 8px; font: 600 clamp(52px, 5vw, 72px)/.95 Grenze, Georgia, serif}
+.tidehall-feature p {color: #eef2ff; max-width: min(46%, 415px); line-height: 1.45; text-wrap: pretty}
+.tidehall-feature nav {gap: 22px; margin-top: 18px; font-size: 14px; font-weight: 650}
+.tidehall-feature nav a {padding-block: 12px}
+.tidehall-feature nav a:first-child {padding-inline: 20px; background: #ffd083; color: #151934; border-radius: 8px}
+.tidehall-feature nav span {margin-left: 6px}
+.tidehall-feature a:hover {text-decoration: underline; text-underline-offset: 4px}
+.tidehall-feature:not([hidden]) + .hero {margin-top: 28px}
+@media (max-width: 700px) {
+  .tidehall-feature {
+    margin-top: 18px;
+    padding: 20px;
+    background:
+      linear-gradient(0deg, #09122afd 0%, #09122aa6 51%, transparent 77%),
+      linear-gradient(90deg, #07102d70, transparent 70%),
+      url(../apps/tidehall/harbor.webp) 81% 12% / cover #111931;
+  }
+  .tidehall-feature h2 {margin-top: 36px}
+  .tidehall-feature p {max-width: 355px; font-size: 14px}
+  .tidehall-feature nav {gap: 16px; font-size: 13px}
+  .tidehall-feature nav a:first-child {padding-inline: 14px}
+}

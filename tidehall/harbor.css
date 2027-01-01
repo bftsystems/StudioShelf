@@ -1,0 +1,121 @@
+@font-face {
+  font-family: Grenze;
+  font-weight: 600;
+  src: url(../apps/tidehall/type/grenze-latin-600-normal.woff2);
+  font-display: swap;
+}
+@font-face {
+  font-family: Alegreya;
+  font-weight: 500;
+  src: url(../apps/tidehall/type/alegreya-sans-latin-500-normal.woff2);
+  font-display: swap;
+}
+@font-face {
+  font-family: Alegreya;
+  font-weight: 700;
+  src: url(../apps/tidehall/type/alegreya-sans-latin-700-normal.woff2);
+  font-display: swap;
+}
+* {box-sizing: border-box}
+body {
+  --gold: #ffd185;
+  --page: min(87%, 1320px);
+  margin: 0;
+  color: #fff8ea;
+  background: #0b1228;
+  font: 500 18px/1.35 Alegreya, sans-serif;
+}
+h1, h2, p {margin: 0}
+a {color: inherit; text-decoration: none}
+a:focus-visible {outline: 3px solid var(--gold); outline-offset: 5px}
+a:hover {color: var(--gold)}
+svg {width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8}
+header {position: absolute; width: 100%; background: linear-gradient(#080d20d9, #080d2060 55%, transparent)}
+header nav, .intro, .library, footer {width: var(--page); margin-inline: auto}
+header nav, header a, .actions, .actions a, .kicker {display: flex; align-items: center}
+header nav {gap: 32px; min-height: 84px}
+header a {gap: 9px; font-weight: 700; text-shadow: 0 1px 5px #0b1228}
+.back {margin-right: auto}
+.harbor {
+  display: grid;
+  align-items: center;
+  padding: 120px 0 74px;
+  min-height: clamp(535px, 68svh, 790px);
+  background:
+    linear-gradient(0deg, #0b1228, transparent 24%),
+    linear-gradient(90deg, #070d23e8, #09102ba6 35%, transparent 65%),
+    url(../apps/tidehall/harbor.webp) 74% 12% / cover;
+}
+.kicker {gap: 14px; color: var(--gold); text-transform: uppercase; letter-spacing: .17em; font-size: 15px; font-weight: 700}
+h1 {font: 600 clamp(92px, 10vw, 168px)/.96 Grenze, Georgia, serif; letter-spacing: -.025em; margin: 8px 0 20px; text-shadow: 0 6px 32px #070d23}
+.intro p {max-width: min(460px, 47vw); font-size: clamp(20px, 1.65vw, 25px); text-wrap: pretty}
+.actions {gap: 14px; margin: 30px 0 16px}
+.actions a {
+  justify-content: center;
+  min-height: 57px;
+  gap: 12px;
+  padding: 0 24px;
+  border: 1px solid #cfd7ff70;
+  background: #101a3bc9;
+  border-radius: 9px;
+  font-weight: 700;
+  font-size: 20px;
+}
+.actions .primary {
+  background: linear-gradient(#ffdc99, #f5b85c);
+  border-color: #ffd185;
+  color: #211931;
+  box-shadow: 0 3px 0 #98572b, 0 8px 26px #070d2366;
+  min-width: 172px;
+}
+.actions a:hover {border-color: var(--gold); filter: brightness(1.12)}
+.intro .note {font-size: 16px; color: #d2daef}
+.library {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-block: 1px solid #f7ce9038;
+  padding: 32px 0;
+  background: radial-gradient(ellipse at top, #1c2b506e, transparent 70%);
+}
+.library a {display: flex; gap: 18px; padding: 6px clamp(18px, 2.5vw, 46px)}
+.library a + a {border-left: 1px solid #f7ce9038}
+.library svg {flex: none; width: 36px; height: 36px; color: var(--gold); margin-top: 3px; stroke-width: 1.65}
+h2 {font: 600 clamp(25px, 2.3vw, 36px)/1.18 Grenze, Georgia, serif}
+.library h2::after {content: ' ›'; color: var(--gold)}
+.library p {color: #bfcbe3; margin-top: 7px; font-size: 17px}
+footer {display: flex; gap: 28px; justify-content: space-between; padding: 28px 0 38px; color: #9faecc; font-size: 14px}
+footer div {flex: none; font-size: 16px; color: #d2daef}
+footer p {max-width: 80ch}
+@media (max-width: 920px) {
+  .library a {flex-direction: column; gap: 10px}
+  .actions a {padding: 0 16px}
+  footer {flex-direction: column; gap: 14px}
+}
+@media (max-width: 700px) {
+  body {--page: 89%}
+  header nav {min-height: 64px; font-size: 16px}
+  header .manual {display: none}
+  .harbor {
+    padding: clamp(188px, 47vw, 280px) 0 34px;
+    min-height: 0;
+    background:
+      linear-gradient(180deg, #0b122880, transparent 14%, #0b122800 28%, #0b1228 65%),
+      url(../apps/tidehall/harbor.webp) 82% top / auto clamp(355px, 83vw, 490px) no-repeat;
+  }
+  .kicker {font-size: 13px; gap: 10px; letter-spacing: .13em; text-shadow: 0 1px 4px #000}
+  .kicker img {width: 28px; height: 28px}
+  h1 {font-size: clamp(78px, 21vw, 105px); margin: 5px 0 14px}
+  .intro p {max-width: 440px; font-size: 19px}
+  .actions {gap: 10px; margin: 22px 0 14px}
+  .actions a {min-width: 0; gap: 6px; padding: 0 13px; font-size: 17px; min-height: 51px}
+  .actions .primary {min-width: 0; padding: 0 20px}
+  .intro .note {font-size: 15px}
+  .library {grid-template-columns: 1fr; padding: 0}
+  .library a {flex-direction: row; padding: 22px 0; gap: 18px}
+  .library a + a {border: 0; border-top: 1px solid #f7ce902b}
+  .library p {margin-top: 4px}
+}
+@media (max-width: 370px) {
+  .actions a {padding: 0 10px}
+  .actions svg {display: none}
+}

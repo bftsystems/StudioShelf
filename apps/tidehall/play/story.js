@@ -1,3 +1,4 @@
+import { stackCard, concealed } from './stack.js'
 // Compares two moments of a game and tells what happened in between: lines for
 // the log and how long to pause so a person can follow along.
 import { indexView } from './table.js'
@@ -31,9 +32,14 @@ export function tell(before, after, me) {
   for (const s of after.stack) {
     if (old.has(s.id) || s.isCasting) continue
     const spell = !now.has(s.sourceId)
-    const card = { identity: s.identity, id: s.sourceId, text: s.text, types: [] }
+    const card = stackCard(s, now)
+    const word = card ? { card, ability: s.sourceAbilityText } : concealed(s) || concealed(s.sourceCard) ? 'a face-down card' : 'a card'
     const aims = [...new Set((s.targets || []).map((t) => t.id))]
-      .map((id) => (names[id] ? (id === me ? 'you' : names[id]) : now.get(id) ? { card: now.get(id).card } : null))
+      .map((id) => {
+        if (names[id]) return id === me ? 'you' : names[id]
+        const target = now.get(id)?.card || stackCard(after.stack.find((item) => item.id === id), now)
+        return target && !concealed(target) ? { card: target } : null
+      })
       .filter(Boolean)
     // Tapped, spent or sacrificed just now means someone chose to use it.
     const then = was.get(s.sourceId),
@@ -41,10 +47,10 @@ export function tell(before, after, me) {
     const used = then && (then.zone !== here?.zone || (!then.card.tapped && here.card.tapped && !here.card.isAttacking))
     say(
       spell
-        ? [names[s.controllerId], does(s.controllerId, ' cast ', ' casts '), { card }]
+        ? [names[s.controllerId], does(s.controllerId, ' cast ', ' casts '), word]
         : used
-          ? [names[s.controllerId], does(s.controllerId, ' used ', ' uses '), { card }]
-          : [{ card }, does(s.controllerId, ' triggers for you', ' triggers for ' + names[s.controllerId])],
+          ? [names[s.controllerId], does(s.controllerId, ' used ', ' uses '), word]
+          : [word, does(s.controllerId, ' triggers for you', ' triggers for ' + names[s.controllerId])],
       aims.length ? [' on ', list(aims)] : [],
     )
     wait(s.controllerId === me ? 420 : spell ? 1150 : 1000)

@@ -1,3 +1,4 @@
+import { fold } from './names.js'
 import { EffectLayer, reduced, showCues } from './effects.js'
 import { tableCues } from './cues.js'
 import { feedbackOptions } from './feedback.js'
@@ -51,6 +52,7 @@ export class GameScreen {
     )
     this.feed = el('ol.feed', { 'aria-hidden': 'true' })
     root.append(this.felt, this.feed, this.askNode, this.tools)
+    this.over = new Over(root)
     this.table = new Table(this.felt, {
       pip,
       tap: (id, place, how) => this.tap(id, place, how),
@@ -60,7 +62,7 @@ export class GameScreen {
       inspect: ({ id, place }) => this.inspect(id, place),
       hover: ({ view, place }) => this.hover(view.card, place),
       hoverEnd: () => this.over.hoverEnd(),
-      peek: (v) => (v ? this.hover(v.card, { x: 0, zone: 'hand' }) : this.over.hoverEnd()),
+      peek: (v) => (v ? this.hover(v.card, { x: 0, touch: true }) : this.over.hoverEnd()),
     })
     this.effects = new EffectLayer(this.felt)
     this.onVisibility = () => {
@@ -75,7 +77,6 @@ export class GameScreen {
     root.classList.toggle('effects-subtle', !!this.settings.subtle)
     this.table.prints = this.prints
     this.table.seatAt(this.me)
-    this.over = new Over(root)
     if (session.online) this.voice = new Voice(session, this.over)
     this.stackButton = btn('Stack', () => stackView(this), { hidden: true })
     this.stackButton.classList.add('stack-count')
@@ -378,13 +379,20 @@ export class GameScreen {
   }
   hover(card, place) {
     if (!card?.identity?.name) return
-    const r = this.root.getBoundingClientRect()
-    this.over.hover(card, { prints: this.prints[card.ownerId], x: place.x, w: this.table.lay?.stack ? this.table.lay.w : r.width })
+    const lay = this.table.lay
+    const mode = place.touch ? 'floating' : this.settings.preview || 'docked'
+    if (mode === 'off' || (mode === 'docked' && (lay.form === 'tall' || this.logNode))) return
+    this.over.hover(card, {
+      prints: this.prints[card.ownerId],
+      x: place.x,
+      w: lay.w,
+      dock: mode === 'docked' ? lay.stack : null,
+    })
   }
   inspect(id, place) {
     const at = indexView(this.view).get(id)
     const v = this.table.views.get(id)
-    const card = at?.card || v?.card
+    const card = place?.item ? place.card : at?.card || v?.card
     if (!card?.identity?.name) return
     this.over.hoverEnd()
     const item = place?.item
@@ -395,11 +403,11 @@ export class GameScreen {
     })
   }
   #key(e) {
-    if (e.target.closest?.('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey || this.over.open.length) return
+    if (e.defaultPrevented || e.target.closest?.('input, textarea, select, [contenteditable], a') || e.ctrlKey || e.metaKey || e.altKey || this.over.open.length) return
     if (e.key === ' ' || e.key === 'Enter') {
-      if (e.key === 'Enter' && e.target.closest?.('button')) return
-      if (e.repeat) return
+      if (e.target.closest?.('button')) return
       e.preventDefault()
+      if (e.repeat) return
       this.ask.press()
     } else if (e.key === 'Escape') this.ask.back()
     else if (e.key === 'z') this.undo()
@@ -434,7 +442,9 @@ export class GameScreen {
     this.feed.append(this.#line(line))
     while (this.feed.children.length > 18) this.feed.firstChild.remove()
     if (this.logList) {
-      this.logList.append(this.#line(line))
+      this.logList.querySelector('.empty')?.remove()
+      this.logList.append(this.#historyRow(line))
+      if (this.logList.children.length > 600) this.logList.firstChild.remove()
       this.logList.scrollTop = 1e9
     }
   }
@@ -444,7 +454,14 @@ export class GameScreen {
     if (at < 0) return
     this.log.length = at
     this.feed.replaceChildren(...this.log.slice(-18).map((l) => this.#line(l)))
-    this.logList?.replaceChildren(...this.log.map((l) => this.#line(l)))
+    this.logList?.replaceChildren(...this.log.map((l) => this.#historyRow(l)))
+  }
+  #historyRow(line) {
+    const row = this.#line(line)
+    const abilities = Array.isArray(line) ? line.map((part) => part?.ability || '').join(' ') : ''
+    row.dataset.search = fold(row.textContent + ' ' + abilities)
+    row.hidden = !row.dataset.search.includes(this.logQuery)
+    return row
   }
   #line(line) {
     if (line.turn) return el('li.newturn', {}, `Turn ${line.turn}. ${line.who}`)
@@ -456,13 +473,13 @@ export class GameScreen {
     )
   }
   #cardWord(card) {
-    const live = () => indexView(this.view).get(card.id)?.card || card
+    // Keep the public face recorded at the event, even after a zone or face change.
     return el(
       'button.word',
       {
         type: 'button',
-        onclick: () => this.over.inspect(live(), { prints: this.prints[card.ownerId] }),
-        onpointerenter: (e) => e.pointerType === 'mouse' && this.hover(live(), { x: 1e5 }),
+        onclick: () => this.over.inspect(card, { prints: this.prints[card.ownerId] }),
+        onpointerenter: (e) => e.pointerType === 'mouse' && this.hover(card, { x: 1e5 }),
         onpointerleave: () => this.over.hoverEnd(),
       },
       card.identity?.name || 'a card',
@@ -476,13 +493,15 @@ export class GameScreen {
     }
   }
   toggleLog() {
+    this.over.hoverEnd()
     if (this.logNode) {
       this.logNode.remove()
       this.logNode = this.logList = null
       return
     }
     this.logBtn.classList.remove('news')
-    this.logList = el('ol.lines', {}, this.log.length ? this.log.map((l) => this.#line(l)) : el('li', {}, 'Nothing has happened yet.'))
+    this.logQuery = ''
+    this.logList = el('ol.lines', {}, this.log.length ? this.log.map((l) => this.#historyRow(l)) : el('li.empty', {}, 'Nothing has happened yet.'))
     const chat =
       this.session.online &&
       el(
@@ -504,7 +523,8 @@ export class GameScreen {
       placeholder: 'Search match history',
       'aria-label': 'Search match history',
       oninput: () => {
-        for (const r of this.logList.children) r.hidden = !r.textContent.toLowerCase().includes(filter.value.toLowerCase())
+        this.logQuery = fold(filter.value)
+        for (const r of this.logList.children) r.hidden = !(r.dataset.search || '').includes(this.logQuery)
       },
     })
     this.logNode = el(
@@ -613,6 +633,17 @@ export class GameScreen {
             }),
         ),
         personalize(this),
+        el('h3', {}, 'Card inspector'),
+        el('select', {
+          'aria-label': 'Card inspector',
+          onchange: (e) => {
+            s.preview = e.target.value
+            this.over.hoverEnd()
+            keep()
+          },
+        }, [['docked', 'Side panel'], ['floating', 'Large floating card'], ['off', 'Off']].map(([value, label]) =>
+          el('option', { value, selected: value === (s.preview || 'docked') }, label))),
+        el('p.note', {}, 'Hover to preview. The side panel needs a wide screen. Right-click or hold a card for details.'),
         feedbackOptions(this, keep),
         el('h3', {}, 'Pace of the other players'),
         speed,

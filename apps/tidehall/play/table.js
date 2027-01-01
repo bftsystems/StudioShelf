@@ -1,3 +1,4 @@
+import { stackCard } from './stack.js'
 // Draws the table and turns touches into choices. Every card is one element
 // that lives for as long as the card does and glides from place to place, so a
 // drawn card really leaves the library and a dead creature really goes to the
@@ -27,7 +28,6 @@ export class Table {
     this.views = new Map()
     this.places = new Map()
     this.order = []
-    this.lift = -1
     this.marks = {}
     this.lines = []
     this.prints = {}
@@ -56,12 +56,16 @@ export class Table {
   }
   resize() {
     if (!this.view) return
+    this.over = null
+    this.hooks.hoverEnd?.()
     this.layer.classList.add('still')
     this.draw()
     requestAnimationFrame(() => requestAnimationFrame(() => this.layer.classList.remove('still')))
   }
   seatAt(me) {
     if (this.me === me) return
+    this.over = null
+    this.hooks.hoverEnd?.()
     this.me = me
     this.order = []
     this.views.forEach((v) => v.node.remove())
@@ -175,9 +179,8 @@ export class Table {
     this.order = this.order.filter((id) => ids.has(id))
     for (const c of hand) if (!this.order.includes(c.id)) this.order.push(c.id)
     const held = this.order.map((id) => hand.find((c) => c.id === id))
-    if (this.lift >= held.length) this.lift = -1
-    fan(lay.hand, held.length, this.lift).forEach((at, i) =>
-      want.set(held[i].id, { ...at, z: 200 + i, card: held[i], zone: 'hand', owner: me, lifted: i === this.lift }),
+    fan(lay.hand, held.length).forEach((at, i) =>
+      want.set(held[i].id, { ...at, z: 200 + i, card: held[i], zone: 'hand', owner: me }),
     )
     // Spells and abilities waiting to resolve.
     const seen = this.index
@@ -186,16 +189,15 @@ export class Table {
       const source = seen.get(item.sourceId)
       const spell = !source
       const key = spell && !want.has(item.sourceId) ? item.sourceId : 'stack:' + item.id
-      const known = source?.card || this.views.get(item.sourceId)?.card
-      const card =
-        known && known.identity?.name === item.identity.name ? known : { id: item.sourceId, identity: item.identity, types: [], text: item.text, color: '' }
+      const card = stackCard(item, seen)
       want.set(key, {
         ...spots[i],
         z: 400 + i,
-        card: { ...card, tapped: false, counters: {}, damage: 0, isAttacking: false },
+        card: { ...card, id: item.sourceId, tapped: false, counters: {}, damage: 0, isAttacking: false },
+        down: !card,
         zone: 'stack',
         owner: item.controllerId,
-        ability: spell && !/^stack:/.test(key) ? null : { text: item.text },
+        ability: !card || (spell && !/^stack:/.test(key)) ? null : { text: item.text || item.sourceAbilityText || '' },
         item,
       })
     })
@@ -310,6 +312,10 @@ export class Table {
       this.#set(v, p)
       v.place = p
     }
+    if (this.over && (!want.has(this.over) || want.get(this.over).down || want.get(this.over).zone !== this.places.get(this.over)?.zone)) {
+      this.over = null
+      this.hooks.hoverEnd?.()
+    }
     this.places = want
   }
   #grew(owner, zone) {
@@ -321,21 +327,8 @@ export class Table {
     const s = v.node.style
     const w = Math.round(p.w * 10) / 10
     const h = w * RATIO
-    let { x, y } = p
-    let r = p.r === 90 ? 0 : p.r || 0
-    let z = p.z
-    if (p.lifted && !this.touching) {
-      // The card under the pointer straightens up and grows until it can be read.
-      const grow = Math.min(this.lay.h * 0.56, 430) / RATIO
-      s.setProperty('--w', grow + 'px')
-      s.width = grow + 'px'
-      s.height = grow * RATIO + 'px'
-      x = Math.max(grow / 2 + 6, Math.min(this.lay.w - grow / 2 - 6, x))
-      y = this.lay.h - (grow * RATIO) / 2 - 8
-      s.transform = `translate3d(${x - grow / 2}px, ${y - (grow * RATIO) / 2}px, 0)`
-      s.zIndex = 600
-      return
-    }
+    const { x, y, z } = p
+    const r = p.r === 90 ? 0 : p.r || 0
     s.setProperty('--w', w + 'px')
     s.width = w + 'px'
     s.height = h + 'px'
@@ -621,11 +614,6 @@ export class Table {
     })
     return best
   }
-  setLift(i) {
-    if (this.lift === i) return
-    this.lift = i
-    this.draw()
-  }
   #gestures() {
     const { root } = this
     let press = null
@@ -651,7 +639,6 @@ export class Table {
       const { x, y } = point(e)
       press = { ...hit, x, y, touch: e.pointerType !== 'mouse', pid: e.pointerId, at: performance.now() }
       if (press.touch) {
-        this.touching = true
         press.timer = setTimeout(() => {
           if (!press || press.dragging) return
           press.held = true
@@ -662,7 +649,7 @@ export class Table {
     root.addEventListener('pointermove', (e) => {
       const { x, y } = point(e)
       if (!press) {
-        if (e.pointerType === 'mouse') this.#hover(e, x, y)
+        if (e.pointerType === 'mouse') this.#hover(e)
         return
       }
       if (press.pid !== e.pointerId || press.held) return
@@ -680,7 +667,7 @@ export class Table {
         if (press.touch && Math.abs(dx) > Math.abs(dy) * 1.1) press.scrub = true
         else if (!press.touch || dy < -6) {
           press.dragging = true
-          this.setLift(-1)
+          this.over = null
           press.node.setPointerCapture?.(e.pointerId)
           press.node.classList.add('dragged')
           this.hooks.hoverEnd?.()
@@ -723,7 +710,6 @@ export class Table {
       const p = press
       end()
       const { x, y } = point(e)
-      if (p.touch) setTimeout(() => (this.touching = false), 60)
       this.hooks.peek?.(null)
       if (p.held) return this.hooks.inspectEnd?.()
       if (p.dragging) {
@@ -751,7 +737,6 @@ export class Table {
       if (!press || press.pid !== e.pointerId) return
       const p = press
       end()
-      this.touching = false
       p.node?.classList.remove('dragged', 'ready')
       this.hooks.peek?.(null)
       if (p.held) this.hooks.inspectEnd?.()
@@ -759,17 +744,17 @@ export class Table {
     })
     root.addEventListener('pointerleave', (e) => {
       if (e.pointerType !== 'mouse' || press) return
-      this.setLift(-1)
       this.hooks.hoverEnd?.()
       this.over = null
     })
     root.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return
+      // Space belongs to GameScreen, even when a just-played land keeps focus.
+      if (e.defaultPrevented || e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey) return
       const hit = this.#at(e)
       if (!hit) return
       e.preventDefault()
       e.stopPropagation()
-      this.hooks.tap?.(hit.id, hit.place, {})
+      if (!e.repeat) this.hooks.tap?.(hit.key, hit.place, {})
     })
     this.strips.addEventListener('click', (e) => {
       const s = e.target.closest('.strip')
@@ -780,16 +765,8 @@ export class Table {
       if (s) this.hooks.zone?.(s.dataset.owner, s.dataset.zone)
     })
   }
-  #hover(e, x, y) {
-    const { hand } = this.lay || {}
+  #hover(e) {
     const hit = this.#at(e)
-    if (hand && hit?.place.zone === 'hand') {
-      this.setLift(this.order.indexOf(hit.id))
-      this.hooks.hoverEnd?.()
-      this.over = null
-      return
-    }
-    if (this.lift >= 0 && !(hand && y > hand.y + 4 && x > hand.x && x < hand.x + hand.w && hit?.place.zone === 'hand')) this.setLift(-1)
     const key = hit && !hit.place.down ? hit.key : null
     if (this.over === key) return
     this.over = key

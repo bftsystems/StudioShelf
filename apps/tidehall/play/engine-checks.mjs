@@ -1,3 +1,4 @@
+import { tell } from './story.js'
 // Offline browser-engine integration tests. Require real Forge events before
 // declaring a mechanic supported. Run on every candidate and scheduled check.
 import assert from 'node:assert/strict'
@@ -47,6 +48,7 @@ async function run(spell, side, observe) {
   const tried = new Set()
   const views = []
   const events = []
+  const history = []
   try {
     await new Promise((resolve, reject) => {
       stop = setTimeout(() => reject(Error('Timeout testing ' + spell)), 120000)
@@ -57,6 +59,7 @@ async function run(spell, side, observe) {
             if (m.kind === 'state') {
               const prev = views[seat]
               const view = views[seat] = m.state.gameView
+              if (seat && prev) history.push(...tell(prev, view, 'player-1').lines.filter(Array.isArray))
               if (!seat && prev) events.push(...tableCues(prev, view, 'player-0', indexView(prev), indexView(view)))
               if (seat === 1 && view.turn <= 1) assert(!JSON.stringify(view).includes(side[0]), 'private sideboard leaked')
               if (!seat && observe(view)) resolve()
@@ -96,6 +99,10 @@ async function run(spell, side, observe) {
     clearTimeout(stop)
     host?.close()
   }
+  const named = (part) => part?.card?.identity?.name === spell
+  assert(history.some((line) => line.includes(' casts ') && line.some(named)), 'Public cast missing from opponent history')
+  if (spell === 'Way of the Pyromancer')
+    assert(history.some((line) => named(line[0]) && line[0].ability?.includes('empower') && line[1].startsWith(' triggers')), 'Missing ability source')
   return events
 }
 let first
