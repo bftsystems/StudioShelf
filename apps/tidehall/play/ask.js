@@ -307,7 +307,6 @@ export class Ask {
                 tone: 'red',
                 run: () => {
                   mem.attacked = aim
-                  sfx.play('play')
                   this.reply({ type: 'declareAttackers', assignments: [...chosen].map(([attackerId, targetId]) => ({ attackerId, targetId })) })
                 },
               }

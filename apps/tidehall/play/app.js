@@ -1079,5 +1079,5 @@ else {
         for (const f of [files.worker, files.launcher, at('art/chart.svg'), at('type/alegreya-sans-latin-400-normal.woff2')]) fetch(f).catch(() => {})
       })
       .catch(() => {})
-  document.addEventListener('pointerdown', () => sfx.play('none'), { once: true })
+  for (const event of ['pointerdown','keydown','touchend']) document.addEventListener(event, sfx.unlock, { once: true, passive: true })
 }

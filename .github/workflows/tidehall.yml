@@ -29,6 +29,7 @@ jobs:
         with:
           node-version: 24
       - run: node play/release-checks.mjs
+      - run: node play/feedback-checks.mjs
       - name: Verify native Empower, opening choices and sideboards
         run: node play/engine-checks.mjs
       - if: github.event_name != 'push'

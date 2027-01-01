@@ -1,3 +1,6 @@
+import { EffectLayer, reduced, showCues } from './effects.js'
+import { tableCues } from './cues.js'
+import { feedbackOptions } from './feedback.js'
 import { Voice } from './voice.js'
 import { damageTable, damageRows, highlights, personalize, stackView, spectatorLink } from './atmosphere.js'
 // The table screen: takes what the engine says, lets it play out at a pace a
@@ -59,6 +62,17 @@ export class GameScreen {
       hoverEnd: () => this.over.hoverEnd(),
       peek: (v) => (v ? this.hover(v.card, { x: 0, zone: 'hand' }) : this.over.hoverEnd()),
     })
+    this.effects = new EffectLayer(this.felt)
+    this.onVisibility = () => {
+      if (document.hidden) {
+        this.effects.stop()
+        this.banner?.remove()
+        sfx.silence()
+      }
+    }
+    document.addEventListener('visibilitychange', this.onVisibility)
+    root.classList.toggle('effects-off', this.settings.effects === false)
+    root.classList.toggle('effects-subtle', !!this.settings.subtle)
     this.table.prints = this.prints
     this.table.seatAt(this.me)
     this.over = new Over(root)
@@ -106,6 +120,9 @@ export class GameScreen {
   }
   destroy() {
     this.dead = true
+    document.removeEventListener('visibilitychange', this.onVisibility)
+    this.effects.stop()
+    sfx.silence()
     this.voice?.destroy()
     this.broadcast?.stop()
     removeEventListener('keydown', this.onKey)
@@ -164,6 +181,10 @@ export class GameScreen {
     this.views[seat] = view
     if (seat !== this.seat) return
     if (m.jump) {
+      this.effects.stop()
+      sfx.silence()
+      this.banner?.remove()
+      this.table.float.replaceChildren()
       this.isOut = this.outShut = null
       this.table.resting = false
       this.queue = this.queue.filter(([s, x]) => s !== seat || x.kind !== 'prompt')
@@ -174,16 +195,21 @@ export class GameScreen {
       this.table.before = undefined
       this.#rewind(view.turn)
     }
-    const story = m.jump ? { lines: [], sounds: [], beat: 0 } : tell(before, view, this.me)
+    const story = m.jump ? { lines: [], beat: 0 } : tell(before, view, this.me)
     for (const l of story.lines) this.#write(l)
+    const oldPlaces = this.table.places
     this.table.update(view, { jump: m.jump || !before })
-    highlights(this, m.jump ? null : before, view)
+    highlights(this, view)
     this.broadcast?.send(view)
     this.#fit()
-    for (const s of story.sounds) sfx.play(s)
+    if (before && !m.jump) {
+      const cues = tableCues(before, view, this.me, this.table.before, this.table.index)
+      showCues(this, cues, oldPlaces)
+      sfx.playCues(cues)
+    }
     const pace = speeds[this.settings.speed] * (this.session.online && this.session.seats.filter((s) => s.kind !== 'bot').length > 1 ? 0.55 : 1)
     this.until = Math.max(this.until, performance.now() + story.beat * pace)
-    if (story.turn) this.#announce(view)
+    if (story.turn && this.settings.effects !== false && !reduced() && !document.hidden) this.#announce(view)
     this.undoBtn.disabled = !this.session.canUndo(this.seat)
     if (!before) this.#gather(view)
     // Knocked out while other people play on. The very end of a game follows right behind.
@@ -194,7 +220,9 @@ export class GameScreen {
     const mine = view.activePlayerId === this.me
     const who = view.players.find((p) => p.id === view.activePlayerId)
     this.banner?.remove()
-    const n = (this.banner = el('div.banner' + (mine ? '.mine' : ''), {}, el('b', {}, mine ? 'Your turn' : whose(who?.name) + ' turn')))
+    const n = (this.banner = el('div.banner' + (mine ? '.mine' : ''), {},
+      el('small', {}, 'Turn ' + view.turn),
+      el('b', {}, mine ? 'Your turn' : whose(who?.name) + ' turn')))
     this.root.append(n)
     setTimeout(() => n.remove(), 1300)
   }
@@ -299,7 +327,7 @@ export class GameScreen {
 
   // ---- what the player does --------------------------------------------------
   tap(id, place, how) {
-    sfx.play('none')
+    sfx.unlock()
     if (this.ask.tap(id, place, how)) return this.over.hoverEnd()
     if (how?.touch || place.zone === 'stack') return this.inspect(id, place)
     if (place.zone === 'hand' && this.ask.current?.prompt.input.type === 'chooseAction') {
@@ -585,21 +613,9 @@ export class GameScreen {
             }),
         ),
         personalize(this),
-        check(
-          'Mana and combat effects',
-          () => s.effects !== false,
-          (v) => {
-            s.effects = v
-            this.root.classList.toggle('effects-off', !v)
-          },
-        ),
+        feedbackOptions(this, keep),
         el('h3', {}, 'Pace of the other players'),
         speed,
-        check(
-          'Card sounds',
-          () => sfx.sound.on,
-          (v) => sfx.setSound(v),
-        ),
         check(
           'Tap my lands for me',
           () => s.autopay,
@@ -688,6 +704,9 @@ export class GameScreen {
 
   // ---- special moments ---------------------------------------------------------
   handover(seat) {
+    this.effects.stop()
+    this.banner?.remove()
+    sfx.silence()
     const name = this.session.seats[seat].name
     return new Promise((resolve) => {
       const shut = this.over.dialog(
@@ -867,7 +886,12 @@ export class GameScreen {
     this.ask.calm('')
     this.table.rest()
     this.#panelOver()
-    sfx.play(won ? 'win' : 'lose')
+    if (!this.isOut) sfx.play(won ? 'win' : best || out ? 'lose' : 'release')
+    if (won && this.settings.effects !== false && !reduced() && !document.hidden) {
+      this.effects.stop()
+      const {clientWidth:w,clientHeight:h} = this.felt
+      for (const side of [.18, .82]) this.effects.emit({kind:'win'}, {x:w*side,y:h*.45,w:118}, null, this.settings.subtle)
+    }
     const minutes = Math.max(1, Math.round((Date.now() - this.started) / 60000))
     const local = this.session.locals.length > 1
     const title = out ? 'The computers win' : local && winner ? `${winner.name} wins` : won ? 'You win' : winner ? `${winner.name} wins` : 'A draw'

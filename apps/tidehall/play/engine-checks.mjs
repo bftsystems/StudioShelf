@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import '../tools/node-platform.mjs'
+import { indexView } from './table.js'
+import { tableCues } from './cues.js'
 import { Host } from './host.js'
 import { check, fallback } from './answers.js'
 import { catalogue, inspect } from './compat.js'
@@ -44,6 +46,7 @@ async function run(spell, side, observe) {
   let host, stop, count = 0
   const tried = new Set()
   const views = []
+  const events = []
   try {
     await new Promise((resolve, reject) => {
       stop = setTimeout(() => reject(Error('Timeout testing ' + spell)), 120000)
@@ -52,7 +55,9 @@ async function run(spell, side, observe) {
         message(seat, m) {
           try {
             if (m.kind === 'state') {
+              const prev = views[seat]
               const view = views[seat] = m.state.gameView
+              if (!seat && prev) events.push(...tableCues(prev, view, 'player-0', indexView(prev), indexView(view)))
               if (seat === 1 && view.turn <= 1) assert(!JSON.stringify(view).includes(side[0]), 'private sideboard leaked')
               if (!seat && observe(view)) resolve()
               return
@@ -91,9 +96,10 @@ async function run(spell, side, observe) {
     clearTimeout(stop)
     host?.close()
   }
+  return events
 }
 let first
-await run('Way of the Pyromancer', [...names.filter((n) => n !== 'Way of the Pyromancer'), 'All Good Things...'], (view) => {
+const feedback = await run('Way of the Pyromancer', [...names.filter((n) => n !== 'Way of the Pyromancer'), 'All Good Things...'], (view) => {
   const jaces = view.zones.filter((z) => z.zone === 'battlefield').flatMap((z) => z.cards || [])
     .filter((c) => c.identity?.tokenScript === 'u_empower_jace')
   if (!jaces.length) return false
@@ -105,6 +111,11 @@ await run('Way of the Pyromancer', [...names.filter((n) => n !== 'Way of the Pyr
   assert.equal(token.id, first, 'Empower must reuse the existing token')
   return true
 })
+for (const kind of ['draw','turn','mana','cast','ability','enter','token','counter'])
+  assert(feedback.some((c) => c.kind === kind), 'Missing cue for ' + kind)
+assert.equal(feedback.filter((c) => c.kind === 'cast').length, 2, 'Triggered abilities do not replay cast cues')
+assert(feedback.some((c) => c.kind === 'counter' && c.at === first && c.delta === 2))
+console.log('PASS action feedback from real engine frames')
 console.log('PASS Empower created one token and increased its loyalty from 2 to 4')
 await run('Burning Wish', ['Divination'], (view) =>
   view.zones.some((z) => z.zone === 'hand' && z.ownerId === 'player-0' && z.cards?.some((c) => c.identity?.name === 'Divination')))

@@ -1,5 +1,5 @@
 // Compares two moments of a game and tells what happened in between: lines for
-// the log, sounds, and how long to pause so a person can follow along.
+// the log and how long to pause so a person can follow along.
 import { indexView } from './table.js'
 import { num, whose } from './text.js'
 
@@ -11,7 +11,7 @@ const group = (cards) => {
 }
 
 export function tell(before, after, me) {
-  const out = { lines: [], sounds: [], beat: 0, turn: false }
+  const out = { lines: [], beat: 0, turn: false }
   const wait = (ms) => (out.beat = Math.max(out.beat, ms))
   const say = (...parts) => out.lines.push(parts.flat(4))
   if (!after) return out
@@ -25,15 +25,11 @@ export function tell(before, after, me) {
     out.turn = true
     out.lines.push({ turn: after.turn, who: after.activePlayerId === me ? 'Your turn' : whose(names[after.activePlayerId]) + ' turn' })
     wait(520)
-    if (after.activePlayerId === me) out.sounds.push('turn')
   }
 
-  const old = new Set(before.stack.map((s) => s.id))
+  const old = new Set(before.stack.filter((s) => !s.isCasting).map((s) => s.id))
   for (const s of after.stack) {
     if (old.has(s.id) || s.isCasting) continue
-    if (before.stack.some((x) => x.isCasting && x.sourceId === s.sourceId) && s.controllerId === me) {
-      /* our own spell, already on its way */
-    }
     const spell = !now.has(s.sourceId)
     const card = { identity: s.identity, id: s.sourceId, text: s.text, types: [] }
     const aims = [...new Set((s.targets || []).map((t) => t.id))]
@@ -51,7 +47,6 @@ export function tell(before, after, me) {
           : [{ card }, does(s.controllerId, ' triggers for you', ' triggers for ' + names[s.controllerId])],
       aims.length ? [' on ', list(aims)] : [],
     )
-    out.sounds.push('play')
     wait(s.controllerId === me ? 420 : spell ? 1150 : 1000)
   }
 
@@ -83,7 +78,6 @@ export function tell(before, after, me) {
   per(made, (o, c) => say(names[o], does(o, ' created ', ' creates '), c))
   per(entered, (o, c) => say(c, ' entered under ', does(o, 'your control', whose(names[o]) + ' control')))
   if (lands.length + made.length + entered.length) {
-    out.sounds.push('play')
     wait([...lands, ...made, ...entered].some((x) => x.owner !== me) ? 520 : 200)
   }
   if (died.length) {
@@ -105,16 +99,11 @@ export function tell(before, after, me) {
     const o = fresh[0].card.controllerId
     const at = [...new Set(fresh.map((f) => f.card.attackingPlayerId))].map((id) => (id === me ? 'you' : names[id])).filter(Boolean)
     say(names[o], does(o, ' attacked ', ' attacks '), list(at), ' with ', list(group(fresh.map((f) => f.card))))
-    out.sounds.push('tap')
     wait(o === me ? 300 : 1000)
   }
   const blocks = (after.combatAssignments || []).filter((b) => !(before.combatAssignments || []).some((x) => x.blockerId === b.blockerId && x.attackerId === b.attackerId))
   for (const b of blocks) if (now.get(b.blockerId) && now.get(b.attackerId)) say({ card: now.get(b.blockerId).card }, ' blocks ', { card: now.get(b.attackerId).card })
   if (blocks.length) wait(700)
-
-  let turned = false
-  for (const [id, n] of now) if (n.zone === 'battlefield' && was.get(id)?.zone === 'battlefield' && was.get(id).card.tapped !== n.card.tapped) turned = true
-  if (turned) out.sounds.push('tap')
 
   for (const p of after.players) {
     const o = before.players.find((x) => x.id === p.id)
@@ -122,7 +111,6 @@ export function tell(before, after, me) {
     const d = p.life - o.life
     if (d) {
       say(names[p.id], does(p.id, d < 0 ? ' lost ' : ' gained ', d < 0 ? ' loses ' : ' gains '), Math.abs(d) + ' life', ` (${num(p.life)})`)
-      out.sounds.push(d < 0 ? 'hit' : 'heal')
       wait(620)
     }
     if (o.status === 'playing' && p.status !== 'playing') {

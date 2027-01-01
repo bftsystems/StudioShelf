@@ -221,58 +221,13 @@ export function damageTable(g) {
   }
   g.refreshDamage()
 }
-export function highlights(g, before, v) {
+export function highlights(g, v) {
   g.refreshStack?.()
   g.refreshDamage?.()
   const n = v.stack.length
   g.stackButton.hidden = !n
   g.stackButton.textContent = 'Stack · ' + n
   dress(g)
-  if (!before || matchMedia('(prefers-reduced-motion: reduce)').matches || g.settings.effects === false) return
-  const was = indexView(before)
-  const spot = (id) => g.table.views.get(id)?.node || g.table.stripViews.get(id)?.node
-  function fly(from, to, kind, color = '#f6c261') {
-    const a = spot(from)?.getBoundingClientRect(),
-      b = spot(to)?.getBoundingClientRect()
-    if (!a?.width || !b?.width) return
-    const x = a.x + a.width / 2,
-      y = a.y + a.height / 2,
-      dx = b.x + b.width / 2 - x,
-      dy = b.y + b.height / 2 - y
-    const node = el('span.spark.' + kind, { style: 'left:' + x + 'px;top:' + y + 'px;--tint:' + color })
-    g.root.append(node)
-    const anim = node.animate(
-      [
-        { opacity: 0, transform: 'scale(.25)' },
-        { opacity: 1, offset: 0.24, transform: 'translate(' + dx * 0.22 + 'px,' + (dy * 0.22 - 28) + 'px)' },
-        { opacity: 0.95, offset: 0.8, transform: 'translate(' + dx * 0.9 + 'px,' + dy * 0.9 + 'px)' },
-        { opacity: 0, transform: 'translate(' + dx + 'px,' + dy + 'px) scale(2)' },
-      ],
-      { duration: kind === 'mana' ? 550 : 390, easing: 'ease-out' },
-    )
-    anim.onfinish = () => node.remove()
-  }
-  for (const p of v.players) {
-    const diff = p.life - before.players.find((x) => x.id === p.id)?.life
-    const badge = g.table.stripViews?.get(p.id)?.life
-    if (diff && badge)
-      badge.animate([{ color: diff > 0 ? '#85ffcb' : '#ffa49d', transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 530, easing: 'ease-out' })
-  }
-  const top = v.stack.at(-1)
-  for (const z of v.zones.filter((z) => z.zone === 'battlefield'))
-    for (const c of z.cards) {
-      const prior = was.get(c.id)?.card
-      if (!prior) continue
-      if (c.tapped && !prior.tapped && c.types?.includes('Land')) {
-        const spell = top?.controllerId === c.controllerId && ['stack:' + top.id, top.sourceId].find((id) => spot(id))
-        const color = { Plains: '#ffeba7', Island: '#84d9ff', Swamp: '#d5aaff', Mountain: '#ff855b', Forest: '#69ffc6' }[c.identity.name]
-        fly(c.id, spell || c.controllerId, 'mana', color)
-      }
-      if (c.isAttacking && !prior.isAttacking) fly(c.id, c.attackTargetId || c.attackingPlayerId, 'strike', '#ff936a')
-    }
-  for (const b of v.combatAssignments || [])
-    if (!(before.combatAssignments || []).some((o) => o.attackerId === b.attackerId && o.blockerId === b.blockerId))
-      fly(b.blockerId, b.attackerId, 'strike', '#9adfff')
 }
 export async function spectatorLink(g) {
   try {

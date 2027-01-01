@@ -1,92 +1,262 @@
-// Card sounds made on the spot, so there is nothing to download.
+// Original tabletop foley. Short filtered noise, impacts and resonances, with
+// one shared output stage. Voice chat is an independent WebRTC stream.
 import { read, save } from './text.js'
-let ctx = null,
-  noise = null
-export const sound = { on: read('th2:sound', true) }
+
+const clamp = (n) => Math.min(100, Math.max(0, Number(n) || 0))
+export const sound = {
+  on: read('th2:sound', true),
+  volume: clamp(read('th3:volume', 68)),
+  alerts: clamp(read('th3:alerts', 55)),
+}
+let ctx, noise, master, table, alerts, bus
+const active = new Set()
+const last = new Map()
+const level = (n) => (n / 100) ** 1.45
+function adjust(node, n) {
+  if (!node) return
+  node.gain.cancelScheduledValues(ctx.currentTime)
+  node.gain.setTargetAtTime(n, ctx.currentTime, 0.012)
+}
+export function setVolume(channel, value) {
+  if (channel !== 'alerts' && channel !== 'volume') return
+  sound[channel] = clamp(value)
+  save('th3:' + channel, sound[channel])
+  adjust(channel === 'alerts' ? alerts : table, level(sound[channel]))
+}
+export function silence() {
+  for (const source of active) {
+    try {
+      source.stop()
+    } catch {
+      /* already ended */
+    }
+  }
+  active.clear()
+  last.clear()
+}
 export function setSound(on) {
   sound.on = on
   save('th2:sound', on)
+  if (on) unlock()
+  else silence()
+  adjust(master, on ? 1 : 0)
 }
-function audio() {
-  if (!sound.on) return null
+export function unlock() {
+  if (!sound.on) return false
   try {
-    ctx ||= new (window.AudioContext || window.webkitAudioContext)()
-    if (ctx.state === 'suspended') ctx.resume()
-    if (!noise) {
+    if (!ctx) {
+      const Audio = window.AudioContext || window.webkitAudioContext
+      if (!Audio) return false
+      ctx = new Audio({ latencyHint: 'interactive' })
+      master = ctx.createGain()
+      const limiter = ctx.createDynamicsCompressor()
+      limiter.threshold.value = -14
+      limiter.ratio.value = 8
+      limiter.attack.value = 0.002
+      limiter.release.value = 0.14
+      table = ctx.createGain()
+      alerts = ctx.createGain()
+      table.gain.value = level(sound.volume)
+      alerts.gain.value = level(sound.alerts)
+      table.connect(master)
+      alerts.connect(master)
+      master.connect(limiter).connect(ctx.destination)
       noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
       const d = noise.getChannelData(0)
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
     }
-    return ctx
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume().catch(() => {})
+    return !!noise && ctx.state !== 'closed'
   } catch {
-    return null
+    return false
   }
 }
-// A short breath of filtered noise: card on card, card on cloth.
-function brush(at, { len = 0.07, from = 2600, to = 900, gain = 0.16, q = 0.8 }) {
-  const s = ctx.createBufferSource(),
-    f = ctx.createBiquadFilter(),
-    g = ctx.createGain()
-  s.buffer = noise
-  s.loop = true
+function voice(src, lastNode, t, len, gain, rise = 0.006) {
+  if (active.size >= 48) return
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(0, t)
+  g.gain.linearRampToValueAtTime(gain, t + rise)
+  g.gain.exponentialRampToValueAtTime(0.0002, t + len)
+  g.gain.linearRampToValueAtTime(0, t + len + 0.008)
+  lastNode.connect(g).connect(bus)
+  active.add(src)
+  src.onended = () => {
+    active.delete(src)
+    g.disconnect()
+  }
+  if (src.buffer) src.start(t, Math.random() * 0.5)
+  else src.start(t)
+  src.stop(t + len + 0.012)
+}
+function brush(t, len, from, to, gain, q = 0.85, rise) {
+  const src = ctx.createBufferSource(),
+    f = ctx.createBiquadFilter()
+  src.buffer = noise
+  src.loop = true
   f.type = 'bandpass'
   f.Q.value = q
-  f.frequency.setValueAtTime(from, at)
-  f.frequency.exponentialRampToValueAtTime(to, at + len)
-  g.gain.setValueAtTime(0, at)
-  g.gain.linearRampToValueAtTime(gain, at + 0.006)
-  g.gain.exponentialRampToValueAtTime(0.0008, at + len)
-  s.connect(f).connect(g).connect(ctx.destination)
-  s.start(at, Math.random() * 0.8)
-  s.stop(at + len + 0.02)
+  f.frequency.setValueAtTime(from, t)
+  f.frequency.exponentialRampToValueAtTime(to, t + len)
+  src.connect(f)
+  voice(src, f, t, len, gain, rise)
 }
-function tone(at, { hz = 440, len = 0.25, gain = 0.06, type = 'sine', to = hz }) {
-  const o = ctx.createOscillator(),
-    g = ctx.createGain()
-  o.type = type
-  o.frequency.setValueAtTime(hz, at)
-  o.frequency.exponentialRampToValueAtTime(to, at + len)
-  g.gain.setValueAtTime(0, at)
-  g.gain.linearRampToValueAtTime(gain, at + 0.012)
-  g.gain.exponentialRampToValueAtTime(0.0006, at + len)
-  o.connect(g).connect(ctx.destination)
-  o.start(at)
-  o.stop(at + len + 0.02)
+function ring(t, hz, end, len, gain, rise, type = 'sine') {
+  const src = ctx.createOscillator()
+  src.type = type
+  src.frequency.setValueAtTime(hz, t)
+  src.frequency.exponentialRampToValueAtTime(end, t + len)
+  voice(src, src, t, len, gain, rise)
 }
-const plays = {
-  draw: (t) => brush(t, { len: 0.11, from: 1500, to: 4200, gain: 0.1 }),
-  play: (t) => {
-    brush(t, { len: 0.06, from: 3000, to: 1200, gain: 0.12 })
-    brush(t + 0.055, { len: 0.09, from: 700, to: 180, gain: 0.34, q: 0.6 })
-  },
-  tap: (t) => brush(t, { len: 0.05, from: 2400, to: 1300, gain: 0.1 }),
-  shuffle: (t) => {
-    for (let i = 0; i < 16; i++) brush(t + i * 0.034 + Math.random() * 0.01, { len: 0.035, from: 3400, to: 1700, gain: 0.05 + (i % 8) * 0.008 })
-    brush(t + 0.62, { len: 0.1, from: 800, to: 240, gain: 0.26 })
-  },
-  hit: (t) => {
-    brush(t, { len: 0.12, from: 520, to: 90, gain: 0.5, q: 0.5 })
-    tone(t, { hz: 130, to: 52, len: 0.2, gain: 0.16, type: 'triangle' })
-  },
-  heal: (t) => {
-    tone(t, { hz: 523, len: 0.24, gain: 0.04 })
-    tone(t + 0.09, { hz: 784, len: 0.34, gain: 0.04 })
-  },
-  turn: (t) => {
-    tone(t, { hz: 392, len: 0.5, gain: 0.05, type: 'triangle' })
-    tone(t + 0.13, { hz: 587, len: 0.7, gain: 0.045, type: 'triangle' })
-  },
-  ask: (t) => tone(t, { hz: 660, len: 0.18, gain: 0.03, type: 'triangle' }),
-  dice: (t) => {
-    for (let i = 0; i < 7; i++) brush(t + i * i * 0.016, { len: 0.03, from: 2500 - i * 150, to: 1100, gain: 0.2 - i * 0.02, q: 2.5 })
-  },
-  win: (t) => [392, 494, 587, 784].forEach((hz, i) => tone(t + i * 0.13, { hz, len: 0.8, gain: 0.055, type: 'triangle' })),
-  lose: (t) => [392, 330, 262].forEach((hz, i) => tone(t + i * 0.2, { hz, len: 0.8, gain: 0.05, type: 'triangle' })),
+function thud(t, strength = 1) {
+  brush(t, 0.16, 740, 120, 0.44 * strength, 0.6)
+  ring(t, 162, 54, 0.23, 0.22 * strength, 0.004, 'triangle')
 }
-const last = {}
-export function play(name) {
+function glass(t, hz, strength = 1) {
+  ring(t, hz, hz * 1.015, 0.42, 0.088 * strength)
+  ring(t, hz * 2.67, hz * 2.64, 0.22, 0.038 * strength)
+  brush(t, 0.042, 4800, 2000, 0.13 * strength)
+}
+const sounds = {
+  draw(t) {
+    brush(t, 0.16, 1150, 4600, 0.18, 0.85, 0.042)
+    brush(t + 0.073, 0.082, 4300, 1200, 0.11)
+  },
+  land(t) {
+    brush(t, 0.12, 3100, 720, 0.15)
+    thud(t + 0.067, 0.63)
+  },
+  tap: (t) => brush(t, 0.072, 2400, 980, 0.17),
+  untap(t) {
+    brush(t, 0.17, 620, 2300, 0.15, 1, 0.025)
+    brush(t + 0.065, 0.085, 920, 2600, 0.11)
+  },
+  shuffle(t) {
+    for (let i = 0; i < 14; i++) brush(t + i * 0.032 + Math.random() * 0.008, 0.048, 3600, 1330, 0.06 + (i % 7) * 0.012)
+    thud(t + 0.49, 0.55)
+  },
+  mana(t, hue) {
+    const hz = { W: 846, U: 670, B: 374, R: 512, G: 445 }[hue] || 593
+    brush(t, 0.18, 700, 2900, 0.17, 1.7)
+    ring(t, hz * 0.64, hz * 1.15, 0.24, 0.085, 0.025)
+    glass(t + 0.072, hz, 0.38)
+  },
+  cast(t) {
+    brush(t, 0.36, 330, 6250, 0.33, 1.7, 0.127)
+    ring(t, 122, 572, 0.33, 0.105, 0.085)
+    glass(t + 0.16, 882, 0.8)
+  },
+  ability(t) {
+    brush(t, 0.2, 510, 3400, 0.24, 2, 0.06)
+    glass(t + 0.06, 994, 0.7)
+  },
+  release(t) {
+    brush(t, 0.25, 2900, 240, 0.16, 1.35, 0.04)
+    ring(t, 396, 162, 0.24, 0.056)
+  },
+  enter(t) {
+    brush(t, 0.28, 1800, 120, 0.34, 1.3, 0.062)
+    thud(t + 0.11)
+    glass(t + 0.12, 537, 0.65)
+  },
+  token(t) {
+    brush(t, 0.23, 500, 3900, 0.16, 1.7, 0.064)
+    glass(t + 0.045, 736)
+  },
+  counter(t) {
+    glass(t, 1080, 0.75)
+    brush(t + 0.03, 0.09, 920, 245, 0.14)
+  },
+  attack(t) {
+    brush(t, 0.28, 350, 3900, 0.45, 0.86, 0.075)
+    brush(t + 0.07, 0.22, 3100, 270, 0.21, 1.2, 0.045)
+    ring(t, 180, 65, 0.24, 0.108, 0.045)
+  },
+  block(t) {
+    brush(t, 0.14, 5350, 1650, 0.38)
+    thud(t, 0.75)
+    glass(t, 632, 1.1)
+    ring(t, 1364, 1304, 0.35, 0.045)
+  },
+  hit(t) {
+    thud(t, 1.3)
+    brush(t + 0.028, 0.19, 2200, 162, 0.24)
+  },
+  heal(t) {
+    brush(t, 0.44, 950, 3600, 0.115, 1, 0.105)
+    ring(t, 457, 810, 0.54, 0.107, 0.094)
+    glass(t + 0.12, 938, 0.65)
+  },
+  fall(t) {
+    thud(t, 0.76)
+    brush(t, 0.42, 3700, 105, 0.34, 1.6, 0.052)
+    for (let i = 0; i < 5; i++) brush(t + 0.055 + i * 0.037, 0.08, 2100 - i * 220, 380, 0.105)
+  },
+  exile(t) {
+    brush(t, 0.41, 2600, 98, 0.29, 2, 0.095)
+    ring(t, 884, 105, 0.42, 0.1, 0.06)
+  },
+  turn(t) {
+    glass(t, 571, 1.1)
+    ring(t, 278, 281, 0.65, 0.085, 0.02)
+  },
+  ask: (t) => glass(t, 776),
+  dice(t) {
+    for (let i = 0; i < 7; i++) brush(t + i * i * 0.016, 0.043, 2500 - i * 150, 1100, 0.24 - i * 0.02, 2.5)
+  },
+  win(t) {
+    brush(t, 0.62, 320, 5100, 0.3, 1, 0.18)
+    glass(t + 0.17, 825)
+    glass(t + 0.19, 556)
+    thud(t + 0.17, 0.7)
+  },
+  lose(t) {
+    thud(t, 0.8)
+    brush(t, 0.62, 1320, 175, 0.32, 1.1, 0.132)
+    ring(t, 240, 76, 0.59, 0.096)
+  },
+}
+const cooldown = { mana: 135, draw: 140, hit: 120, turn: 600, enter: 160, untap: 250, ask: 900, counter: 140, cast: 105, token: 170 }
+export function play(kind, hue, preview = false) {
+  const name = kind === 'wound' ? 'hit' : kind
+  const alert = name === 'turn' || name === 'ask'
+  if (!sound.on || !Object.hasOwn(sounds, name) || !(alert ? sound.alerts : sound.volume)) return
+  if (!preview && document.hidden && !alert) return
   const now = performance.now()
-  if (now - (last[name] || 0) < 45) return
-  last[name] = now
-  if (audio()) plays[name]?.(ctx.currentTime + 0.005)
+  if (!preview && now - (last.get(name) ?? -Infinity) < (cooldown[name] || 85)) return
+  if (!unlock()) return
+  if (!preview) last.set(name, now)
+  bus = alert ? alerts : table
+  sounds[name](ctx.currentTime + 0.006, hue)
+}
+// One confirmation per action type. A whole army blocking together should
+// sound like one clash, not a dozen copies of the same impact.
+export function playCues(cues) {
+  const kinds = new Map()
+  for (const cue of cues) if (!cue.silent && !kinds.has(cue.kind)) kinds.set(cue.kind, cue.hue)
+  if (kinds.has('turn')) play('turn')
+  let budget = 3
+  for (const name of [
+    'hit',
+    'heal',
+    'block',
+    'attack',
+    'wound',
+    'cast',
+    'enter',
+    'exile',
+    'fall',
+    'token',
+    'mana',
+    'counter',
+    'ability',
+    'land',
+    'draw',
+    'release',
+    'untap',
+    'tap',
+  ]) {
+    if (!kinds.has(name) || (name === 'wound' && kinds.has('hit'))) continue
+    play(name, kinds.get(name))
+    if (--budget === 0) break
+  }
 }

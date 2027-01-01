@@ -6,7 +6,6 @@ import { el, icon, num, whose } from './text.js'
 import { plan, fan, arrange, pileUp, RATIO } from './layout.js'
 import { createCard, paint, lookUp } from './face.js'
 import { onCards, want as fetchCards, wantTokens, find, key as nameKey, status } from './cards.js'
-import * as sfx from './sfx.js'
 
 export const zoneNames = { library: 'Library', graveyard: 'Graveyard', exile: 'Exile', command: 'Command zone', hand: 'Hand', battlefield: 'Battlefield' }
 
@@ -80,7 +79,7 @@ export class Table {
     const before = this.index
     this.view = view
     this.index = indexView(view)
-    this.before = before
+    this.before = jump ? undefined : before
     const active = view.activePlayerId
     if (this.followed !== active && active !== this.me && this.others.length > 1) this.focus = active
     this.followed = active
@@ -280,13 +279,13 @@ export class Table {
           if (flip) v.node.classList.add('down', 'flip')
           v.node.offsetWidth
           v.node.classList.remove('still')
-          if (p.zone === 'hand') v.node.style.transitionDelay = drawn++ * 70 + 'ms'
+          if (p.zone === 'hand') v.node.style.transitionDelay = Math.min(7, drawn++) * 55 + 'ms'
           setTimeout(
             () => {
               v.node.style.transitionDelay = ''
               v.node.classList.remove('flip')
             },
-            620 + drawn * 70,
+            620 + Math.min(7, drawn) * 55,
           )
           if (flip && !p.down) {
             v.sig = ''
@@ -312,7 +311,6 @@ export class Table {
       v.place = p
     }
     this.places = want
-    if (drawn) sfx.play('draw')
   }
   #grew(owner, zone) {
     const now = zoneOf(this.view, owner, zone)?.count
@@ -428,7 +426,7 @@ export class Table {
   }
   /** Floats the change beside the life total, never over it. */
   #ripple(at, change, dial) {
-    if (!at || !change) return
+    if (!at || !change || this.root.closest('.effects-off')) return
     const n = el('b.delta' + (change < 0 ? '.minus' : '.plus'), {}, (change > 0 ? '+' : '−') + Math.abs(change))
     n.style.left = at.x + dial + 34 + 'px'
     n.style.top = at.y + at.h / 2 + 'px'

@@ -375,22 +375,6 @@
 .command-stat progress {
   max-width: 110px;
 }
-.spark {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  pointer-events: none;
-  position: absolute;
-  z-index: 8;
-  background: #fff;
-  box-shadow:
-    0 0 4px 2px var(--tint),
-    0 0 18px 8px var(--tint);
-}
-.spark.strike {
-  width: 17px;
-  height: 7px;
-}
 .tools-bar .stack-count {
   padding: 4px 9px;
   font-size: 14px;
@@ -413,9 +397,9 @@
   min-width: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .game:not(.effects-off) .line.block path:not(.shade, .tip),
-  .game:not(.effects-off) .line.attack path:not(.shade, .tip),
-  .game:not(.effects-off) .line.target path:not(.shade, .tip) {
+  .game:not(.effects-off, .effects-subtle) .line.block path:not(.shade, .tip),
+  .game:not(.effects-off, .effects-subtle) .line.attack path:not(.shade, .tip),
+  .game:not(.effects-off, .effects-subtle) .line.target path:not(.shade, .tip) {
     stroke-dasharray: 10 5;
     animation: current-flow 1.2s infinite linear;
   }
@@ -584,4 +568,116 @@
 }
 .bench .hand-sample .still-life {
   flex-shrink: 0;
+}
+
+/* The effect layer is below the prompt and never intercepts a drag. */
+.table-effects {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+.banner {
+  top: 41%;
+  margin: 0 auto;
+  width: min(92%, 650px);
+  padding: 12px 26px 16px;
+  line-height: 1.1;
+  background: linear-gradient(90deg, transparent, #0b112cce 22% 78%, transparent);
+}
+.banner::before,
+.banner::after {
+  position: absolute;
+  content: '';
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(90deg,transparent, currentColor,transparent);
+}
+.banner::before { top: 0; }
+.banner::after { bottom: 0; }
+.banner small {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap: .8em;
+  margin: 0 auto 3px;
+  font-size: clamp(12px,1.45vw,16px);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .21em;
+}
+.banner small::before,
+.banner small::after {
+  content:'';
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  transform: rotate(45deg);
+  box-shadow: 0 0 9px currentColor;
+}
+.banner b { display:block; overflow-wrap:anywhere; }
+.effects-subtle .banner { font-size: clamp(22px,3vw,38px); }
+.effects-subtle .delta { font-size: 29px; }
+.effects-off .felt *, .effects-off .felt *::before, .effects-off .felt *::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion:reduce) {
+  .game .table-effects, .game .banner { display: none; }
+  .game .felt * { transition-delay: 0ms !important; }
+  .game .delta { animation: none; font-size: 26px; }
+}
+.feedback summary small {
+  float: right;
+  margin-left: 8px;
+  font-weight: 400;
+  color: #c4ccf0;
+}
+.mix-panel {
+  margin: 12px 0;
+  padding: 14px;
+  border-radius: 12px;
+  background: #0e163995;
+  border: 1px solid #adbff340;
+}
+.mix-panel .segments { margin: 7px 0; }
+.mix-panel .segments button { font-size: 16px; }
+.mix-panel .switch { align-items: center; }
+.mix-panel .mix-control {
+  display: grid;
+  grid-template-columns: minmax(82px, auto) minmax(60px, 1fr) 40px;
+  align-items: center;
+  gap: 9px;
+  font-size: 16px;
+  min-height: 34px;
+}
+.mix-control input { width: 100%; margin: 0; accent-color: #ffd289; }
+.mix-control output { color: #ffe4ac; text-align: right; font-variant-numeric: tabular-nums; }
+.effect-sample {
+  position:relative;
+  height: 112px;
+  margin-top: 12px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: url(../compass.svg) center / 38px no-repeat, url(../art/chart.svg) center / cover, radial-gradient(ellipse at center, #204166, #0b112d);
+  border: 1px solid #b7caff33;
+}
+.sample-picker { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; margin-top: 9px; }
+.sample-picker select {
+  min-width: 0;
+  font: inherit;
+  font-size: 16px;
+  background: #151d43;
+  color: #fff;
+  border: 1px solid #8294c7aa;
+  border-radius: 8px;
+  padding-inline: 8px;
+}
+.sample-picker .main { min-height: 38px; padding: 7px 14px; font-size: 16px; }
+@media (max-width:360px) {
+  .mix-panel {padding: 8px;}
+  .feedback summary small {font-size: 12px;}
 }
