@@ -53,7 +53,7 @@
   border-bottom: 1px solid #aebdfe33;
   padding-bottom: 12px;
 }
-.bench-tabs button[aria-pressed='true'] {
+.bench .bench-tabs button[aria-pressed='true'] {
   background: #ffda94;
   color: #18183a;
 }
@@ -490,9 +490,98 @@
   border-radius: 14px;
   padding: 14px;
 }
-.engine-status .row {display:flex; gap:10px; align-items:center; flex-wrap:wrap}
-.engine-status .row p {flex:1 1 220px; margin:0}
-.engine-status input[type=search] {flex:1 1 220px; min-width:0}
-.engine-status label {display:inline-flex; align-items:center; gap:6px}
-.engine-status input[type=checkbox] {width:18px; height:18px; accent-color:#90eccd}
-.engine-status .checklist p {overflow-wrap:anywhere}
+.engine-status .row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.engine-status .row p {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.engine-status input[type='search'] {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.engine-status label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.engine-status input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: #90eccd;
+}
+.engine-status .checklist p {
+  overflow-wrap: anywhere;
+}
+.odds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.odds > div,
+.version-row {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #ffffff09;
+}
+.odds b {
+  font-size: 1.4em;
+}
+.odds progress {
+  width: 100%;
+  accent-color: #98f0d1;
+}
+.version-row {
+  margin-bottom: 8px;
+  justify-items: start;
+}
+.seat-level {
+  color: var(--lamp);
+  border: 1px solid #ffc97866;
+  border-radius: 8px;
+  max-width: 100%;
+  background: #132335;
+  padding: 5px;
+  font: inherit;
+}
+.bench-tabs select {
+  max-width: min(260px, 70vw);
+}
+.board-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 10px;
+}
+.board-events > * {
+  padding: 6px 11px;
+  background: #90eccd1a;
+  border-radius: 9px;
+  color: #a7f5d8;
+}
+.view-seat.on-turn {
+  border-left: 3px solid #ffda94;
+}
+.command-stat .threat {
+  color: #ffa57e;
+}
+.bench .hand-sample {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(108px, 1fr));
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding-block: 12px;
+}
+.hand-sample .bench-card {
+  scroll-snap-align: start;
+}
+.bench .hand-sample .still-life {
+  flex-shrink: 0;
+}

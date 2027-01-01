@@ -9,6 +9,7 @@ export class Voice {
     this.session = session
     this.calls = new Map()
     this.muted = new Set()
+    this.volumes = new Map()
     this.people = []
     this.update = () => {}
     const connection = session.room || session.guest
@@ -69,6 +70,7 @@ export class Voice {
     const a = document.createElement('audio')
     a.autoplay = true
     a.muted = this.muted.has(c.peer)
+    a.volume = this.volumes.get(c.peer) ?? 1
     this.calls.set(c.peer, { c, a })
     c.on('stream', (s) => {
       a.srcObject = s
@@ -145,6 +147,20 @@ export class Voice {
               'div.row',
               {},
               name,
+              this.calls.has(id) &&
+                el('input', {
+                  type: 'range',
+                  min: 0,
+                  max: 100,
+                  value: Math.round((this.volumes.get(id) ?? 1) * 100),
+                  'aria-label': 'Volume for ' + name,
+                  oninput: (e) => {
+                    const value = Number(e.target.value) / 100
+                    this.volumes.set(id, value)
+                    const call = this.calls.get(id)
+                    if (call) call.a.volume = value
+                  },
+                }),
               this.calls.has(id)
                 ? btn(this.muted.has(id) ? 'Unmute' : 'Mute', () => {
                     const { a } = this.calls.get(id)

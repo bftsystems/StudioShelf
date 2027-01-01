@@ -1,4 +1,5 @@
 import { Host, games, dropSavedGame } from './host.js'
+import { changes, stepLabel } from './events.js'
 import { version } from './version.js'
 import { loadPeer } from './net.js'
 import { btn, el, iconBtn } from './text.js'
@@ -7,7 +8,9 @@ import * as cards from './cards.js'
 
 // This is deliberately an allow-list. Never send the engine's view, prompts,
 // private zones, log, deck lists, hidden identities, answers or seating tickets.
+const concealed = (c) => c.faceDown || c.isFaceDown || c.hidden || c.identity?.faceDown
 export function publicFrame(v) {
+  const blockers = new Set((v.combatAssignments || []).map((b) => b.blockerId).filter(Boolean))
   const names = new Map(v.players.map((p) => [p.id, p.name]))
   return {
     turn: v.turn,
@@ -24,10 +27,15 @@ export function publicFrame(v) {
         .filter((z) => z.ownerId === p.id && ['battlefield', 'command', 'graveyard'].includes(z.zone))
         .flatMap((z) =>
           (z.cards || []).map((c) => ({
-            name: c.faceDown || c.isFaceDown || c.hidden || c.identity?.faceDown ? '' : c.identity?.name || '',
+            name: concealed(c) ? '' : c.identity?.name || '',
             zone: z.zone,
             tapped: !!c.tapped,
             attacking: !!c.isAttacking,
+            blocking: blockers.has(c.id),
+            stats:
+              !concealed(c) && z.zone === 'battlefield' && c.power != null && c.toughness != null && c.types?.includes('Creature')
+                ? c.power + '/' + c.toughness
+                : '',
             damage: c.damage || 0,
             counters: Object.entries(c.counters || {})
               .filter(([, x]) => typeof x === 'number')
@@ -36,10 +44,10 @@ export function publicFrame(v) {
           })),
         ),
     })),
-    stack: v.stack.map((s) => (s.faceDown || s.isFaceDown || s.hidden || s.identity?.faceDown ? 'Face down' : s.identity?.name || 'Ability')),
+    stack: v.stack.map((s) => (concealed(s) ? 'Face down' : s.identity?.name || 'Ability')),
   }
 }
-function render(f, over) {
+function render(f, over, events = []) {
   const names = new Set()
   const people = f.players.map((p) => {
     const groups = ['battlefield', 'command', 'graveyard'].map((z) => {
@@ -65,7 +73,15 @@ function render(f, over) {
             el(
               'small',
               {},
-              [z === 'command' && 'Commander', c.attacking && 'Attacking', c.tapped && 'Tapped', c.damage && c.damage + ' damage', c.counters]
+              [
+                z === 'command' && 'Commander',
+                c.stats,
+                c.attacking && 'Attacking',
+                c.blocking && 'Blocking',
+                c.tapped && 'Tapped',
+                c.damage && c.damage + ' damage',
+                c.counters,
+              ]
                 .filter(Boolean)
                 .join(' · '),
             ),
@@ -74,7 +90,7 @@ function render(f, over) {
       )
     })
     return el(
-      'section.view-seat',
+      'section.view-seat' + (p.name === f.active ? '.on-turn' : ''),
       {},
       el('h3', {}, p.name + ' · ' + p.life + ' life' + (p.status === 'playing' ? '' : ' · ' + p.status)),
       p.commander?.length ? el('small', {}, 'Commander damage by source · ' + p.commander.map((n) => n + '/21').join(' · ')) : null,
@@ -85,8 +101,35 @@ function render(f, over) {
   return el(
     'div',
     {},
-    el('h3', {}, 'Turn ' + f.turn + ' · ' + (f.active || '') + ' · ' + f.step),
-    f.stack.length ? el('p', {}, 'Stack · ' + f.stack.slice().reverse().join(' → ')) : null,
+    el('h3', {}, f.turn ? 'Turn ' + f.turn + ' · ' + (f.active || '') + ' · ' + stepLabel(f.step) : 'Opening hands'),
+    events.length > 0 &&
+      el(
+        'div.board-events',
+        {},
+        events.slice(0, 4).map((s) => el('span', {}, s)),
+        events.length > 4 &&
+          el(
+            'details',
+            {},
+            el('summary', {}, '+' + (events.length - 4) + ' more'),
+            events.slice(4).map((s) => el('p', {}, s)),
+          ),
+      ),
+    f.stack.length
+      ? el(
+          'section.view-seat',
+          {},
+          el('b', {}, 'Stack · next to resolve first'),
+          el(
+            'ol',
+            {},
+            f.stack
+              .slice()
+              .reverse()
+              .map((name) => el('li', {}, name)),
+          ),
+        )
+      : null,
     people,
   )
 }
@@ -190,8 +233,23 @@ function replay(over, g) {
       host?.close()
     })
   p.status.textContent = 'Replaying saved decisions…'
-  const range = el('input', { type: 'range', min: 0, max: 0, value: 0, 'aria-label': 'Replay position', oninput: (e) => show(+e.target.value) })
-  const turn = el('select', { 'aria-label': 'Jump to turn', onchange: () => show(+turn.value) })
+  const range = el('input', { type: 'range', min: 0, max: 0, value: 0, 'aria-label': 'Replay position', oninput: (e) => jump(+e.target.value) })
+  const moments = []
+  const jump = (k) => {
+    pause()
+    show(k)
+  }
+  const turn = el('select', { 'aria-label': 'Jump to turn', onchange: () => jump(+turn.value) })
+  const highlights = el(
+    'select',
+    {
+      'aria-label': 'Jump to event',
+      onchange: () => {
+        if (highlights.value) jump(+highlights.value)
+      },
+    },
+    el('option', { value: '' }, 'Key moments'),
+  )
   const speed = el(
     'select',
     {
@@ -210,7 +268,8 @@ function replay(over, g) {
     pos = Math.max(0, Math.min(k, frames.length - 1))
     range.value = pos
     turn.value = String(frames.findIndex((f) => f.turn === frames[pos].turn))
-    p.main.replaceChildren(render(frames[pos], over))
+    highlights.value = moments[pos].length ? String(pos) : ''
+    p.main.replaceChildren(render(frames[pos], over, moments[pos]))
     p.status.textContent = 'Board ' + (pos + 1) + ' of ' + frames.length + ' · public cards only'
   }
   const pause = () => {
@@ -233,14 +292,19 @@ function replay(over, g) {
     queueMicrotask(() => host.close())
     range.max = Math.max(0, frames.length - 1)
     frames.forEach((f, i) => {
-      if (!i || f.turn !== frames[i - 1].turn) turn.append(el('option', { value: i }, 'Turn ' + f.turn))
+      if (!i || f.turn !== frames[i - 1].turn) turn.append(el('option', { value: i }, f.turn ? 'Turn ' + f.turn : 'Setup'))
+      const events = changes(frames[i - 1], f)
+      moments.push(events)
+      if (events.length) highlights.append(el('option', { value: i }, 'T' + f.turn + ' · ' + events[0] + (events.length > 1 ? ' +' + (events.length - 1) : '')))
     })
+    highlights.disabled = highlights.options.length < 2
     p.tools.replaceChildren(
-      btn('Previous', () => show(pos - 1)),
+      btn('Previous', () => jump(pos - 1)),
       play,
-      btn('Next', () => show(pos + 1)),
+      btn('Next', () => jump(pos + 1)),
       range,
       turn,
+      highlights,
       speed,
     )
     if (!frames.length) p.status.textContent = 'No recorded moves.'
@@ -284,31 +348,60 @@ export async function shareBoard(game) {
   const peer = new Peer(id, { secure: true, debug: 0 })
   const watchers = new Set()
   const link = location.href.split(/[?#]/)[0] + '#watch=' + id
-  game.broadcast = {
+  const feed = (game.broadcast = {
     link,
+    get count() {
+      return [...watchers].filter((c) => c.open).length
+    },
     stop() {
-      peer.destroy()
+      if (game.broadcast !== feed) return
       game.broadcast = null
+      for (const c of watchers) c.close()
+      watchers.clear()
+      peer.destroy()
     },
     send(v) {
       if (!watchers.size) return
       const f = publicFrame(v)
       for (const c of watchers) if (c.open) c.send(f)
     },
-  }
+  })
   peer.on('connection', (c) => {
     if (watchers.size >= 8) return c.close()
     watchers.add(c)
+    const update = () => feed.changed?.()
+    const line = c.peerConnection
+    const remove = () => {
+      clearTimeout(deadline)
+      if (!watchers.delete(c)) return
+      line?.removeEventListener('connectionstatechange', check)
+      c.close()
+      update()
+    }
+    let deadline = setTimeout(remove, 30000)
+    function check() {
+      if (['closed', 'failed'].includes(line.connectionState)) return remove()
+      if (!c.open) return
+      clearTimeout(deadline)
+      if (line.connectionState === 'disconnected') deadline = setTimeout(remove, 6000)
+    }
+    line?.addEventListener('connectionstatechange', check)
+    c.on('data', (msg) => {
+      if (msg === 'leave') remove()
+    })
     c.on('open', () => {
+      clearTimeout(deadline)
+      if (!watchers.has(c) || game.broadcast !== feed) return c.close()
+      update()
       if (game.view) c.send(publicFrame(game.view))
     })
-    c.on('close', () => watchers.delete(c))
-    c.on('error', () => watchers.delete(c))
+    c.on('close', remove)
+    c.on('error', remove)
   })
   return new Promise((resolve, reject) => {
     peer.on('open', () => resolve(link))
     peer.on('error', (e) => {
-      game.broadcast?.stop()
+      feed.stop()
       reject(e)
     })
   })
@@ -319,10 +412,17 @@ export async function watch(over, id) {
     retry,
     attempts = 0,
     closed = false
-  const p = panel(over, 'Spectator view', () => {
+  let channel, lastFrame
+  const leave = () => {
     closed = true
     clearTimeout(retry)
+    if (channel?.open) channel.send('leave')
     peer?.destroy()
+  }
+  window.addEventListener('pagehide', leave, { once: true })
+  const p = panel(over, 'Spectator view', () => {
+    window.removeEventListener('pagehide', leave)
+    leave()
     history.replaceState(null, '', location.pathname)
   })
   p.status.textContent = 'Connecting to the table…'
@@ -330,7 +430,6 @@ export async function watch(over, id) {
     const Peer = await loadPeer()
     if (closed) return
     peer = new Peer({ secure: true, debug: 0 })
-    let channel
     function lost() {
       if (closed || retry) return
       if (attempts >= 4) {
@@ -362,13 +461,18 @@ export async function watch(over, id) {
       const old = channel
       const c = (channel = peer.connect(id, { reliable: true }))
       old?.close()
+      const line = c.peerConnection
+      line?.addEventListener('connectionstatechange', () => {
+        if (channel === c && ['disconnected', 'failed', 'closed'].includes(line.connectionState)) lost()
+      })
       c.on('data', (f) => {
         try {
           if (channel !== c || closed) return
           clearTimeout(retry)
           retry = null
           attempts = 0
-          p.main.replaceChildren(render(f, over))
+          p.main.replaceChildren(render(f, over, changes(lastFrame, f)))
+          lastFrame = f
           p.status.textContent = 'Live · Public board only'
         } catch {
           lost()

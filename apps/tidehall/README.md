@@ -11,16 +11,18 @@ Play with friends or computer opponents in your browser. Tidehall checks decks a
 3. Pick a deck with **Change deck**. There are over 180 ready-made Commander decks and over 600 with 60 cards, newest first.
 4. Online guests press **Ready** after checking their decks. The host checks every seat again before **Deal the cards**. Selecting a different deck clears readiness.
 
-**With friends.** Both players should refresh Tidehall first. The lobby protocol changed with this release. Choose **Friends online → Open a table**, then send the link or tell them the code. They need nothing but a browser. Your browser runs the game for everyone, so keep the page open. If anyone loses the connection or reloads, they get their seat back. If your own page closes, open Tidehall again and choose **Carry on**; your friends reconnect by themselves.
+**With friends.** Both players should refresh Tidehall first. Choose **Friends online → Open a table**, then send the link or tell them the code. They need nothing but a browser. Your browser runs the game for everyone, so keep the page open. If anyone loses the connection or reloads, they get their seat back. If your own page closes, open Tidehall again and choose **Carry on**; your friends reconnect by themselves.
+
+**With computers.** Set the table difficulty or select Practice, Tactical or Forge AI beside each computer in a multi-opponent game. Hosts can also set the difficulty of a computer at an online table. **Use table difficulty** follows the shared setting. Native Forge seats follow the other seats in turn order. Your choices stay with the saved game.
 
 ## Fix a blocked deck
 
 1. Open **Change deck** or **Look inside**. A missing script, unrecognized name or known approximation blocks the deal, including in the sideboard and command zone. A failed check also blocks play.
 2. Choose **Replace card**. Tidehall ranks up to five supported options by type, cost, colors, subtypes and keywords. A narrow card pool can yield fewer. Inspect a card before deciding. Suggestions do not guarantee the same effects or power level.
-3. Choose a suggestion, enter your own search, or select **Choose another deck**. Each replacement changes one copy. Use **Undo** to go back.
+3. Choose a suggestion, enter your own search, or select **Choose another deck**. Use **Replace** for one copy. **Replace all** appears when two or more flagged copies in the same section share a problem and the entire swap passes the local check without new issues. **Undo** and **Redo** apply to the whole edit. Other sections stay unchanged.
 4. Choose **Use changes** to try the revision without overwriting your saved list, or save it to **My decks**. Tidehall checks the revised deck again. It never fills missing slots with basic lands.
 
-**Decks → Rules coverage** lets you look up excluded cards and missing mechanics. A passing check means the engine has a script and no known compatibility block. Interactions between cards can still have bugs.
+**Rules & engine** lets you look up excluded cards and missing mechanics. A passing check means the engine has a script and no known compatibility block. Interactions between cards can still have bugs.
 
 ## At the table
 
@@ -38,18 +40,26 @@ The game stops for you when you can answer a spell or an attack, and moves on wh
 If you are knocked out and only computers are left, the game ends for you there. With friends still in it, you can stay and watch.
 
 - **Stack** updates while open and shows pending effects in resolution order with their targets. Open a life total for commander damage by source, or use **Menu → Commander damage** for the whole table. The log supports search.
-- **Menu → Playmat & portraits** lets you use your own images on this browser. You can turn mana and combat effects off. Motion-sensitive effects respect reduced motion.
-- **Menu → Voice chat** is opt-in. Join to enable the microphone, mute yourself or individual players, and choose **Leave voice** to disconnect. Closing the panel leaves voice active.
-- Hosts can select **Menu → Invite spectators**. Share the separate link only with trusted viewers. It shows the public board without player controls, hands, library contents, voice or chat. **Spectator controls → Stop sharing** revokes the link. Reloading the host also stops the broadcast.
-- **Saved games & replays** lists games on the host device. Every new match has its own save. Delete requires confirmation. Select **Replay** to rebuild the public board from the game seed and recorded actions, then jump to a turn, scrub, step through it or play at 0.5× to 4× speed. Find a saved match by deck, player, format or status. Replays require a compatible engine and exclude chat and audio. Browser storage can be cleared.
+- **Menu → Playmat & portraits** lets you use your own images on this browser and dim the background behind the cards. You can turn mana and combat effects off. Motion-sensitive effects respect reduced motion.
+- **Menu → Voice chat** is opt-in. Join to enable the microphone, mute yourself, set each player’s volume where supported, and choose **Leave voice** to disconnect. Closing the panel leaves voice active.
+- Hosts can select **Menu → Invite spectators**. Share the separate link only with trusted viewers. It shows the public board without player controls, hands, library contents, voice or chat. **Spectator controls** shows how many of the eight viewer seats are occupied. **Stop sharing** revokes the link. Reloading the host also stops the broadcast.
+- **Saved games & replays** lists games on the host device. Every new match has its own save. Delete requires confirmation. Select **Replay** to rebuild the public board from the game seed and recorded actions, then jump to a turn, scrub, step through it or play at 0.5× to 4× speed. **Key moments** jumps to visible changes in life, combat, battlefield or stack. A cleared stack can mean resolution, removal or countering. The replay only describes changes between recorded public boards. Find a saved match by deck, player, format or status. Replays require a compatible engine and exclude chat and audio. Browser storage can be cleared.
 
 ## Your own decks
 
-**Decks → Bring in a deck** accepts a Moxfield URL, JSON export or text list. Put one quantity and card name per line under `Commander`, `Deck` or `Sideboard`. Set and collector numbers such as `(LCC) 5` preserve printing choices. Multiple editions of the same card stay separate on export. The builder recognizes `*F*` for foil and `*E*` for etched copies. The battlefield displays one preferred printing per name and player. If a site blocks a direct request, paste or open its export instead. Use **Export list** for a text backup.
+**Decks → Bring in a deck** accepts a Moxfield URL, JSON export, CSV or text list. Put one quantity and card name per line under `Commander`, `Deck` or `Sideboard`. Set and collector numbers such as `(LCC) 5` preserve printing choices. Multiple editions of the same card stay separate on export. The builder recognizes `*F*` for foil and `*E*` for etched copies. The battlefield displays one preferred printing per name and player. If a site blocks a direct request, paste or open its export instead. Use **Export list** for a text backup.
 
-Use **Build a deck** to start a list or **Deck builder** to edit one. Filter by type, color, mana value, rarity or ownership. Sort by name, cost or copies owned. **Search Scryfall** runs a live query and shows matching supported results. **Opening hand** deals practice draws. **Versions** restores any of the previous 12 saved edits as a draft. Save the draft to keep it.
+For CSV, include `Quantity` and `Name`. Add `Board` to separate the commander, main deck and sideboard. Omit that column for an all-main list. Use a set code alongside the collector number, and quote names containing commas. For example,
 
-**My collection** on the start page tracks quantities by name on this device. Export a JSON backup before importing counts on another browser. Import replaces the current counts after confirmation. **Analysis & prices** shows the mana curve, colors, missing copies, a printing breakdown and an estimated USD value. Unpriced copies are excluded. For mixed printings, owned quantities apply in list order.
+```csv
+Quantity,Name,Board,Set Code,Collector Number,Finish
+1,"Talrand, Sky Summoner",Commander,M13,72,foil
+12,Island,Mainboard,M21,265,regular
+```
+
+Use **Build a deck** to start a list or **Deck builder** to edit one. Filter by type, color, mana value, rarity or ownership. **Copies available** deducts copies already in all three sections. The **Gallery** tab groups identical printings by section and mana value. Filter by name, type or set code, inspect a card or move that specific printing to or from the sideboard. Sort by name, cost or copies owned. **Search Scryfall** runs a live query and shows matching supported results. **Opening hand** deals practice draws and shows exact seven-card land probabilities before mulligans, using the indexed land type. It excludes the sideboard and commanders. **Versions** previews additions, removals and printing changes before restoring any of 12 saved edits as a draft. Save the draft to keep it.
+
+**My collection** on the start page tracks quantities by name on this device. Export or import a JSON backup or CSV with Quantity and Name. Duplicate rows combine by name. Check **Add to existing counts** to merge, or leave it off to replace the collection after confirmation. Invalid quantities and unknown names cancel the entire import. Indexed cards marked **Collection only** can be tracked even when the engine lacks their rules. **Analysis & prices** shows the mana curve, colors, missing copies, a printing breakdown and an estimated USD value. Unpriced copies are excluded. For mixed printings, owned quantities apply in list order. **Download missing copies** exports the shortfall as CSV. Use **Check another format** to test the draft while keeping the current table settings. The host still verifies every seat before play.
 
 ### Format checks
 
@@ -101,8 +111,8 @@ There is no build step. Serve the repository root over HTTP and open `/apps/tide
 | First page, decks, lobby | `play/app.js`, `library.js`, `decklib.js`, `home.css` |
 | The table | `play/game.js` runs the screen, `table.js` draws it, `layout.js` works out where everything goes, `ask.js` puts questions to the player, `auto.js` decides which ones they never need to see, `story.js` writes the log, `over.js` holds the dialogs |
 | Running a game | `play/host.js` keeps the list of answers, `engine.js` loads the rules, `worker.js` runs them, `answers.js` checks every answer, `danger.js` works out when a player was knocked out |
-| Compatibility and editing | `play/compat.js`, `studio.js`, `studio.css` |
-| Online and replay | `play/net.js`, `voice.js`, `viewer.js` |
+| Compatibility and editing | `play/compat.js`, `studio.js`, `studio.css`, `analysis.js`, `collection.js`, `csv.js` |
+| Online and replay | `play/net.js`, `voice.js`, `viewer.js`, `events.js` |
 | Board customization and bot decisions | `play/atmosphere.js`, `pilot.js` |
 | Pictures and wording | `play/cards.js`, `face.js` |
 | The rules themselves | `engine/` |
@@ -111,7 +121,7 @@ The rules engine is deterministic. The same seed and the same answers give the s
 
 **Checks.** `node apps/tidehall/play/checks.mjs` tests the layout, the answer checks and the deck library, then plays short games with the real rules engine. With `--every-card` it also hands every card to the engine once. `node apps/tidehall/checks.mjs` covers the open table. Both need Node.js 22 or newer.
 
-Run `node apps/tidehall/play/release-checks.mjs` for replacement, storage, format and spectator privacy checks. Use `node apps/tidehall/play/checks.mjs 1 --four` for a four-seat simulation and resume check. Add `--practice` or `--tactical` for alternative opponents and set `TIDEHALL_STEPS` for longer runs. The release audit (`node apps/tidehall/tools/set-audit.mjs`) compares recent paper releases to the local index. The [daily check](https://github.com/bftsystems/StudioShelf/actions/workflows/tidehall.yml) is scheduled for 11:41 UTC and looks back 14 days. The workflow summary lists gaps. The downloadable `tidehall-coverage` JSON report includes the engine version, sets, dates, reasons and keywords. Reports are kept for 30 days. New rules still require review and testing.
+Run `node apps/tidehall/play/release-checks.mjs` for replacement, storage, format and spectator privacy checks. Use `node apps/tidehall/play/checks.mjs 1 --four` for a four-seat simulation and resume check. Add `--practice`, `--tactical` or `--mixed` for alternative opponents and set `TIDEHALL_STEPS` for longer runs. The release audit (`node apps/tidehall/tools/set-audit.mjs`) compares recent paper releases to the local index. The [daily check](https://github.com/bftsystems/StudioShelf/actions/workflows/tidehall.yml) is scheduled for 11:41 UTC and looks back 14 days. The summary groups recent gaps by keyword. A keyword appearing on a blocked card does not necessarily cause the block. The report also records all blocked names in the installed catalogue, so older gaps remain visible after the release window closes. The downloadable `tidehall-coverage` JSON report includes the engine version, sets, dates, reasons and keywords. Reports are kept for 30 days. New rules still require review and testing.
 
 Run `node apps/tidehall/play/engine-checks.mjs` to verify the version stamp, native Empower scripts, token creation, repeat loyalty increases and sideboard access. The [engine maintenance guide](ENGINE.md) covers source pins, updates, tests and rollback.
 

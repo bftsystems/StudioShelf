@@ -5,6 +5,7 @@ import { shareBoard } from './viewer.js'
 import * as cards from './cards.js'
 const validImage = (s) => typeof s === 'string' && /^data:image\/(jpeg|webp);base64,[a-z\d/+]+=*$/i.test(s)
 const mats = { Ocean: '#215375', Pine: '#1e544e', Orchid: '#59386a', Ember: '#733b36', Slate: '#424761' }
+const dimming = () => Math.max(0, Math.min(80, Number(read('th3:dim', 30)) || 0))
 export function dress(game) {
   const { root, table } = game
   root.classList.toggle('effects-off', game.settings.effects === false)
@@ -12,12 +13,9 @@ export function dress(game) {
   game.styled = table.stripViews
   const skin = read('th3:mat', 'Ocean'),
     url = read('th3:cloth', '')
-  root.style.setProperty(
-    '--custom-mat',
-    validImage(url)
-      ? 'linear-gradient(#10182747,#10182770),url("' + url + '") center/cover'
-      : 'linear-gradient(145deg,' + (mats[skin] || mats.Ocean) + ',#111934)',
-  )
+  const shade = 'rgba(9, 15, 31,' + dimming() / 100 + ')'
+  const background = validImage(url) ? 'url("' + url + '") center/cover' : 'linear-gradient(145deg,' + (mats[skin] || mats.Ocean) + ',#111934)'
+  root.style.setProperty('--custom-mat', 'linear-gradient(' + shade + ',' + shade + '),' + background)
   for (const p of game.view?.players || []) {
     const n = table.stripViews?.get(p.id)?.name
     if (!n) continue
@@ -82,6 +80,22 @@ function fileControl(title, k, width, height, game) {
   )
 }
 export function personalize(g) {
+  const dim = el('output', {}, dimming() + '%')
+  const brightness = el('input', {
+    type: 'range',
+    min: 0,
+    max: 80,
+    step: 5,
+    value: dimming(),
+    'aria-label': 'Playmat dimming',
+    oninput: (e) => {
+      const n = Number(e.target.value)
+      if (!save('th3:dim', n)) return g.over.toast('Unable to save this setting.')
+      dim.textContent = n + '%'
+      g.styled = null
+      dress(g)
+    },
+  })
   return el(
     'details',
     {},
@@ -109,6 +123,7 @@ export function personalize(g) {
         }),
       ),
     ),
+    el('label.row', {}, 'Playmat dimming', brightness, dim),
     fileControl('Set playmat', 'th3:cloth', 1200, 480, g),
     (g.view?.players || []).map((p) => fileControl('Portrait for ' + p.name, 'th3:avatar:' + p.name, 96, 96, g)),
   )
@@ -125,7 +140,7 @@ export function damageRows(view, p, over) {
       art ? el('img', { src: art, alt: '' }) : el('span.crest', {}, name[0]),
       btn(name, () => over.inspect(card || named(name))),
       el('progress', { max: 21, value: n }),
-      el('b', {}, n + '/21'),
+      el('b' + (n >= 16 ? '.threat' : ''), { title: Math.max(0, 21 - n) + ' more damage to reach 21' }, n + '/21'),
     )
   })
 }
@@ -161,7 +176,7 @@ export function stackView(g) {
         .slice()
         .reverse()
         .map((s, i) => {
-          const title = s.faceDown || s.isFaceDown || s.hidden ? '' : s.identity?.name
+          const title = s.faceDown || s.isFaceDown || s.hidden || s.identity?.faceDown ? '' : s.identity?.name
           return el(
             'section.view-seat',
             {},
@@ -264,18 +279,24 @@ export async function spectatorLink(g) {
     const url = await shareBoard(g)
     if (!url) return
     const input = el('input', { readOnly: true, value: url, 'aria-label': 'Spectator link' })
+    const count = el('p', { role: 'status' })
+    const feed = g.broadcast
+    feed.changed = () => {
+      count.textContent = feed.count + ' of 8 spectator seats in use'
+    }
+    feed.changed()
+    const close = () => {
+      feed.changed = null
+      shut()
+    }
     const shut = g.over.dialog(
       'workbench',
       el(
         'div.bench.simple',
         {},
-        el(
-          'header',
-          {},
-          el('h2', {}, 'Share the public board'),
-          iconBtn('close', 'Close', () => shut()),
-        ),
+        el('header', {}, el('h2', {}, 'Share the public board'), iconBtn('close', 'Close', close)),
         el('p', {}, 'Anyone with the link can watch this match. Hands, library contents, chat and voice stay private.'),
+        count,
         input,
         btn('Copy spectator link', async () => {
           try {
@@ -287,10 +308,10 @@ export async function spectatorLink(g) {
         }),
         btn('Stop sharing', () => {
           g.broadcast?.stop()
-          shut()
+          close()
         }),
       ),
-      { label: 'Spectator link', dismiss: () => shut() },
+      { label: 'Spectator link', dismiss: close },
     )
   } catch {
     g.over.toast('Unable to start spectator mode. Check your connection.')

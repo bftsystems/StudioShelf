@@ -1,5 +1,5 @@
 // One catalogue and one decision for the editor, the lobby and the host.
-import { editCopy } from './copies.js'
+import { editCopy, copyAt, edition } from './copies.js'
 import { platform, cardPack } from './engine.js'
 import { fold, front } from './names.js'
 import * as cards from './cards.js'
@@ -82,7 +82,8 @@ async function load() {
         rec.approx = adapted.has(rec.canonical)
         const mechanic = script.match(/beam me up|beamed up|assimilate|empower/i)?.[0]
         rec.reason = rec.approx ? 'Approximate rule' + (mechanic ? ' · ' + mechanic.toLowerCase() : '') : blocked.get(k) || ''
-        if (/\b(?:SP|AB|DB)\$ Empower\b/.test(script) && !/empower/i.test(rec.keywords)) rec.keywords = [rec.keywords, 'Empower Jace'].filter(Boolean).join(' · ')
+        if (/\b(?:SP|AB|DB)\$ Empower\b/.test(script) && !/empower/i.test(rec.keywords))
+          rec.keywords = [rec.keywords, 'Empower Jace'].filter(Boolean).join(' · ')
         const first = script.split(/^ALTERNATE/m)[0]
         const types = first.match(/^Types:(.*)/m)?.[1] || rec.type
         rec.leader =
@@ -128,6 +129,8 @@ export function compatiblePair(a, b) {
   return a.pair === b.pair && (a.pair === 'friends forever' || /^partner(?:$|[ :])/.test(a.pair))
 }
 function sideCheck(r, mode, zone, hasSide) {
+  if (/\b(?:Plane|Scheme|Vanguard|Stickers?|Conspiracy|Phenomenon|Dungeon)\b/.test(r.type) || /\b(?:Attraction|Contraption)\b/.test(r.sub))
+    return 'This card belongs outside the regular deck and sideboard'
   if (mode === 'commander' || !hasSide) return ''
   if (zone === 'side' && r.companion) return 'Companion access is unavailable in this engine. Move it to the main deck or replace it.'
   return ''
@@ -229,9 +232,10 @@ export function options(db, deck, mode, issue, filter = {}, owned = {}) {
     }
   const found = []
   for (const r of db.values()) {
-    if (r.reason || !r.canonical || !r.type || r.k !== r.canonical || excluded.has(r.canonical)) continue
+    if (!filter.collect && (r.reason || !r.canonical || !r.type || r.type === 'Card' || r.k !== r.canonical || excluded.has(r.canonical))) continue
+    if (filter.collect && r.canonical && r.k !== r.canonical) continue
     if (issue && r.k === key(issue.name)) continue
-    if (issue && sideCheck(r, mode, issue.zone, deck.side?.length)) continue
+    if (!filter.collect && sideCheck(r, mode, issue?.zone || filter.zone, deck.side?.length || filter.zone === 'side')) continue
     if (commander) {
       const other = leader && deck.leaders.find((_, i) => i !== issue.i)
       if (leader && (other ? !compatiblePair(r, db.get(key(other))) : !r.leader)) continue
@@ -247,10 +251,10 @@ export function options(db, deck, mode, issue, filter = {}, owned = {}) {
       (filter.color && (filter.color === 'C' ? r.id : !r.id.includes(filter.color))) ||
       (filter.mv && String(Math.min(7, r.mv)) !== filter.mv) ||
       (filter.rarity && filter.rarity !== r.rarity) ||
-      (filter.owned && !owned[r.k])
+      (filter.owned && (owned[r.k] || 0) <= (used.get(r.canonical) || 0))
     )
       continue
-    if (query && !r.k.includes(query) && !fold(r.sub + ' ' + r.keywords).includes(query)) continue
+    if (query && !r.k.includes(query) && !fold((r.sub || '') + ' ' + (r.keywords || '')).includes(query)) continue
     let score = (r.k === query ? 500 : r.k.startsWith(query) ? 35 : 0) + (owned[r.k] ? 2 : 0)
     if (issue) {
       score += major(current) === major(r) ? 48 : 0
@@ -260,7 +264,11 @@ export function options(db, deck, mode, issue, filter = {}, owned = {}) {
       if (!leader && colors.size && r.id) score += [...r.id].every((c) => colors.has(c)) ? 27 : -32
       score += current?.cost && r.cost === current.cost ? 12 : 0
       score -= Math.abs(r.mv - (current?.mv ?? 3)) * 4
-      if (!current && r.basic) score -= 25
+      if (!current?.type) {
+        if (r.basic) score -= 25
+        if (major(r) === 'Creature') score += 15
+        if (palette.size && !r.id) score -= 4
+      }
       if (current?.sub) score += current.sub.split(' ').filter((t) => r.sub.split(' ').includes(t)).length * 6
       if (current?.keywords) score += current.keywords.split(' · ').filter((t) => r.keywords.includes(t)).length * 8
     }
@@ -268,4 +276,22 @@ export function options(db, deck, mode, issue, filter = {}, owned = {}) {
     found.push({ r, score })
   }
   return found.sort((a, b) => b.score - a.score || a.r.name.localeCompare(b.r.name)).map((x) => x.r)
+}
+
+// Batch changes are limited to flagged copies in one zone. Recheck the entire
+// draft, since even a legal replacement can invalidate another zone or commander.
+export function repairGroup(deck, mode, db, issue, report, name) {
+  if (issue.zone === 'leaders' || deck[issue.zone]?.[issue.i] !== issue.name) return null
+  const group = report.issues.filter((x) => x.zone === issue.zone && key(x.name) === key(issue.name) && x.reason === issue.reason)
+  if (group.length < 2 || !group.some((x) => x.i === issue.i)) return null
+  const slots = new Set(group.map((x) => x.i))
+  const zone = issue.zone
+  const allowed = new Set(report.issues.filter((x) => x.zone !== zone || !slots.has(x.i)).map((x) => x.zone + ':' + x.i + ':' + x.reason))
+  const next = { ...deck, prints: { ...deck.prints }, copies: { ...deck.copies } }
+  next[zone] = deck[zone].map((original, i) => (slots.has(i) ? name : original))
+  next.copies[zone] = deck[zone].map((_, i) => (slots.has(i) ? edition(deck.prints?.[name]) : copyAt(deck, zone, i)))
+  for (const x of group) if (!zones.some((z) => next[z]?.includes(x.name))) delete next.prints[x.name]
+  const after = inspect(next, mode, db)
+  if (after.errors.some((e) => !report.errors.includes(e)) || after.issues.some((x) => !allowed.has(x.zone + ':' + x.i + ':' + x.reason))) return null
+  return { deck: next, count: group.length }
 }

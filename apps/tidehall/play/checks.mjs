@@ -8,6 +8,7 @@ import crypto from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import '../tools/node-platform.mjs'
+import { seatOrder } from './session.js'
 import { plan, fan, arrange, pileUp, RATIO } from './layout.js'
 import { check, fallback } from './answers.js'
 import { fold, front, shardOf, SHARDS } from './names.js'
@@ -262,10 +263,22 @@ for (let g = 0; g < games; g++) {
     throw Error('No compatible deck found')
   }
   const seats = [{ name: 'Reader', kind: 'local', deck: await pick(1) }]
-  const level = process.argv.includes('--practice') ? 'practice' : process.argv.includes('--tactical') ? 'tactical' : 'forge'
+  const level = process.argv.includes('--mixed')
+    ? 'mixed'
+    : process.argv.includes('--practice')
+      ? 'practice'
+      : process.argv.includes('--tactical')
+        ? 'tactical'
+        : 'forge'
   for (let n = 1; n < (stress ? 4 : 2); n++)
-    seats.push({ name: 'Computer ' + n, kind: 'bot', deck: await pick(n * 4), level, style: ['', 'aggressive', 'control', 'ramp'][n] })
-  const table = () => ({ mode, seed: 4100 + g, seats })
+    seats.push({
+      name: 'Computer ' + n,
+      kind: 'bot',
+      deck: await pick(n * 4),
+      level: level === 'mixed' ? ['', 'forge', 'practice', 'tactical'][n] : level,
+      style: ['', 'aggressive', 'control', 'ramp'][n],
+    })
+  const table = () => ({ mode, seed: 4100 + g, seats: seatOrder(seats) })
   const one = await play(table(), stress ? Number(process.env.TIDEHALL_STEPS) || 45 : 45)
   const mark = [print(one.state), one.prompt.promptId, one.prompt.input.type].join()
   const { journal } = one.host
@@ -281,6 +294,8 @@ for (let g = 0; g < games; g++) {
   }
   const turn = one.state.gameView.turn
   one.host.close()
-  console.log(`PASS ${seats.length} seats (${level}) game ${g + 1}: ${seats[0].deck.title} against ${seats[1].deck.title}, turn ${turn}, resumed on the same table`)
+  console.log(
+    `PASS ${seats.length} seats (${level}) game ${g + 1}: ${seats[0].deck.title} against ${seats[1].deck.title}, turn ${turn}, resumed on the same table`,
+  )
 }
 process.exit(0)

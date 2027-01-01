@@ -1,5 +1,6 @@
 // What the table screen talks to. A HostSession runs the engine here; a
 // GuestSession (net.js) passes everything to and from the host's device.
+import { coached } from './pilot.js'
 import { Host, newSeed } from './host.js'
 import { key } from './cards.js'
 import { roughly } from './text.js'
@@ -22,11 +23,17 @@ export function uniqueNames(seats) {
   return seats
 }
 
+// Humans and browser-controlled seats share the contiguous input channels.
+// Native seats have no input buffer. Keep their deck, profile and room ID together.
+export function seatOrder(seats) {
+  const rank = (s) => (s.kind !== 'bot' ? 0 : coached(s) ? 1 : 2)
+  return seats.slice().sort((a, b) => rank(a) - rank(b))
+}
 export class HostSession {
   /** table: { mode, life?, seats: [{ name, kind, deck }], seed?, journal? }, room: the online room, if any */
   constructor(table, room = null) {
-    // People first, the computer players after them.
-    const seats = [...table.seats.filter((s) => s.kind !== 'bot'), ...table.seats.filter((s) => s.kind === 'bot')]
+    // A journal already records answers by seat number.
+    const seats = table.journal ? table.seats : seatOrder(table.seats)
     this.table = { ...table, seats: table.journal ? seats : uniqueNames(seats), seed: table.seed || newSeed() }
     this.seats = this.table.seats.map((s) => ({ ...s, prints: printsOf(s.deck) }))
     this.locals = this.seats.map((s, i) => (s.kind === 'local' ? i : -1)).filter((i) => i >= 0)

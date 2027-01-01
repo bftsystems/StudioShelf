@@ -1,6 +1,8 @@
-import { editCopy, pricesFor } from './copies.js'
+import { editCopy, pricesFor, copyAt } from './copies.js'
 import { collectionTools, missingFrom } from './collection.js'
-import { compatiblePair } from './compat.js'
+import { landOdds, deckChanges } from './analysis.js'
+import { downloadCSV } from './csv.js'
+import { compatiblePair, repairGroup } from './compat.js'
 import { el, btn, read, save, symbols, iconBtn } from './text.js'
 import { named, still } from './over.js'
 import * as cards from './cards.js'
@@ -42,6 +44,7 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
       issue = first,
       section = 'main',
       history = [],
+      future = [],
       filter = {},
       limit = 15,
       seq = 0,
@@ -69,8 +72,12 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
       },
     )
     const inspectCard = (n) => over.inspect(named(n), { canChangeArt: true })
-    const change = (next) => {
+    const remember = () => {
       history.push(d)
+      future.length = 0
+    }
+    const change = (next) => {
+      remember()
       d = next
       issue = null
       if (tab !== 'Build') {
@@ -108,6 +115,14 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
         'div.bench-row',
         {},
         btn(n, () => inspectCard(n)),
+        (zone === 'leaders' ||
+          (mode === 'commander' &&
+            zone === 'main' &&
+            (d.leaders.length === 0 ? r?.leader : d.leaders.length === 1 && compatiblePair(r, db.get(key(d.leaders[0])))))) &&
+          btn(zone === 'leaders' ? 'MD' : 'CMD', () => change(editCopy(d, zone, d[zone].indexOf(n), n, zone === 'leaders' ? 'main' : 'leaders')), {
+            'aria-label': (zone === 'leaders' ? 'Move to main deck ' : 'Make commander ') + n,
+            title: zone === 'leaders' ? 'Move to main deck' : 'Make commander',
+          }),
         zone !== 'leaders' &&
           mode !== 'commander' &&
           btn(zone === 'main' ? 'SB' : 'MD', () => change(editCopy(d, zone, d[zone].indexOf(n), n, zone === 'main' ? 'side' : 'main')), {
@@ -145,9 +160,10 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
         onchange: (e) => {
           const title = e.target.value.trim()
           if (title && title !== d.title) {
-            history.push(d)
+            remember()
             d = { ...d, title }
             heading.textContent = title
+            refreshHistory()
           }
         },
       })
@@ -156,6 +172,7 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
         {},
         name,
         notice(inspect(d, mode, db)),
+        mode === 'commander' && d.side.length > 0 && btn('Set aside sideboard', () => change({ ...d, side: [], copies: { ...d.copies, side: [] } })),
         d.planes?.length || d.schemes?.length ? btn('Set aside planes and schemes', () => change({ ...d, planes: [], schemes: [] })) : null,
         zones.map((z) =>
           z === 'leaders' && mode !== 'commander' && !d.leaders.length
@@ -170,6 +187,7 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
       )
     }
     function browser(repair, collect = false) {
+      const report = repair ? inspect(d, mode, db) : null
       const grid = el('div.results'),
         line = el('p.bench-line', { role: 'status' })
       const input = el('input', {
@@ -222,7 +240,12 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
           ['copies', 'Most owned'],
         ]),
         select('rarity', 'Rarity', ['common', 'uncommon', 'rare', 'mythic']),
-        el('label', {}, el('input', { type: 'checkbox', checked: !!filter.owned, onchange: (e) => update('owned', e.target.checked) }), ' Owned'),
+        el(
+          'label',
+          {},
+          el('input', { type: 'checkbox', checked: !!filter.owned, onchange: (e) => update('owned', e.target.checked) }),
+          collect ? ' Owned' : ' Copies available',
+        ),
         btn('Search Scryfall', async () => {
           if (!input.value.trim()) {
             line.textContent = 'Type a name or a Scryfall query first.'
@@ -257,7 +280,7 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
           collect ? { main: [], leaders: [], side: [] } : d,
           collect ? 'sixty' : mode,
           repair ? issue : null,
-          { ...filter, ...(live ? { q: '' } : {}), addLeader: !repair && !collect && section === 'leaders' },
+          { ...filter, collect, zone: section, ...(live ? { q: '' } : {}), addLeader: !repair && !collect && section === 'leaders' },
           owned,
         )
         if (live) rows = rows.filter((r) => live.has(r.k))
@@ -269,28 +292,40 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
         if (filter.sort === 'copies') rows.sort((a, b) => (owned[b.k] || 0) - (owned[a.k] || 0))
         const cap = suggested ? 5 : limit
         line.textContent = suggested ? 'Closest matches by role, cost and colors' : 'Searching…'
-        let shown = rows.slice(0, cap)
+        let shown = rows.slice(0, cap),
+          scanned = cap
         if (strict(mode) && !collect) {
           shown = []
-          if (!live && !filter.q && !filter.sort && !repair) rows.sort((a, b) => Number(b.legal?.[0] === 'L') - Number(a.legal?.[0] === 'L'))
-          for (let at = 0; at < rows.length && at < Math.max(150, cap + 75) && shown.length < cap; at += 25) {
+          if (mode === 'standard' && !live && !filter.q && !filter.sort && !repair)
+            rows.sort((a, b) => Number(b.legal?.[0] === 'L') - Number(a.legal?.[0] === 'L'))
+          for (let at = 0; at < rows.length && at < Math.max(150, limit * 10) && shown.length < cap; at += 25) {
             const batch = rows.slice(at, at + 25)
+            scanned = at + batch.length
             await cards.want(batch.map((r) => ({ name: r.name })))
             if (!top.isConnected || my !== round) return
-            shown.push(...batch.filter((r) => cards.find(r.name)?.legal?.[mode] === 'legal'))
+            shown.push(
+              ...batch.filter((r) => {
+                const record = cards.find(r.name)
+                return record?.legal?.[mode] === 'legal' && Date.now() - record.at <= 864e5
+              }),
+            )
             if (cards.status.offline) break
           }
+          if (shown.length > cap) scanned = cap
           shown = shown.slice(0, cap)
         }
         if (!top.isConnected || my !== round) return
         const paint = () => {
           line.textContent = !shown.length
-            ? 'No matches. Broaden the filters or check your connection.'
+            ? strict(mode) && !collect && cards.status.offline
+              ? 'Reconnect to verify format legality.'
+              : 'No matches. Broaden the filters or check your connection.'
             : suggested
               ? 'Recommended replacements · ' + shown.length + ' matches'
               : shown.length + ' shown · search to narrow results'
           grid.replaceChildren(
             ...shown.map((r) => {
+              const group = repair && repairGroup(d, mode, db, issue, report, r.name)
               const rec = cards.find(r.name)
               const face = rec || {
                 name: r.name,
@@ -320,16 +355,20 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
                 'section',
                 {},
                 tile,
+                collect && r.reason && el('small', { title: r.reason }, 'Collection only'),
                 collect
                   ? el('label', {}, 'Owned ', num)
                   : btn(repair ? 'Replace' : '+ Add', () => (repair ? change(replaceCard(d, issue, r.name)) : adjust(section, r.name, 1)), {
                       kind: repair ? 'main' : 'quiet',
                       'aria-label': (repair ? 'Replace with ' : 'Add card ') + r.name,
                     }),
+                group &&
+                  (!filter.owned || (owned[r.k] || 0) >= allNames(group.deck).filter((name) => key(name) === r.k).length) &&
+                  btn('Replace all ' + group.count, () => change(group.deck), { 'aria-label': 'Replace all ' + group.count + ' with ' + r.name }),
               )
             }),
           )
-          if (!suggested && rows.length > limit)
+          if ((!suggested || shown.length < cap) && rows.length > scanned)
             grid.append(
               btn('Show more', () => {
                 limit += 15
@@ -345,6 +384,125 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
       }
       queueMicrotask(search)
       return top
+    }
+    function gallery() {
+      const sections = el('div')
+      const search = el('input', { type: 'search', placeholder: 'Card name, type or set code', 'aria-label': 'Filter deck gallery', oninput: paint })
+      const report = inspect(d, mode, db)
+      function paint() {
+        const query = search.value.trim().toLowerCase()
+        const requests = []
+        const groups = []
+        for (const z of zones) {
+          const cardsByPrint = new Map()
+          for (const [i, name] of d[z].entries()) {
+            const r = db.get(key(name))
+            const print = copyAt(d, z, i)
+            const stamp = print ? print.join(' ').toUpperCase() : ''
+            if (query && ![name, r?.type, r?.sub, stamp].some((t) => t?.toLowerCase().includes(query))) continue
+            const id = JSON.stringify([name, stamp])
+            const value = cardsByPrint.get(id) || { name, print, stamp, count: 0, i, r }
+            value.count++
+            const issue = report.issues.find((x) => x.zone === z && x.i === i)
+            if (issue) value.issue = issue
+            cardsByPrint.set(id, value)
+          }
+          if (!cardsByPrint.size) continue
+          const list = [...cardsByPrint.values()].sort((a, b) => (a.r?.mv || 0) - (b.r?.mv || 0) || a.name.localeCompare(b.name))
+          groups.push(
+            el(
+              'section',
+              {},
+              el('h3', {}, labels[z] + ' · ' + list.reduce((n, r) => n + r.count, 0)),
+              el(
+                'div.results',
+                {},
+                list.map(({ name, count, stamp, print, i, issue: problem, r }) => {
+                  const [set, number] = print || []
+                  requests.push({ name, set, number })
+                  const prints = print ? new Map([[key(name), print]]) : undefined
+                  const card = named(
+                    name,
+                    cards.find(name, set, number) || { colors: r?.id || '', faces: [{ name, type: r?.type || '', cost: r?.cost || '' }] },
+                  )
+                  return el(
+                    'section',
+                    {},
+                    el(
+                      'button.bench-card',
+                      { type: 'button', onclick: () => over.inspect(card, { prints }), 'aria-label': 'Inspect ' + name + ' ' + stamp },
+                      still(card, { prints }),
+                      el('strong', {}, count + ' × ' + name),
+                      el('small', {}, stamp || 'Default printing'),
+                    ),
+                    problem &&
+                      btn('Repair', () => {
+                        issue = problem
+                        tab = 'Repair'
+                        filter = {}
+                        draw()
+                      }),
+                    el(
+                      'div.row',
+                      {},
+                      z !== 'leaders' &&
+                        mode !== 'commander' &&
+                        btn(z === 'side' ? 'Board in' : 'Board out', () => change(editCopy(d, z, i, name, z === 'side' ? 'main' : 'side')), {
+                          'aria-label': (z === 'side' ? 'Board in ' : 'Board out ') + name + ' ' + stamp,
+                        }),
+                      btn('−', () => change(editCopy(d, z, i, null)), { 'aria-label': 'Remove ' + name + ' ' + stamp }),
+                    ),
+                  )
+                }),
+              ),
+            ),
+          )
+        }
+        sections.replaceChildren(...(groups.length ? groups : [el('p', {}, 'No matching cards in this deck.')]))
+        if (requests.length) cards.want(requests)
+      }
+      paint()
+      return el('div', {}, el('div.bench-filters', {}, search), sections)
+    }
+    function formatReview() {
+      const report = el('div', { role: 'status' })
+      const selector = choices(
+        'Check another format',
+        Object.entries(lib.modes).map(([id, x]) => [id, x.name]),
+        () => report.replaceChildren(),
+        mode,
+      )
+      const button = btn('Check format', async () => {
+        const value = selector.value,
+          draft = d
+        button.disabled = selector.disabled = true
+        report.textContent = 'Checking the entire deck…'
+        try {
+          const checked = await checkDeck(draft, value)
+          const errors = [...checked.errors, ...new Set(checked.issues.map((x) => x.name + ' · ' + x.reason))]
+          report.replaceChildren(
+            checked.ok
+              ? el('p.good', {}, 'Passed · ' + lib.modes[value].name)
+              : el(
+                  'div.checklist',
+                  {},
+                  errors.map((x) => el('p.warn', {}, x)),
+                ),
+          )
+        } catch {
+          report.textContent = 'Check unavailable. Reconnect to verify this list.'
+        } finally {
+          button.disabled = selector.disabled = false
+        }
+      })
+      return el(
+        'details',
+        {},
+        el('summary', {}, 'Check another format'),
+        el('p', {}, 'Check this draft without changing the table. Competitive checks require a connection.'),
+        el('div.row', {}, selector, button),
+        report,
+      )
     }
     function stats() {
       const mana = Array(8).fill(0),
@@ -397,6 +555,14 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
         quote,
         el('p', {}, 'Multicolor cards count for each color. C means colorless. Prices follow the imported printing and finish where available.'),
         extra,
+        formatReview(),
+        missing.length > 0 &&
+          btn('Download missing copies', () =>
+            downloadCSV(
+              missing.map((r) => [r.need - r.have, r.name]),
+              'tidehall-missing.csv',
+            ),
+          ),
         el(
           'details',
           {},
@@ -425,7 +591,49 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
         cards.want(list.map((name) => ({ name })))
       }
       deal()
-      return el('div', {}, el('div.row', {}, btn('Draw again', deal, { kind: 'main' }), msg), box)
+      const rows = d.main.map((name) => db.get(key(name)))
+      const lands = rows.filter((r) => r?.type?.includes('Land')).length
+      const odds = rows.every((r) => r?.type && r.type !== 'Card') ? landOdds(rows.length, lands) : []
+      const chances = [
+        ['0 lands', odds[0]],
+        ['1 land', odds[1]],
+        ['2–4 lands', odds[2] + odds[3] + odds[4]],
+        ['5+ lands', odds[5] + odds[6] + odds[7]],
+      ]
+      return el(
+        'div',
+        {},
+        el('div.row', {}, btn('Draw again', deal, { kind: 'main' }), msg),
+        box,
+        odds.length
+          ? el(
+              'section',
+              {},
+              el('h3', {}, 'Opening seven · ' + lands + ' lands in ' + rows.length + ' main cards'),
+              el(
+                'div.odds',
+                {},
+                chances.map(([label, chance]) =>
+                  el('div', {}, el('small', {}, label), el('b', {}, (chance * 100).toFixed(1) + '%'), el('progress', { value: chance, max: 1 })),
+                ),
+              ),
+              el('small', {}, 'Before mulligans. Counts cards marked Land in the index, excluding the command zone and sideboard.'),
+            )
+          : el('p', {}, 'Add at least seven main cards with known types to see opening odds.'),
+      )
+    }
+    const undo = btn('Undo', () => rewind(history, future))
+    const redo = btn('Redo', () => rewind(future, history))
+    function refreshHistory() {
+      undo.disabled = !history.length
+      redo.disabled = !future.length
+    }
+    function rewind(from, to) {
+      if (!from.length) return
+      to.push(d)
+      d = from.pop()
+      issue = null
+      draw()
     }
     function draw() {
       const id = ++seq
@@ -433,7 +641,7 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
       tabs.hidden = collectionOnly
       tabs.style.display = collectionOnly ? 'none' : ''
       tabs.replaceChildren(
-        ...['Build', 'Repair', 'Analysis', 'Opening hand', 'Collection', 'Versions'].map((t) =>
+        ...['Build', 'Gallery', 'Repair', 'Analysis', 'Opening hand', 'Collection', 'Versions'].map((t) =>
           btn(
             t,
             () => {
@@ -466,6 +674,7 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
             if (seq === id && alive) body.replaceChildren(notice(rep))
           })
       }
+      if (tab === 'Gallery') body.replaceChildren(gallery())
       if (tab === 'Analysis') body.replaceChildren(stats())
       if (tab === 'Opening hand') body.replaceChildren(hand())
       if (tab === 'Collection') {
@@ -478,12 +687,25 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
         const old = read('th3:versions:' + d.id, [])
         body.replaceChildren(
           el('p', {}, 'Saving changes keeps the previous 12 versions. Restore a draft here, then save to keep it.'),
-          ...old.map((v) =>
-            btn(new Date(v.at).toLocaleString() + ' · ' + v.d.title + ' · ' + v.d.main.length + ' main', () => {
-              tab = 'Build'
-              change(lib.tidy({ ...v.d, id: d.id }))
-            }),
-          ),
+          ...old.map((v) => {
+            const diffs = deckChanges(d, v.d)
+            return el(
+              'section.version-row',
+              {},
+              btn(new Date(v.at).toLocaleString() + ' · ' + v.d.title + ' · ' + v.d.main.length + ' main', () => {
+                tab = 'Build'
+                change(lib.tidy({ ...v.d, id: d.id }))
+              }),
+              diffs.length
+                ? el(
+                    'details',
+                    {},
+                    el('summary', {}, 'Preview changes · ' + diffs.length),
+                    diffs.map((r) => el('p', {}, labels[r.zone] + ' · ' + (r.count > 0 ? '+' : '') + r.count + ' ' + r.name + ' ' + r.print)),
+                  )
+                : el('small', {}, 'Same main deck, commanders and sideboard'),
+            )
+          }),
         )
       }
       note.textContent = d.main.length + ' main · ' + d.leaders.length + ' commanders · ' + d.side.length + ' sideboard'
@@ -499,19 +721,13 @@ export async function workshop(over, original, mode, first = null, tab = 'Build'
       }
       foot.replaceChildren(
         btn('Cancel', cancel),
-        btn(
-          'Undo',
-          () => {
-            d = history.pop()
-            issue = null
-            draw()
-          },
-          { disabled: !history.length },
-        ),
+        undo,
+        redo,
         btn('Choose another deck', () => finish('switch')),
         btn(d.id?.startsWith('mine-') ? 'Save changes' : 'Save to my decks', () => commit(true)),
         btn('Use changes', () => commit(false), { kind: 'main' }),
       )
+      refreshHistory()
       if (collectionOnly) {
         foot.replaceChildren(btn('Done', cancel, { kind: 'main' }))
         note.textContent = 'Quantities are saved automatically in this browser.'

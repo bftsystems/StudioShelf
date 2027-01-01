@@ -1,5 +1,6 @@
 // Only the fields needed for tabletop labels and card references survive import.
 // Fact order is type, cost, stats, colors, subtypes, printing, source and keyword tags.
+import { cardRows, looksLikeCSV } from './play/csv.js'
 import { edition, notePrinting, printLines } from './play/copies.js'
 export const zones = ['main', 'leaders', 'side', 'planes', 'schemes', 'tokens']
 export const label = {
@@ -119,7 +120,8 @@ export function fromJson(x, title, url = '') {
     const b =
       prop === 'companions' ? src.companions || src.companion : src[prop] || src[types[zones.indexOf(key)]]
     if (!b) continue
-    for (const row of Object.values(b.cards || b)) {
+    const rows = b.cards || b
+    for (const row of (rows.card?.name || rows.name && (rows.quantity || rows.count)) ? [rows] : Object.values(rows)) {
       if (['b', 'c', 'd', 'e'].includes(row?.side)) continue
       const card = row?.card || row
       const front = (card?.card_faces || card?.cardFaces || card?.faces)?.[0]
@@ -131,8 +133,10 @@ export function fromJson(x, title, url = '') {
         c.power != null && c.toughness != null
           ? c.power + '/' + c.toughness
           : String(c.loyalty ?? c.defense ?? '')
-      const set = c.set?.code || c.setCode || c.set_code || (typeof c.set === 'string' ? c.set : '')
-      const print = [String(set).toUpperCase(), c.cn ?? c.collector_number ?? c.collectorNumber ?? c.number]
+      const set = c.set?.code || c.setCode || c.set_code || (typeof c.set === 'string' ? c.set : '') ||
+        row.set?.code || row.setCode || row.set_code || (typeof row.set === 'string' ? row.set : '')
+      const number = c.cn ?? c.collector_number ?? c.collectorNumber ?? c.number ?? row.cn ?? row.collector_number ?? row.collectorNumber
+      const print = [String(set).toUpperCase(), number]
         .filter((v) => v != null && v !== '')
         .join(' ')
       const raw = [
@@ -154,9 +158,9 @@ export function fromJson(x, title, url = '') {
       if (raw.some(Boolean) || keywords)
         d.facts[name] = [...raw, url || x.boards || x.data?.boards ? 'Moxfield' : 'Import', keywords]
       const qty = Number(row?.quantity ?? row?.count ?? 1)
-      const finish = String(row.finish || row.foilType || '').toLowerCase()
-      if (Number.isInteger(qty) && qty>0 && qty<=500)
-        notePrinting(d, key, qty, set, c.cn ?? c.collector_number ?? c.collectorNumber ?? c.number, finish.includes('etched') ? 'E' : finish==='foil'||row.isFoil||row.foil===true?'F':'')
+      const finish = String(row.finish ?? row.foilType ?? row.foil ?? row.isFoil ?? card.finish ?? '').toLowerCase()
+      const flag = finish.includes('etched') ? 'E' : /^(?:foil|true|1|f)$/.test(finish) ? 'F' : ''
+      if (Number.isInteger(qty) && qty > 0 && qty <= 500) notePrinting(d, key, qty, set, number, flag)
       add(d, key, qty, name)
     }
   }
@@ -169,6 +173,17 @@ export function parseList(str, title = '') {
   if (str.startsWith('{')) return fromJson(JSON.parse(str), title)
   const d = empty(title || 'My deck')
   d.facts = Object.create(null)
+  if (looksLikeCSV(str)) {
+    for (const { name, n, print, board, line } of cardRows(str, true)) {
+      const zone = section(board)
+      if (!zone) throw Error('CSV row ' + line + ' · Unknown board ' + board)
+      if (zone === 'ignore') continue
+      notePrinting(d, zone, n, ...(print || []))
+      if (print) d.facts[name] = ['', '', '', '', '', print[0].toUpperCase() + ' ' + print[1], 'Import']
+      add(d, zone, n, name)
+    }
+    return clean(d)
+  }
   let current = 'main'
   for (let line of str.split(/\r?\n/)) {
     line = line.trim()

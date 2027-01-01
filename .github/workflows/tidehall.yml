@@ -54,3 +54,4 @@ jobs:
       - run: node play/checks.mjs 1 --four
       - run: node play/checks.mjs 1 --four --practice
       - run: node play/checks.mjs 1 --four --tactical
+      - run: node play/checks.mjs 1 --four --mixed

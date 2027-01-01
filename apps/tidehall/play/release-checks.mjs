@@ -218,3 +218,130 @@ for (const [intent, id] of [
   assert.equal(result.chosen[0].id, id)
 }
 console.log('PASS practice and tactical decisions')
+
+const { countsCSV, cardRows } = await import('./csv.js')
+const { deckChanges, landOdds } = await import('./analysis.js')
+const { repairGroup } = await import('./compat.js')
+const { changes, stepLabel } = await import('./events.js')
+const { seatOrder } = await import('./session.js')
+const { keywordCounts, standingIssues } = await import('../tools/coverage.mjs')
+const wrapped = lib.tidy(
+  lib.parseList(
+    JSON.stringify({
+      data: {
+        boards: {
+          mainboard: { cards: [{ card: { name: 'Island' }, quantity: 3, setCode: 'm21', collectorNumber: '265', isFoil: 'false' }] },
+          commanders: { card: { name: 'Hakbal of the Surging Soul' }, quantity: 1 },
+          sideboard: { cards: [{ card: { name: 'Plains' }, quantity: 1, set: 'm21', cn: '260', foil: 'etched' }] },
+        },
+      },
+    }),
+  ),
+)
+assert.deepEqual(wrapped.leaders, ['Hakbal of the Surging Soul'])
+assert.deepEqual(wrapped.copies.main[0], ['m21', '265'])
+assert.deepEqual(wrapped.copies.side[0], ['m21', '260', 'E'])
+const file =
+  '\uFEFFQuantity,Name,Board,Set Code,Collector Number,Finish\r\n' +
+  '1,"Hakbal of the Surging Soul",Commander,LCC,3,Foil\r\n' +
+  '2,Island,Mainboard,M21,265,foil\r\n1,Island,Mainboard,BRO,271,regular\r\n' +
+  '1,"Talrand, Sky Summoner",Sideboard,M13,72,etched\r\n1,Plains,Maybeboard,,,'
+const parsed = lib.tidy(lib.parseList(file))
+assert.deepEqual(parsed.leaders, ['Hakbal of the Surging Soul'])
+assert.deepEqual(parsed.side, ['Talrand, Sky Summoner'])
+assert.deepEqual(parsed.main, ['Island', 'Island', 'Island'])
+assert.deepEqual(
+  pricesFor(parsed).map(({ set, number, finish }) => [set, number, finish]),
+  [
+    ['lcc', '3', 'F'],
+    ['m21', '265', 'F'],
+    ['m21', '265', 'F'],
+    ['bro', '271', undefined],
+    ['m13', '72', 'E'],
+  ],
+)
+assert.deepEqual(pricesFor(lib.tidy(lib.parseList(listText(parsed)))), pricesFor(parsed))
+assert.throws(() => lib.parseList(file.replace('Commander,LCC', 'Unknown,LCC')))
+assert.throws(() => lib.parseList('Quantity,Name\n1,Island\n500,Forest'))
+assert.throws(() => [...cardRows('Quantity,Name\n2,"incomplete')])
+assert.throws(() => [...cardRows('Quantity,Name\n2,Talrand, Sky Summoner')])
+const csv = countsCSV([
+  [2, 'Island'],
+  [1, 'Talrand, Sky Summoner'],
+  [3, 'Island'],
+])
+assert.deepEqual({ ...importCounts(csv, db, { island: 4 }) }, { island: 9, 'talrand, sky summoner': 1 })
+assert.equal([...cardRows(countsCSV([[1, 'A "quoted", name']]))][0].name, 'A "quoted", name')
+const inventory = { island: 2 }
+for (const qty of ['-1', '0', '9999', 'NaN', '1.1']) assert.throws(() => importCounts('Name,Count\nIsland,' + qty, db, inventory))
+assert.throws(() => importCounts('Name,Count\nIsland,4\nInvalid testing card,2', db, inventory))
+assert.deepEqual(inventory, { island: 2 })
+assert.equal(deckChanges(parsed, structuredClone(parsed)).length, 0)
+const printing = structuredClone(parsed)
+printing.copies.main[1] = ['bro', '271']
+assert.deepEqual(
+  deckChanges(parsed, printing).map(({ print, count }) => [print, count]),
+  [
+    ['M21 265 F', -1],
+    ['BRO 271', 1],
+  ],
+)
+assert.deepEqual(landOdds(6, 6), [])
+assert.equal(landOdds(99, 99)[7], 1)
+assert.equal(landOdds(60, 0)[0], 1)
+assert.equal(landOdds(8, 1)[1], 7 / 8)
+assert(Math.abs(landOdds(60, 24).reduce((a, b) => a + b, 0) - 1) < 1e-9)
+console.log('PASS CSV deck and collection transfers, printing diffs and opening-hand probabilities')
+
+const badGroup = lib.tidy(lib.parseList('Deck\n57 Island (M21) 265\n3 ' + problem + '\nSideboard\n1 ' + problem + '\n2 Forest'))
+const badReport = inspect(badGroup, 'sixty', db)
+const result = repairGroup(badGroup, 'sixty', db, badReport.issues[0], badReport, 'Island')
+assert.equal(result.count, 3)
+assert.equal(badGroup.main.at(-1), problem)
+assert.equal(result.deck.main.at(-1), 'Island')
+assert.equal(pricesFor(result.deck)[0].number, '265')
+assert.equal(inspect(result.deck, 'sixty', db).issues.length, 1)
+assert.deepEqual(result.deck.side, badGroup.side)
+const strictGroup = { ...badGroup, side: ['Llanowar Elves', 'Llanowar Elves'] }
+for (const mode of ['standard', 'pioneer', 'modern']) {
+  const rep = inspect(strictGroup, mode, db)
+  assert.equal(repairGroup(strictGroup, mode, db, rep.issues[0], rep, 'Llanowar Elves'), null)
+  assert(repairGroup(strictGroup, mode, db, rep.issues[0], rep, 'Island'))
+}
+const badCommander = { ...cmd, main: [...Array(97).fill('Island'), problem, problem], side: [] }
+const cr = inspect(badCommander, 'commander', db)
+assert.equal(repairGroup(badCommander, 'commander', db, cr.issues[0], cr, 'Sol Ring'), null)
+assert(repairGroup(badCommander, 'commander', db, cr.issues[0], cr, 'Forest'))
+const special = [...db.values()].find((r) => r.type === 'Scheme' && !r.reason)
+assert(special)
+assert(!inspect({ ...fixed, side: [special.name] }, 'sixty', db).ok)
+assert(!options(db, deck, 'sixty', issue).some((r) => r.k === special.k))
+assert(!options(db, fixed, 'sixty', null, { owned: true }, { island: 60, plains: 3 }).length)
+assert.equal(options(db, fixed, 'sixty', null, { owned: true }, { island: 61, plains: 3 })[0].k, 'island')
+const seats = [{ kind: 'bot', level: 'forge' }, { kind: 'local' }, { kind: 'bot', level: 'tactical' }, { kind: 'remote' }]
+assert.deepEqual(seatOrder(seats), [seats[1], seats[3], seats[2], seats[0]])
+console.log('PASS same-zone repairs, format limits, special cards, available copies and mixed seats')
+
+const visible = { id: 'x', identity: { name: 'Public' }, power: 3, toughness: 4, types: ['Creature'] }
+const masked = { ...visible, id: 'y', identity: { name: 'Sensitive', faceDown: true }, power: 99 }
+const frame = publicFrame({
+  players: [{ id: 'one', name: 'Player', life: 12 }],
+  zones: [{ ownerId: 'one', zone: 'battlefield', cards: [visible, masked] }],
+  stack: [masked],
+  combatAssignments: [{ blockerId: 'x' }],
+})
+assert(!JSON.stringify(frame).match(/Sensitive|99/))
+assert(frame.players[0].board[0].blocking)
+assert.equal(frame.players[0].board[0].stats, '3/4')
+const prior = { players: [{ name: 'Player', life: 16, board: [] }], stack: [] }
+const moments = changes(prior, frame)
+assert(moments.includes('Player -4 life'))
+assert(moments.some((x) => x.includes('blocking')))
+assert.deepEqual(changes(frame, frame), [])
+assert.equal(stepLabel('combatFirstStrikeDamage'), 'First strike damage')
+assert.equal(standingIssues(db).length, [...db.values()].filter((r) => r.reason && (!r.canonical || r.canonical === r.k)).length)
+assert.deepEqual(keywordCounts([{ keywords: ['A', 'A'] }, { keywords: ['A', 'B'] }]), [
+  { keyword: 'A', cards: 2 },
+  { keyword: 'B', cards: 1 },
+])
+console.log('PASS public events, hidden identities, blockers, damage and release reporting')

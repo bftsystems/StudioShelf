@@ -348,7 +348,7 @@ export function deckSheet(over, deck, mode, { choose = 'Play this deck' } = {}) 
         ok,
         btn('Deck builder', () => build()),
         btn('Analysis & prices', () => build(null, 'Analysis')),
-        mine && btn('Deck versions', () => build(null, 'Versions')),
+        ...(mine ? [btn('Deck versions', () => build(null, 'Versions'))] : []),
         btn('Export list', () => {
           const a = el('a', {
             download: (deck.title.replace(/[^\w -]/g, '') || 'Tidehall') + '.txt',
@@ -421,10 +421,14 @@ export function importDeck(over, mode, deck = null) {
     const file = el('input', {
       type: 'file',
       hidden: true,
-      accept: '.txt,.dec,.json,text/plain,application/json',
+      accept: '.txt,.dec,.json,.csv,text/csv,text/plain,application/json',
       onchange: async () => {
         const f = file.files[0]
-        if (!f || f.size > 3e6) return
+        if (!f) return
+        if (f.size > 3e6) {
+          say.textContent = 'Use a file under 3 MB.'
+          return
+        }
         area.value = await f.text()
         title.value ||= f.name.replace(/\.[^.]+$/, '')
       },
@@ -473,7 +477,7 @@ export function importDeck(over, mode, deck = null) {
           el(
             'p',
             {},
-            'Paste a Moxfield URL, a JSON export or a list with one card and its quantity per line. Include Commander and Sideboard headings where needed.',
+            'Paste a Moxfield URL, a JSON export or a list with Commander and Sideboard headings. CSV needs Name and Quantity. Board, Set Code, Collector Number and Finish are optional.',
           ),
           el('label', {}, 'Name', title),
           el('label', {}, 'Cards', area),
@@ -499,7 +503,6 @@ export function importDeck(over, mode, deck = null) {
   })
 }
 
-
 export async function coverage(over) {
   const field = el('input', { type: 'search', placeholder: 'Find a card or keyword', 'aria-label': 'Search coverage' })
   const rows = el('div.checklist', {}, 'Reading card scripts…')
@@ -510,18 +513,24 @@ export async function coverage(over) {
     status.textContent = 'Checking Tidehall and Forge…'
     try {
       const [current, upstream] = await Promise.allSettled([
-        fetch(new URL('./version.js?check=1', import.meta.url), { cache: 'no-store', signal: AbortSignal.timeout(15000) })
-          .then(async (r) => r.ok && (await r.text()).match(/export const version = '([a-f0-9]+)'/)?.[1]),
+        fetch(new URL('./version.js?check=1', import.meta.url), { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(
+          async (r) => r.ok && (await r.text()).match(/export const version = '([a-f0-9]+)'/)?.[1],
+        ),
         checkSources(),
       ])
       const live = current.value
       const code = upstream.value
-      status.textContent = !live ? 'Could not check the site. Try again online.'
-        : live !== version ? 'A tested update is available. Reload Tidehall before starting a match.'
-        : !code ? 'This is the published build. Could not check upstream Forge.'
-        : code.engineChanged ? 'A newer Forge engine is available for testing. Tidehall is on its published build.'
-        : code.upstreamChanged ? 'Tidehall is up to date. Forge has newer source changes awaiting review.'
-        : 'Tidehall and its Forge sources are up to date.'
+      status.textContent = !live
+        ? 'Could not check the site. Try again online.'
+        : live !== version
+          ? 'A tested update is available. Reload Tidehall before starting a match.'
+          : !code
+            ? 'This is the published build. Could not check upstream Forge.'
+            : code.engineChanged
+              ? 'A newer Forge engine is available for testing. Tidehall is on its published build.'
+              : code.upstreamChanged
+                ? 'Tidehall is up to date. Forge has newer source changes awaiting review.'
+                : 'Tidehall and its Forge sources are up to date.'
     } finally {
       check.disabled = false
     }
@@ -529,17 +538,26 @@ export async function coverage(over) {
   const showBlocked = el('input', { type: 'checkbox', checked: true })
   const shut = over.dialog(
     'workbench',
-    el('div.bench.simple.engine-status', {},
-      el('header', {}, el('h2', {}, 'Rules & engine'), iconBtn('close', 'Close', () => shut())),
-      el('div.build-info', {},
-        el('b', {}, 'Forge ' + sources.forge.slice(0, 8) + ' · Tidehall ' + version),
-        summary,
-        el('div.row', {}, check, status),
+    el(
+      'div.bench.simple.engine-status',
+      {},
+      el(
+        'header',
+        {},
+        el('h2', {}, 'Rules & engine'),
+        iconBtn('close', 'Close', () => shut()),
       ),
-      el('div.row', {},
+      el('div.build-info', {}, el('b', {}, 'Forge ' + sources.forge.slice(0, 8) + ' · Tidehall ' + version), summary, el('div.row', {}, check, status)),
+      el(
+        'div.row',
+        {},
         field,
         el('label', {}, showBlocked, ' Blocked only'),
-        btn('Empower', () => { showBlocked.checked = false; field.value = 'Empower Jace'; show() }),
+        btn('Empower', () => {
+          showBlocked.checked = false
+          field.value = 'Empower Jace'
+          show()
+        }),
       ),
       rows,
     ),
@@ -548,12 +566,12 @@ export async function coverage(over) {
   let records = []
   function show() {
     const q = fold(field.value)
-    const list = records.filter((r) => (!showBlocked.checked || r.reason) &&
-      (!q || fold(r.name + ' ' + r.reason + ' ' + (r.keywords || '')).includes(q)))
+    const list = records.filter((r) => (!showBlocked.checked || r.reason) && (!q || fold(r.name + ' ' + r.reason + ' ' + (r.keywords || '')).includes(q)))
     const count = list.length.toLocaleString()
-    const matched = q === 'empower jace' && !showBlocked.checked
-      ? paperEmpower.filter((name) => list.some((r) => !r.reason && cards.key(r.name) === cards.key(name))).length
-      : null
+    const matched =
+      q === 'empower jace' && !showBlocked.checked
+        ? paperEmpower.filter((name) => list.some((r) => !r.reason && cards.key(r.name) === cards.key(name))).length
+        : null
     rows.replaceChildren(
       matched !== null && el('p.good', {}, matched + ' of ' + paperEmpower.length + ' paper Empower cards supported. Other print types also appear below.'),
       el('p', {}, (list.length > 200 ? 'First 200 of ' : '') + count + ' matches · Format legality is checked separately.'),
@@ -564,8 +582,14 @@ export async function coverage(over) {
     const db = await catalogue()
     records = [...db.values()].sort((a, b) => a.name.localeCompare(b.name))
     const supported = records.filter((r) => !r.reason).length
-    summary.textContent = 'Scripts checked ' + sources.date + ' · ' + supported.toLocaleString() + ' names supported · ' +
-      (records.length - supported).toLocaleString() + ' blocked. Missing rules stop the deal.'
+    summary.textContent =
+      'Scripts checked ' +
+      sources.date +
+      ' · ' +
+      supported.toLocaleString() +
+      ' names supported · ' +
+      (records.length - supported).toLocaleString() +
+      ' blocked. Missing rules stop the deal.'
     field.oninput = showBlocked.onchange = show
     show()
   } catch {

@@ -1,5 +1,6 @@
 // Anonymous public release metadata only. Never send player decks or upload cards.
 import './node-platform.mjs'
+import { keywordCounts, standingIssues, safeText } from './coverage.mjs'
 import { catalogue } from '../play/compat.js'
 import { key } from '../play/cards.js'
 import { version } from '../play/version.js'
@@ -65,10 +66,27 @@ while (url) {
   url = page.has_more ? page.next_page : null
   if (url) await new Promise((done) => setTimeout(done, 650))
 }
+const backlog = standingIssues(db)
+const recentKeywords = keywordCounts(gaps)
+const unresolved = backlog.filter((r) => r.reason !== 'No script in this rules release')
 if (process.env.TIDEHALL_REPORT)
   writeFileSync(
     process.env.TIDEHALL_REPORT,
-    JSON.stringify({ version, from, through: today, checked, missing: missing.length, approximate: approx.length, gaps }, null, 2),
+    JSON.stringify(
+      {
+        version,
+        from,
+        through: today,
+        checked,
+        missing: missing.length,
+        approximate: approx.length,
+        gaps,
+        recentKeywords,
+        catalogue: { blockedNames: backlog.length, reasons: unresolved, keywords: keywordCounts(backlog), backlog },
+      },
+      null,
+      2,
+    ),
   )
 if (process.env.GITHUB_ACTIONS && gaps.length)
   console.log('::warning title=Tidehall coverage::' + gaps.length + ' new cards need review. See the coverage report.')
@@ -76,8 +94,14 @@ const summary = [
   '## Tidehall card coverage · ' + version,
   from + ' through ' + today,
   checked + ' new cards checked · ' + missing.length + ' missing · ' + approx.length + ' approximate',
-  ...missing.map((n) => '- Missing · ' + n),
-  ...approx.map((n) => '- Approximate · ' + n),
+  '',
+  ...recentKeywords.slice(0, 12).map(({ keyword, cards }) => '- ' + safeText(keyword) + ' · ' + cards + (cards === 1 ? ' flagged card' : ' flagged cards')),
+  ...gaps.slice(0, 50).map((r) => '- ' + safeText(r.name) + ' (' + safeText(r.set) + ') · ' + safeText(r.reason)),
+  ...(gaps.length > 50 ? ['See coverage.json for the full release list.'] : []),
+  '',
+  '### Standing catalogue gaps',
+  backlog.length + ' indexed names with missing or approximate scripts, including special and non-paper entries. See coverage.json for the complete list.',
+  ...unresolved.slice(0, 40).map((r) => '- ' + safeText(r.name) + ' · ' + safeText(r.reason)),
 ].join('\n')
 console.log(summary)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n')

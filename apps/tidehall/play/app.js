@@ -25,6 +25,7 @@ const state = {
   level: read('th3:level', 'forge'),
   with: read('th2:with', 'computer'),
   decks: {},
+  profiles: Object.fromEntries(Object.keys(lib.modes).map((m) => [m, []])),
   foes: Object.fromEntries(Object.keys(lib.modes).map((m) => [m, [null]])),
   locals: Object.fromEntries(Object.keys(lib.modes).map((m) => [m, [{ name: '', deck: null }]])),
   code: '',
@@ -204,7 +205,25 @@ function mySeat(extra = '') {
   return own
 }
 
+const levels = [
+  ['practice', 'Practice'],
+  ['tactical', 'Tactical'],
+  ['forge', 'Forge AI'],
+]
+function opponentLevel(label, profile) {
+  return el(
+    'select.seat-level',
+    {
+      'aria-label': 'Difficulty for ' + label,
+      onchange: (e) => {
+        profile.level = e.target.value
+      },
+    },
+    [['', 'Use table difficulty'], ...levels].map(([value, title]) => el('option', { value, selected: profile.level === value }, title)),
+  )
+}
 function computerSeats() {
+  const profiles = state.profiles[state.mode]
   const foes = state.foes[state.mode]
   return foes.map((deck, i) =>
     seat({
@@ -214,7 +233,8 @@ function computerSeats() {
       buttons: [
         small('Choose its deck', () => changeDeck(deck, (d) => (foes[i] = d))),
         deck && small('Surprise me', () => ((foes[i] = null), draw())),
-        foes.length > 1 && small('Remove', () => (foes.splice(i, 1), draw())),
+        foes.length > 1 && small('Remove', () => (foes.splice(i, 1), profiles.splice(i, 1), draw())),
+        (foes.length > 1 || profiles[i]?.level) && opponentLevel('Computer ' + (i + 1), (profiles[i] ||= {})),
       ],
     }),
   )
@@ -243,11 +263,7 @@ function training() {
   return el(
     'div.options-line',
     {},
-    pick('Difficulty', 'level', [
-      ['practice', 'Practice'],
-      ['tactical', 'Tactical'],
-      ['forge', 'Forge AI'],
-    ]),
+    pick('Difficulty', 'level', levels),
     pick('Strategy', 'style', [
       ['balanced', 'Balanced'],
       ['aggressive', 'Aggressive'],
@@ -506,7 +522,7 @@ function openRoom() {
   draw()
 }
 function hostView() {
-  const seats = room.seats.map((s) =>
+  const seats = room.seats.map((s, i) =>
     s.kind === 'host'
       ? mySeat()
       : seat({
@@ -516,6 +532,7 @@ function hostView() {
           buttons: [
             !boarding() && s.kind === 'bot' && small('Choose its deck', () => changeDeck(s.deck, (d) => ((s.deck = d), room.update()))),
             small('Remove', () => room.remove(s.id)),
+            s.kind === 'bot' && opponentLevel('Computer ' + i, s),
           ],
         }),
   )
@@ -820,7 +837,8 @@ async function deal() {
       }
       if (s.kind === 'bot') {
         s.name = s.deck.title.slice(0, 22)
-        s.level = state.level
+        const profile = room ? room.seats.find((r) => r.id === s.id) : state.profiles[mode][i - 1]
+        s.level = profile?.level || state.level
         s.style = state.style
       }
     }
@@ -928,6 +946,7 @@ async function carryOn() {
         name: s.name,
         kind: { local: 'host', remote: 'friend', bot: 'bot' }[s.kind],
         deck: s.deck,
+        level: s.level,
         here: false,
       }))
       room = new RoomHost({ mode: table.mode, code: table.code, seats }, roomHooks)
