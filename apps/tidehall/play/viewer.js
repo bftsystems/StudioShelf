@@ -1,8 +1,9 @@
+import { peerOptions } from './connection.js'
 import { stackCard, concealed } from './stack.js'
 import { Host, games, dropSavedGame } from './host.js'
 import { changes, stepLabel } from './events.js'
 import { version, available, engineUrl } from './release.js'
-import { loadPeer } from './net.js'
+import { loadPeer } from './net.js?friends=1'
 import { btn, el, iconBtn } from './text.js'
 import { still, named } from './over.js'
 import * as cards from './cards.js'
@@ -348,7 +349,7 @@ export async function shareBoard(game) {
   const Peer = await loadPeer()
   if (game.dead) return
   const id = 'th-watch-' + crypto.randomUUID()
-  const peer = new Peer(id, { secure: true, debug: 0 })
+  const peer = new Peer(id, peerOptions())
   const watchers = new Set()
   const link = engineUrl(version, '#watch=' + id)
   const feed = (game.broadcast = {
@@ -432,7 +433,7 @@ export async function watch(over, id) {
   try {
     const Peer = await loadPeer()
     if (closed) return
-    peer = new Peer({ secure: true, debug: 0 })
+    peer = new Peer('th-player-' + crypto.randomUUID(), peerOptions())
     function lost() {
       if (closed || retry) return
       if (attempts >= 4) {

@@ -12,7 +12,8 @@ import { prepare, blocker, files } from './engine.js'
 import { savedGame } from './host.js'
 import { HostSession } from './session.js'
 import { GameScreen } from './game.js'
-import { RoomHost, Guest, validCode, tidyCode, inviteLink } from './net.js'
+import { RoomHost, Guest, validCode, tidyCode, inviteLink } from './net.js?friends=1'
+import { savedRelay, setRelay } from './connection.js'
 import * as sfx from './sfx.js'
 
 const app = $('#app')
@@ -33,6 +34,7 @@ const state = {
   foes: Object.fromEntries(Object.keys(lib.modes).map((m) => [m, [null]])),
   locals: Object.fromEntries(Object.keys(lib.modes).map((m) => [m, [{ name: '', deck: null }]])),
   code: '',
+  joinError: '',
 }
 let room = null // hosting
 let guest = null // visiting
@@ -377,7 +379,7 @@ function draw() {
           {},
           el('h3', {}, 'Open a table'),
           el('p', {}, `Get a link to send to ${mode !== 'commander' ? 'a friend' : 'up to three friends'}. They open it and sit down.`),
-          btn('Open a table', openRoom, { kind: 'main', disabled: !!no }),
+          btn('Open a table', openRoom, { kind: 'main', disabled: !!no || !mine() || !homeReady }),
           no && el('p.warn', {}, no),
         ),
         el(
@@ -389,14 +391,21 @@ function draw() {
             },
           },
           el('h3', {}, 'Join a friend'),
-          el('p', {}, 'Type the code from their screen, or just open their link.'),
+          el('p', {}, 'Enter their six-character code or paste their invite link.'),
           el(
             'div.row',
             {},
             el('input', {
               name: 'code',
               type: 'text',
-              maxLength: 9,
+              maxLength: 512,
+              oninput: (e) => {
+                const field = e.target
+                if (field.value.includes('#')) field.value = tidyCode(field.value)
+                state.code = field.value
+                state.joinError = ''
+                field.form.querySelector('[role="alert"]')?.remove()
+              },
               placeholder: 'ABC234',
               'aria-label': 'Table code',
               autocapitalize: 'characters',
@@ -404,8 +413,9 @@ function draw() {
               spellcheck: false,
               value: state.code,
             }),
-            btn('Join', null, { type: 'submit' }),
+            btn('Join', null, { type: 'submit', disabled: !homeReady }),
           ),
+          state.joinError && el('p.warn', { role: 'alert' }, state.joinError),
         ),
       )
     }
@@ -502,6 +512,7 @@ function draw() {
               ),
             ),
         side && (state.with === 'friends' || guest) ? side : null,
+        state.with === 'friends' && !room && !guest && small(savedRelay() ? 'Connection settings · Custom relay' : 'Connection settings', connectionSettings),
         el('div.seats', { data: { n: seats.length } }, seats),
         side && !(state.with === 'friends' || guest) ? side : null,
         !guest && (state.with === 'computer' || room?.seats.some((s) => s.kind === 'bot')) && training(),
@@ -559,6 +570,52 @@ function dealButton(can) {
 }
 
 // ---- with friends ------------------------------------------------------------------
+function connectionSettings() {
+  const saved = savedRelay()
+  const input = (type, placeholder, value) =>
+    el('input', { type, placeholder, value, required: true, autocomplete: 'off', autocapitalize: 'off', spellcheck: false, maxLength: 1024 })
+  const url = input('text', 'turns:relay.example.org:443', saved?.urls)
+  const username = input('text', '', saved?.username)
+  const credential = input('password', '', saved?.credential)
+  const issue = el('p.warn', { role: 'alert' })
+  const apply = (server) => {
+    try {
+      setRelay(server)
+    } catch {
+      issue.textContent = 'Check the TURN address, credentials and browser storage permissions.'
+      return
+    }
+    shut()
+    draw()
+    focusSetup()
+  }
+  const shut = over.dialog(
+    'chooser',
+    el(
+      'div.choose-in',
+      {},
+      el(
+        'form.relay',
+        {
+          onsubmit: (e) => {
+            e.preventDefault()
+            apply({ urls: url.value.trim().toLowerCase(), username: username.value.trim(), credential: credential.value })
+          },
+        },
+        el('h2', {}, 'Connection settings'),
+        el('p', {}, 'Tidehall tries to connect automatically. If your network blocks play, you can add a trusted TURN relay for this tab.'),
+        el('p', {}, 'Use temporary TURN credentials only. Keep API keys private. Invites never include these details.'),
+        el('label', {}, 'TURN server', url),
+        el('label', {}, 'TURN username', username),
+        el('label', {}, 'TURN credential', credential),
+        issue,
+        el('div.row', {}, btn('Cancel', () => shut()), saved && btn('Remove relay', () => apply(null)), btn('Use relay', null, { kind: 'main', type: 'submit' })),
+      ),
+    ),
+    { dismiss: () => shut(), label: 'Connection settings' },
+  )
+}
+
 const roomHooks = {
   change: () => draw(),
   error: (t) => over.toast(t, 6000),
@@ -569,6 +626,7 @@ const roomHooks = {
 }
 function openRoom() {
   if (!mine()) return over.toast('Please wait for the deck to load.')
+  state.joinError = ''
   room = new RoomHost({ name: name(), mode: state.mode, deck: mine() }, roomHooks)
   draw()
 }
@@ -579,7 +637,7 @@ function hostView() {
       : seat({
           who: s.name,
           deck: s.deck,
-          note: s.kind === 'bot' ? '' : !s.here ? 'Lost the connection' : s.problem ? 'Needs a different deck' : s.deck ? 'Ready' : 'Choosing a deck…',
+          note: s.kind === 'bot' ? '' : !s.here || s.faint ? 'Lost the connection' : s.problem ? 'Needs a different deck' : s.deck ? 'Ready' : 'Choosing a deck…',
           buttons: [
             !boarding() && s.kind === 'bot' && small('Choose its deck', () => changeDeck(s.deck, (d) => ((s.deck = d), room.update()))),
             small('Remove', () => room.remove(s.id)),
@@ -600,6 +658,11 @@ function hostView() {
         ),
       ),
     )
+  if (room.state === 'opening' || room.state === 'reconnecting') {
+    const message = room.state === 'opening' ? 'Opening your table…' : 'Reconnecting the table. New players can join when the code returns.'
+    const side = el('div.join.open', {}, el('section', {}, el('p', { role: 'status' }, message), btn('Close the table', closeRoom)))
+    return { seats, side, action: room.state === 'reconnecting' && dealButton(room.ready) }
+  }
   const link = inviteLink(room.code)
   const side =
     room.state === 'failed'
@@ -625,7 +688,7 @@ function hostView() {
           el(
             'section',
             {},
-            el('p', {}, room.state === 'open' ? 'Send this link to your friends, or tell them the code.' : 'Opening your table…'),
+            el('p', {}, 'Send this link to your friends, or tell them the code.'),
             el('output.code', {}, room.code),
             el(
               'div.row',
@@ -663,11 +726,18 @@ function closeRoom() {
   draw()
 }
 function visit(code) {
-  if (!validCode(code)) return over.toast('A table code has six letters or numbers.')
   if (room || guest) return
+  if (!validCode(code)) {
+    state.joinError = 'Enter a six-character table code or paste an invite link.'
+    draw()
+    $('.join input', app)?.focus()
+    return
+  }
+  state.joinError = ''
   state.code = code
   lobby = null
   guest = new Guest(code, state.name || 'Friend', {
+    change: () => draw(),
     lobby: (m) => {
       const first = !lobby
       const mode = Object.hasOwn(lib.modes, m.mode) ? m.mode : 'commander'
@@ -709,9 +779,10 @@ function endVisit(text) {
   guest?.close()
   guest = null
   lobby = null
+  state.joinError = text
   leaveGame()
   draw()
-  if (text) over.toast(text, 7000)
+  focusSetup()
 }
 async function review(deck, apply) {
   const got = await deckSheet(over, deck, state.mode)
@@ -753,7 +824,7 @@ function guestView() {
     : [mySeat()]
   const host = lobby?.seats[0]?.name
   const ready = guest.deck != null
-  const confirm = btn(ready ? 'Not ready' : 'Ready', () => (ready ? (guest.unready(), draw()) : sendDeck()), { kind: 'main', disabled: !mine() })
+  const confirm = btn(ready ? 'Not ready' : 'Ready', () => (ready ? (guest.unready(), draw()) : sendDeck()), { kind: 'main', disabled: !mine() || !guest.linked })
   if (!ready) confirm.classList.add('confirm-ready')
   return {
     seats,
@@ -765,10 +836,12 @@ function guestView() {
         {},
         el(
           'p',
-          {},
-          lobby
-            ? `You are at ${whose(String(host).slice(0, 26))} table. Pick your deck. ${String(host).slice(0, 26)} deals when everyone is ready.`
-            : `Looking for table ${guest.code}…`,
+          { role: 'status' },
+          lobby && !guest.linked
+            ? 'Reconnecting to your table…'
+            : lobby
+              ? `You are at ${whose(String(host).slice(0, 26))} table. Pick your deck. ${String(host).slice(0, 26)} deals when everyone is ready.`
+              : `Looking for table ${guest.code}…`,
         ),
         el(
           'div.row',

@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import '../tools/node-platform.mjs'
 import { catalogue, inspect, checkDeck, options, replaceCard } from './compat.js'
-import { Guest } from './net.js'
+import { EventEmitter } from 'node:events'
+import { mock } from 'node:test'
+import { Guest, RoomHost, tidyCode, validCode } from './net.js'
+import { peerOptions, validRelay } from './connection.js'
 import { publicFrame } from './viewer.js'
 import { key } from './cards.js'
 const memory = new Map()
@@ -362,3 +365,73 @@ assert.deepEqual(keywordCounts([{ keywords: ['A', 'A'] }, { keywords: ['A', 'B']
   { keyword: 'B', cards: 1 },
 ])
 console.log('PASS public events, hidden identities, blockers, damage and release reporting')
+
+
+assert.equal(tidyCode(' https://example.org/tidehall/?engine=old#table=abc234 '), 'ABC234')
+assert(!validCode(tidyCode('https://example.org/#table=ABC234&turn=other')))
+const defaults = {
+  iceServers: [
+    { urls: 'stun:example.org:3478' },
+    { urls: ['turn:example.org:3478', 'turns:example.org:443?transport=tcp'], username: 'default', credential: 'default' },
+  ],
+}
+const relay = { urls: 'turns:private.example.org:443?transport=tcp', username: 'user', credential: 'temporary' }
+assert(validRelay(relay))
+for (const urls of ['https://example.org', 'turn:user@host', 'turn:host:65536', 'turn:host?apiKey=oops', 'turns:host?transport=udp'])
+  assert(!validRelay({ ...relay, urls }))
+assert(!validRelay({ ...relay, credential: '' }))
+const routes = peerOptions(defaults, relay).config.iceServers
+assert.deepEqual(routes[0], relay)
+assert.deepEqual(routes[1], defaults.iceServers[0])
+assert.deepEqual(routes[2].urls, ['turn:example.org:3478', 'turns:example.org:443?transport=tcp', 'turn:example.org:3478?transport=tcp'])
+assert.equal(routes[2].credential, 'default')
+assert.equal(defaults.iceServers[1].urls.length, 2)
+assert(!JSON.stringify(peerOptions(defaults, null)).includes('temporary'))
+
+// Lose the broker twice while a data channel stays up. A late event after
+// closing the room must not bring back the invite or schedule more retries.
+class TestPeer extends EventEmitter {
+  reconnect() {
+    this.disconnected = false
+    this.retries = (this.retries || 0) + 1
+  }
+  disconnect() {
+    this.disconnected = true
+    this.emit('disconnected')
+  }
+  destroy() {
+    this.destroyed = true
+  }
+}
+globalThis.window = { Peer: TestPeer }
+mock.timers.enable({ apis: ['setTimeout'] })
+try {
+  const room = new RoomHost({ name: 'Host', code: 'ABC234' }, {})
+  await Promise.resolve()
+  assert.equal(room.state, 'opening')
+  const peer = room.peer
+  peer.emit('open')
+  const line = {}
+  room.wires.set('guest', line)
+  for (let count = 1; count <= 2; count++) {
+    peer.emit('error', { type: 'network' })
+    peer.disconnect()
+    assert.equal(room.state, 'reconnecting')
+    mock.timers.tick(1500 * count)
+    assert.equal(peer.retries, count)
+  }
+  peer.emit('open')
+  assert.equal(room.code, 'ABC234')
+  assert.equal(room.state, 'open')
+  assert.equal(room.wires.get('guest'), line)
+  peer.disconnect()
+  room.suspend()
+  peer.emit('open')
+  mock.timers.tick(30000)
+  assert.notEqual(room.state, 'open')
+  assert.equal(peer.retries, 2)
+} finally {
+  mock.timers.reset()
+  delete globalThis.window
+}
+console.log('PASS invite links, TURN server selection and host recovery after repeated broker disconnects')

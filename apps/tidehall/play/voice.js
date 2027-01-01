@@ -1,6 +1,7 @@
+import { peerOptions } from './connection.js'
 // Opt-in voice. Only IDs announced over the current game connection may call.
 // Audio stays in WebRTC streams, never in the saved game or spectator feed.
-import { loadPeer } from './net.js'
+import { loadPeer } from './net.js?friends=1'
 import { btn, el, iconBtn } from './text.js'
 
 export class Voice {
@@ -42,7 +43,7 @@ export class Voice {
         }
       const Peer = await loadPeer()
       if (!this.stream || this.dead) return
-      const peer = (this.peer = new Peer('th-talk-' + crypto.randomUUID(), { secure: true, debug: 0 }))
+      const peer = (this.peer = new Peer('th-talk-' + crypto.randomUUID(), peerOptions()))
       peer.on('open', (id) => {
         if (peer !== this.peer) return
         this.announce(id)

@@ -1,9 +1,10 @@
+import { peerOptions } from './connection.js'
 import { version, engineUrl } from './release.js'
 import { samePool } from './sideboard.js'
 import { checkDeck, reasonFor } from './compat.js'
 // Playing with friends. One browser hosts the table and runs the engine; the
 // others only see what their seat may see. PeerJS introduces the browsers to
-// each other, then the game travels directly between them.
+// each other, then WebRTC carries the game, directly or via TURN.
 import { key } from './cards.js'
 import { clean } from '../decks.js'
 import { newSeed } from './host.js'
@@ -12,10 +13,13 @@ const prefix = 'tidehall-3-'
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const random = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (v) => alphabet[v % 32]).join('')
 export const validCode = (c) => /^[A-HJ-NP-Z2-9]{6}$/.test(c)
-export const tidyCode = (c) =>
-  String(c || '')
+export const tidyCode = (c) => {
+  // Extract only the code. Never navigate to a pasted address.
+  const input = String(c || '').trim()
+  return (input.match(/#table=([a-z0-9]{6})$/i)?.[1] || input)
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
+}
 export const inviteLink = (code) => engineUrl(version, '#table=' + code)
 const trim = (v, n) =>
   String(v ?? '')
@@ -91,7 +95,7 @@ class Wire {
         const bytes = new Uint8Array(await new Response(new Blob([JSON.stringify(m)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())
         if (!this.closed && this.conn.open) this.conn.send(bytes)
       })
-      .catch(() => {})
+      .catch(this.lost)
     return this.out
   }
   /** Hangs up once everything already said has gone out. */
@@ -141,38 +145,65 @@ export class RoomHost {
       return this.#fail(e.message)
     }
     if (this.dead) return
-    const peer = (this.peer = new Peer(prefix + this.code, { secure: true, debug: 0 }))
-    const slow = setTimeout(
-      () => this.peer === peer && this.state !== 'open' && this.#fail('The meeting service is taking too long. Check your connection and try again.'),
-      20000,
-    )
+    const peer = (this.peer = new Peer(prefix + this.code, peerOptions()))
+    const current = () => !this.dead && this.peer === peer
+    let registered = false
+    let attempts = 0
+    const watch = () => {
+      clearTimeout(this.timeout)
+      this.timeout = setTimeout(() => {
+        if (!current() || peer.open) return
+        if (registered) peer.disconnect()
+        else this.#fail('The meeting service is taking too long. Check your connection and try again.')
+      }, 20000)
+    }
+    watch()
     peer.on('open', () => {
-      clearTimeout(slow)
+      if (!current()) return
+      clearTimeout(this.timeout)
+      clearTimeout(this.retryTimer)
+      registered = true
+      attempts = 0
       this.state = 'open'
       this.reason = ''
       if (this.session) this.#presence(true)
       else this.on.status?.('')
       this.on.change?.()
     })
-    peer.on('connection', (c) => this.#greet(c))
+    peer.on('connection', (c) => (current() ? this.#greet(c) : c.close()))
     peer.on('disconnected', () => {
-      if (this.dead || this.peer !== peer || peer.destroyed) return
-      // Friends already at the table stay connected; this only affects newcomers.
-      setTimeout(() => !this.dead && this.peer === peer && !peer.destroyed && peer.disconnected && peer.reconnect(), 1500)
+      if (!current() || peer.destroyed || !registered) return
+      // A broker outage stops new joins. Keep existing game channels alive
+      // and re-register the same code, including after repeated outages.
+      clearTimeout(this.timeout)
+      clearTimeout(this.retryTimer)
+      this.state = 'reconnecting'
+      this.on.change?.()
+      this.retryTimer = setTimeout(() => {
+        if (!current() || peer.destroyed || !peer.disconnected) return
+        watch()
+        peer.reconnect()
+      }, Math.min(10000, 1500 * ++attempts))
     })
     peer.on('error', (e) => {
-      if (this.dead || this.peer !== peer) return
-      clearTimeout(slow)
+      // Once registered, PeerJS follows a broker failure with disconnected.
+      // A single guest's WebRTC error must not take the host offline.
+      if (!current() || registered) return
+      clearTimeout(this.timeout)
       if (e.type === 'unavailable-id' && tries < 25) {
         // After a reload the service holds on to the old code for a moment.
+        this.peer = null
         peer.destroy()
         this.on.status?.('Opening your table again…')
-        setTimeout(() => !this.dead && this.#connect(tries + 1), 2500)
+        this.retryTimer = setTimeout(() => !this.dead && this.#connect(tries + 1), 2500)
         return
       }
-      if (this.state === 'open') return
       this.#fail(reasons[e.type] || 'Could not open the table online.')
     })
+  }
+  #stopTimers() {
+    clearTimeout(this.timeout)
+    clearTimeout(this.retryTimer)
   }
   #fail(text) {
     if (this.dead) return
@@ -182,7 +213,11 @@ export class RoomHost {
     this.on.error?.(text)
   }
   retry() {
-    this.peer?.destroy()
+    if (this.dead || this.state !== 'failed') return
+    this.#stopTimers()
+    const old = this.peer
+    this.peer = null
+    old?.destroy()
     this.state = 'opening'
     this.#connect()
     this.on.change?.()
@@ -253,9 +288,17 @@ export class RoomHost {
         seat.faint = faint
         if (faint) this.#silent(seat)
         if (this.session) this.#presence()
+        else this.on.change?.()
       },
     )
-    const quiet = setTimeout(() => !seat && wire.close(), 15000)
+    // The guest may still be trying other routes. Give it time to open
+    // the channel, then require a prompt hello.
+    const timeout = () => !seat && wire.close()
+    let quiet = setTimeout(timeout, 25000)
+    conn.on('open', () => {
+      clearTimeout(quiet)
+      if (!seat && !wire.closed) quiet = setTimeout(timeout, 5000)
+    })
   }
   voice(id, peer) {
     this.voices ||= new Map()
@@ -471,12 +514,14 @@ export class RoomHost {
   close() {
     if (this.dead) return
     this.dead = true
+    this.#stopTimers()
     this.broadcast({ t: 'bye' })
     const { peer } = this
     setTimeout(() => peer?.destroy(), 500)
   }
   suspend() {
     this.dead = true
+    this.#stopTimers()
     this.peer?.destroy()
   }
 }
@@ -537,19 +582,20 @@ export class Guest {
       return this.#again(e.message)
     }
     if (this.dead) return
-    this.peer?.destroy()
-    const peer = (this.peer = new Peer({ secure: true, debug: 0 }))
+    const peer = (this.peer = new Peer('th-player-' + random(24), peerOptions()))
     let met = false
     const blocked =
-      'The table is there, but your networks would not connect to each other. Work, school and hotel networks often block this. A phone hotspot usually works.'
-    const slow = setTimeout(() => this.peer === peer && !this.linked && this.#again(met ? blocked : reasons.network), 18000)
+      'Could not connect to the host. Keep the host’s tab open and try another network, such as a phone hotspot. If you have a TURN relay, you can add it in Connection settings.'
+    const timeout = () => {
+      if (!this.dead && this.peer === peer && !this.linked) this.#again(met ? blocked : reasons.network)
+    }
+    this.timeout = setTimeout(timeout, 18000)
     peer.on('error', (e) => {
       if (this.dead || this.peer !== peer || (this.linked && e.type !== 'peer-unavailable')) return
-      clearTimeout(slow)
-      this.#again(reasons[e.type] || 'Could not reach the table.')
+      this.#again(reasons[e.type] || (met ? blocked : reasons.network))
     })
     peer.on('open', () => {
-      if (this.peer !== peer) return
+      if (this.dead || this.peer !== peer || met) return
       met = true
       const conn = peer.connect(prefix + this.code, { reliable: true, serialization: 'binary' })
       const wire = new Wire(
@@ -564,7 +610,7 @@ export class Guest {
           if (!this.linked) {
             this.linked = true
             this.tries = 0
-            clearTimeout(slow)
+            clearTimeout(this.timeout)
             this.#status('')
           }
           this.#hear(m)
@@ -573,7 +619,6 @@ export class Guest {
           if (this.dead || this.wire !== wire) return
           const was = this.linked
           this.linked = false
-          clearTimeout(slow)
           this.#again(was ? 'The connection dropped.' : blocked)
         },
         (faint) => {
@@ -584,7 +629,20 @@ export class Guest {
         },
       )
       this.wire = wire
+      const line = conn.peerConnection
+      let candidate = false
+      line?.addEventListener('icecandidate', (event) => {
+        if (this.dead || this.wire !== wire || conn.open) return
+        if (event.candidate) candidate = true
+        else if (!candidate) {
+          // Gathering finished without a single usable route. Allow a
+          // short grace period for a late answer before trying afresh.
+          clearTimeout(this.timeout)
+          this.timeout = setTimeout(timeout, 4000)
+        }
+      })
       conn.on('open', () => {
+        if (this.dead || this.wire !== wire) return
         wire.send({ t: 'hello', version, ticket: this.ticket, name: this.name })
         if (!this.started) this.deck = null
         if (this.started) this.restoreVoice?.()
@@ -593,9 +651,16 @@ export class Guest {
   }
   #again(reason) {
     if (this.dead) return
-    this.wire = null
+    // Retire the attempt before destroy() can emit close/error events.
+    clearTimeout(this.timeout)
+    const old = this.peer
+    this.peer = this.wire = null
     this.linked = false
-    // Before we ever got in, a wrong code should be said straight away.
+    old?.destroy()
+    if (this.seen && !this.started) {
+      this.deck = null
+      this.on.change?.()
+    }
     if (!this.seen && this.tries >= 1) {
       this.close()
       return this.on.error(reason)
@@ -630,6 +695,7 @@ export class Guest {
     }
     if (m.t === 'rejected') {
       this.deck = null
+      this.on.change?.()
       this.on.status(trim(m.why, 240))
       return
     }
@@ -689,6 +755,7 @@ export class Guest {
     if (say) this.wire?.send({ t: 'leave' })
     this.dead = true
     this.unhook()
+    clearTimeout(this.timeout)
     clearTimeout(this.timer)
     const { peer } = this
     setTimeout(() => peer?.destroy(), 400)
