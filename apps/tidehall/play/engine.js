@@ -1,17 +1,17 @@
 // Loads the rules engine and its card data, and runs one game at a time in a
 // worker. See worker.js for how messages travel.
 import { fold, front, shardOf } from './names.js'
-import { version } from './version.js'
+import { version, enginePath } from './release.js'
 
 const here = new URL('../', import.meta.url)
 export const files = {
   worker: new URL('play/worker.js?v=' + version, here).href,
   // The version makes a kept copy safe to use: a new engine has a new address.
-  launcher: new URL('engine/forge.js?v=' + version, here).href,
-  wasm: new URL('engine/forge.bin?v=' + version, here).href,
-  tail: new URL('engine/forge-tail.bin?v=' + version, here).href,
-  cards: new URL('engine/cards.bin?v=' + version, here).href,
-  common: new URL('engine/common.bin?v=' + version, here).href,
+  launcher: new URL(enginePath + 'forge.js?v=' + version, here).href,
+  wasm: new URL(enginePath + 'forge.bin?v=' + version, here).href,
+  tail: new URL(enginePath + 'forge-tail.bin?v=' + version, here).href,
+  cards: new URL(enginePath + 'cards.bin?v=' + version, here).href,
+  common: new URL(enginePath + 'common.bin?v=' + version, here).href,
 }
 // Replaced by the tests, which run the same code in Node.
 export const platform = {

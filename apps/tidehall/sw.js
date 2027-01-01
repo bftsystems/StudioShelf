@@ -41,8 +41,14 @@ const put = async (name, request, response) => {
 /** Newest first, the kept copy when there is no connection. */
 async function shell(event, key) {
   try {
-    const r = await fetch(event.request)
+    const metadata = ['play/version.js', 'play/archives.js', 'play/build.js'].includes(new URL(key.url).pathname.slice(base.length))
+    const r = await fetch(event.request, metadata ? { cache: 'no-store' } : {})
     if (r.ok && r.type === 'basic') event.waitUntil(put(SHELL, key, r.clone()))
+    if (metadata && r.ok) {
+      const headers = new Headers(r.headers)
+      headers.set('Cache-Control', 'no-store')
+      return new Response(r.body, { headers })
+    }
     if (r.status < 500) return r
     return (await caches.match(key, { cacheName: SHELL })) || r
   } catch (e) {

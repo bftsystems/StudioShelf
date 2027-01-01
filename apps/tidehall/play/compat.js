@@ -3,7 +3,7 @@ import { editCopy, copyAt, edition } from './copies.js'
 import { platform, cardPack } from './engine.js'
 import { fold, front } from './names.js'
 import * as cards from './cards.js'
-import { version } from './version.js'
+import { version, enginePath } from './release.js'
 
 const key = cards.key
 const read = async (file) => platform.read(new URL('../' + file, import.meta.url).href)
@@ -20,8 +20,8 @@ async function load() {
   const [raw, traits, left, changed] = await Promise.all([
     cardPack(),
     read('traits.bin').then((b) => unpack(b).json()),
-    json('engine/left-out.json?v=' + version),
-    json('engine/adapted.json?v=' + version),
+    json(enginePath + 'left-out.json?v=' + version),
+    json(enginePath + 'adapted.json?v=' + version),
   ])
   const blocked = new Map(
     Object.entries(left).map(([n, r]) => [key(n), 'Missing rule · ' + r.map((x) => x.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()).join(', ')]),

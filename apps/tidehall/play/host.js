@@ -1,5 +1,5 @@
 import { pilot, coached } from './pilot.js'
-import { version } from './version.js'
+import { version } from './release.js'
 // Runs a game on this device for everyone at the table. The engine plays the
 // same game again from the same seed and the same answers, so keeping a list of
 // answers is enough to take a move back or pick a game up after a reload.

@@ -7,10 +7,8 @@ const report = { checked: new Date().toISOString(), version, installed: sources 
 try {
   report.latest = await checkSources()
   const { engineChanged, upstreamChanged } = report.latest
-  if (engineChanged || upstreamChanged) {
-    const which = [engineChanged && 'browser engine', upstreamChanged && 'upstream Forge'].filter(Boolean).join(' and ')
-    console.log('::warning title=Tidehall rules update::Review a new revision of ' + which + '. Rebuild and test before deploying.')
-  }
+  if (engineChanged) console.log('::warning title=Tidehall rules update::Check the Update Tidehall Forge workflow for a pending browser release.')
+  else if (upstreamChanged) console.log('Upstream Forge has changed. The browser engine is current.')
 } catch (error) {
   report.error = error.message
   process.exitCode = 1

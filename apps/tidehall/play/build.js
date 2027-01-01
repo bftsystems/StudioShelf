@@ -14,12 +14,13 @@ export async function checkSources(read = fetch) {
     })
     if (!reply.ok) throw Error('GitHub returned ' + reply.status)
     const value = await reply.json()
-    if (!/^[a-f0-9]{40}$/.test(value.sha)) throw Error('Invalid upstream revision')
+    if (typeof value.sha !== 'string' || !/^[a-f0-9]{40}$/.test(value.sha)) throw Error('Invalid upstream revision')
     return value.sha
   }
-  const [forge, cards] = await Promise.all([
-    get('witchesofthehill/manabrew/contents/forge?ref=main'),
+  const [bridge, cards] = await Promise.all([
+    get('witchesofthehill/manabrew/commits/main'),
     get('Card-Forge/forge/commits/master'),
   ])
-  return { forge, cards, engineChanged: forge !== sources.forge, upstreamChanged: cards !== sources.cards }
+  const forge = await get('witchesofthehill/manabrew/contents/forge?ref=' + bridge)
+  return { bridge, forge, cards, engineChanged: forge !== sources.forge, upstreamChanged: cards !== sources.cards }
 }

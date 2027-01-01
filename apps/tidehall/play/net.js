@@ -1,4 +1,4 @@
-import { version } from './version.js'
+import { version, engineUrl } from './release.js'
 import { samePool } from './sideboard.js'
 import { checkDeck, reasonFor } from './compat.js'
 // Playing with friends. One browser hosts the table and runs the engine; the
@@ -16,7 +16,7 @@ export const tidyCode = (c) =>
   String(c || '')
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
-export const inviteLink = (code) => location.href.split(/[?#]/)[0] + '#table=' + code
+export const inviteLink = (code) => engineUrl(version, '#table=' + code)
 const trim = (v, n) =>
   String(v ?? '')
     .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '')

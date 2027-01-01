@@ -2,7 +2,7 @@ import { workshop } from './studio.js'
 import { sideboard, samePool } from './sideboard.js'
 import { checkDeck, reasonFor, strict } from './compat.js'
 import { historyDialog, watch } from './viewer.js'
-import { version } from './version.js'
+import { version, archived, available, engineUrl } from './release.js'
 // The first page: pick who you play with, pick decks, sit down.
 import { $, el, btn, iconBtn, icon, read, save, plural, whose } from './text.js'
 import { Over } from './over.js'
@@ -398,6 +398,12 @@ function draw() {
         el('h1', {}, room || guest ? 'The table is set' : 'Sit down and play'),
         el('p', {}, room || guest ? '' : 'Play in your browser. Pick a deck and we’ll check the cards before you deal.'),
       ),
+      archived && !room && !guest
+        ? el('section.resume', {},
+            el('p', {}, 'Using an earlier Forge build for saved games.'),
+            btn('Use latest engine', () => location.assign(location.pathname)),
+          )
+        : null,
       resume && !room && !guest
         ? el(
             'section.resume',
@@ -654,7 +660,7 @@ function visit(code) {
   history.replaceState(null, '', '#table=' + code)
   draw()
 }
-const clearAddress = () => location.hash && history.replaceState(null, '', location.pathname)
+const clearAddress = () => location.hash && history.replaceState(null, '', engineUrl(version))
 function endVisit(text) {
   clearAddress()
   guest?.close()
@@ -930,9 +936,12 @@ async function carryOn() {
   if (!saved || dealing || game || guest || room) return
   dealing = true
   try {
+    if (saved.version && saved.version !== version) {
+      if (!available(saved.version)) throw Error('The engine this game needs is no longer available. Your save is still here.')
+      return location.assign(engineUrl(saved.version, '#games'))
+    }
     await prepare()
     const { table, journal } = saved
-    if (saved.version && saved.version !== version) throw Error('This save needs the engine version it was played with.')
     table.saveId ||= 'current'
     for (const seat of table.seats) {
       const rep = await checkDeck(seat.deck, table.mode)

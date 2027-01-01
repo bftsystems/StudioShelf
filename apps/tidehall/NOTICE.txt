@@ -32,6 +32,8 @@ Manabrew, which compiles Forge for the browser and talks to it
   https://github.com/witchesofthehill/manabrew/tree/f76ebadfea513b8c9d603f1d48fa0d1a8fb7f764
   https://github.com/witchesofthehill/forge/tree/829569983f1f2d79e6771c5c957c3c4b2515a547
   https://github.com/Card-Forge/forge/tree/e13175b6b7ea8a11a4c34b7d9e69b922d3181498
+  For builds in engine/archive/, play/archives.js lists each build’s source
+  revisions and modification date for the same repositories and patches.
   Licence texts: engine/LICENSE-AGPL-3.0.txt and engine/LICENSE-GPL-3.0.txt
 
 Because Tidehall is shared together with that engine, the rest of this folder is

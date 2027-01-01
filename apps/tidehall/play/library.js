@@ -1,6 +1,6 @@
 import { paperEmpower } from './empower-list.js'
-import { sources, checkSources } from './build.js'
-import { version } from './version.js'
+import { checkSources } from './build.js'
+import { version, archived, sources } from './release.js'
 import { printLines, editCopy } from './copies.js'
 import { workshop } from './studio.js'
 import { checkDeck, catalogue, inspect } from './compat.js'
@@ -506,7 +506,7 @@ export function importDeck(over, mode, deck = null) {
 export async function coverage(over) {
   const field = el('input', { type: 'search', placeholder: 'Find a card or keyword', 'aria-label': 'Search coverage' })
   const rows = el('div.checklist', {}, 'Reading card scripts…')
-  const status = el('p', { role: 'status' }, 'Updates are tested before release.')
+  const status = el('p', { role: 'status' }, 'Tidehall checks daily and installs tested browser builds automatically.')
   const summary = el('p')
   const check = btn('Check for updates', async () => {
     check.disabled = true
@@ -520,17 +520,19 @@ export async function coverage(over) {
       ])
       const live = current.value
       const code = upstream.value
-      status.textContent = !live
-        ? 'Could not check the site. Try again online.'
-        : live !== version
-          ? 'A tested update is available. Reload Tidehall before starting a match.'
-          : !code
-            ? 'This is the published build. Could not check upstream Forge.'
-            : code.engineChanged
-              ? 'A newer Forge engine is available for testing. Tidehall is on its published build.'
-              : code.upstreamChanged
-                ? 'Tidehall is up to date. Forge has newer source changes awaiting review.'
-                : 'Tidehall and its Forge sources are up to date.'
+      status.textContent = archived
+        ? 'This save uses an earlier build. Choose “Use latest engine” on the start page to switch back.'
+        : !live
+          ? 'Could not check the site. Try again online.'
+          : live !== version
+            ? 'A tested update is available. Reload Tidehall before starting a match.'
+            : !code
+              ? 'This is the published build. Could not check upstream Forge.'
+              : code.engineChanged
+                ? 'The browser bridge has a new Forge revision. It must pass Tidehall’s tests before release.'
+                : code.upstreamChanged
+                  ? 'You have the latest browser engine. Forge has newer source changes.'
+                  : 'Tidehall and its Forge sources are up to date.'
     } finally {
       check.disabled = false
     }

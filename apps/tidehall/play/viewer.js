@@ -1,7 +1,7 @@
 import { stackCard, concealed } from './stack.js'
 import { Host, games, dropSavedGame } from './host.js'
 import { changes, stepLabel } from './events.js'
-import { version } from './version.js'
+import { version, available, engineUrl } from './release.js'
 import { loadPeer } from './net.js'
 import { btn, el, iconBtn } from './text.js'
 import { still, named } from './over.js'
@@ -192,21 +192,23 @@ export async function historyDialog(over, carry, refresh) {
               g.turn +
               ' · ' +
               (g.finished ? 'Finished' : 'In progress') +
-              (current ? '' : ' · Earlier engine'),
+              (current ? '' : available(g.version) ? ' · Different engine' : ' · Engine unavailable'),
           ),
           el(
             'div.row',
             {},
-            !g.finished &&
+            !current && available(g.version) &&
+              btn('Open matching engine', () => location.assign(engineUrl(g.version, '#games')), { kind: 'main' }),
+            current && !g.finished &&
               btn(
                 'Resume',
                 () => {
                   p.close()
                   carry(g)
                 },
-                { kind: 'main', disabled: !current },
+                { kind: 'main' },
               ),
-            btn('Replay', () => replay(over, g), { disabled: !current }),
+            current && btn('Replay', () => replay(over, g)),
             btn('Delete', async () => {
               if (!confirm('Permanently delete ' + label + ' and its replay?')) return
               await dropSavedGame(g.table.saveId || 'current')
@@ -348,7 +350,7 @@ export async function shareBoard(game) {
   const id = 'th-watch-' + crypto.randomUUID()
   const peer = new Peer(id, { secure: true, debug: 0 })
   const watchers = new Set()
-  const link = location.href.split(/[?#]/)[0] + '#watch=' + id
+  const link = engineUrl(version, '#watch=' + id)
   const feed = (game.broadcast = {
     link,
     get count() {
@@ -424,7 +426,7 @@ export async function watch(over, id) {
   const p = panel(over, 'Spectator view', () => {
     window.removeEventListener('pagehide', leave)
     leave()
-    history.replaceState(null, '', location.pathname)
+    history.replaceState(null, '', engineUrl(version))
   })
   p.status.textContent = 'Connecting to the table…'
   try {

@@ -1,0 +1,168 @@
+name: Update Tidehall Forge
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/tidehall-update.yml']
+
+permissions:
+  contents: read
+concurrency: tidehall-forge-update
+defaults:
+  run:
+    working-directory: apps/tidehall
+
+jobs:
+  discover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      pins: ${{ steps.check.outputs.pins }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node tools/update-checks.mjs
+      - id: check
+        run: node tools/discover-engine.mjs
+
+  build:
+    needs: discover
+    if: needs.discover.outputs.pins != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/checkout@v4
+        with:
+          repository: witchesofthehill/manabrew
+          ref: ${{ fromJSON(needs.discover.outputs.pins).bridge }}
+          path: bridge
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: witchesofthehill/forge
+          ref: ${{ fromJSON(needs.discover.outputs.pins).forge }}
+          path: bridge/forge
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Card-Forge/forge
+          ref: ${{ fromJSON(needs.discover.outputs.pins).cards }}
+          path: cards
+          persist-credentials: false
+          sparse-checkout: |
+            forge-gui/res/cardsfolder
+            forge-gui/res/tokenscripts
+            forge-gui/res/editions
+            forge-gui/res/lists
+      - run: bash tools/build-candidate.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forge-candidate
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            apps/tidehall/engine/forge.js
+            apps/tidehall/engine/forge.bin
+            apps/tidehall/engine/forge-tail.bin
+            apps/tidehall/engine/cards.bin
+            apps/tidehall/engine/common.bin
+            apps/tidehall/engine/adapted.json
+            apps/tidehall/engine/left-out.json
+
+  verify:
+    needs: [discover, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      tree: ${{ steps.stage.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: forge-candidate
+          path: candidate
+      - id: stage
+        env:
+          PINS: ${{ needs.discover.outputs.pins }}
+        run: |
+          node tools/stage-engine.mjs "$GITHUB_WORKSPACE/candidate"
+          git add -- engine play/archives.js play/version.js play/build.js NOTICE.txt ENGINE.md
+          echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
+      - run: node play/release-checks.mjs
+      - run: node play/feedback-checks.mjs
+      - run: node play/engine-checks.mjs
+      - run: node checks.mjs
+      - run: node play/checks.mjs 1
+      - run: node play/checks.mjs 1 --four
+      - run: node play/checks.mjs 1 --four --practice
+      - run: node play/checks.mjs 1 --four --tactical
+      - run: node play/checks.mjs 1 --four --mixed
+
+  # No upstream code runs in this job. Recreate the exact tree that passed
+  # verification from the same immutable artifact on a fresh runner.
+  publish:
+    needs: [discover, build, verify]
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: forge-candidate
+          path: candidate
+      - name: Match verified files
+        env:
+          PINS: ${{ needs.discover.outputs.pins }}
+          VERIFIED_TREE: ${{ needs.verify.outputs.tree }}
+        run: |
+          node tools/stage-engine.mjs "$GITHUB_WORKSPACE/candidate"
+          git add -- engine play/archives.js play/version.js play/build.js NOTICE.txt ENGINE.md
+          test "$(git write-tree)" = "$VERIFIED_TREE"
+      - name: Publish to GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORGE: ${{ fromJSON(needs.discover.outputs.pins).forge }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update Tidehall's browser Forge to ${FORGE:0:8}"
+          gh auth setup-git
+          git push origin HEAD:main
+          # Pushes by GITHUB_TOKEN do not automatically build branch-based Pages.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+      - name: Confirm public engine version
+        run: |
+          for attempt in {1..30}; do
+            if curl -fsSL --max-time 15 "https://bftsystems.github.io/StudioShelf/apps/tidehall/play/version.js?check=$GITHUB_RUN_ID-$attempt" | cmp - play/version.js; then
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
